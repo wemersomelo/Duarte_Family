@@ -112,6 +112,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 - O administrador junta fichas (merge) ou marca "pessoas diferentes".
 
 **Entrar**
+- No site principal, quem não entrou vê a página de entrada (`/comecar`) no endereço `/`. O formulário de entrar fica em `/entrar`. Depois de entrar (ou pelo link da família), `/` mostra a árvore. Dentro de um livro (`/K7P2Q`) continua o formulário direto.
 - Senha, código de 6 números por e-mail (10 min, 5 tentativas) ou "esqueci a senha" (link de 1 hora).
 - As respostas nunca revelam se o e-mail tem conta.
 

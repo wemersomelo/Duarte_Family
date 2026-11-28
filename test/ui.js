@@ -77,7 +77,7 @@ async function setupData() {
   const lp = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   lp.on('pageerror', e => errors.push('comecar: ' + e.message));
   await lp.goto(base + '/comecar');
-  assert.equal(await lp.locator('.lphead a.lpenter').getAttribute('href'), '/');
+  assert.equal(await lp.locator('.lphead a.lpenter').getAttribute('href'), '/entrar');
   assert.equal(await lp.locator('.lpcard').count(), 3, 'três cartões');
   assert.ok(await lp.locator('#historia h2').isVisible(), 'seção da história aparece');
   assert.ok(await lp.locator('.lpfooter').isVisible(), 'rodapé aparece');
@@ -98,6 +98,26 @@ async function setupData() {
   await lp.locator('#bookBtn').click();
   await lp.waitForSelector('#bookOk:not([hidden])');
   await lp.close();
+
+  // Sem conta, o endereço principal mostra a página de entrada. "Entrar" leva ao formulário; depois de
+  // entrar, a árvore aparece e o endereço volta a ser o principal. "Sair" volta para a página de entrada.
+  const fresh = await browser.newContext();
+  const fp = await fresh.newPage();
+  fp.on('pageerror', e => errors.push('entrar: ' + e.message));
+  await fp.goto(base + '/');
+  await fp.waitForSelector('body.landing .lpcard');
+  await fp.locator('.lphead a.lpenter').click();
+  await fp.waitForSelector('#auth:not([hidden]) #authForm');
+  await fp.fill('#authForm [name=email]', 'leo@ex.com');
+  await fp.fill('#authForm [name=password]', 'senha-forte-1');
+  await fp.locator('#authBtn').click();
+  await fp.waitForSelector('#main:not([hidden])');
+  assert.equal(new URL(fp.url()).pathname, '/', 'depois de entrar o endereço é o principal');
+  await fp.goto(base + '/');
+  await fp.waitForSelector('#main:not([hidden])');
+  await fp.locator('#logoutBtn').click();
+  await fp.waitForSelector('body.landing .lpcard');
+  await fresh.close();
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
