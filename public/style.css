@@ -323,7 +323,6 @@ body.landing{background:var(--bg)}
 .lpstory h2{font-size:24px;margin-bottom:10px}
 .lpstory p{margin:10px 0}
 .lpsign{font:italic 400 17px var(--serif);color:var(--ink-blue);text-align:right}
-.lpdraft{display:inline-block;margin:0 0 8px!important;padding:2px 10px;border:1px dashed var(--danger);border-radius:999px;color:var(--danger);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em}
 .lpform{max-width:46rem;margin:20px auto;background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:18px 20px}
 .lpform h2{font-size:22px;margin-bottom:10px}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
