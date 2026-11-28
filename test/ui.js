@@ -72,9 +72,36 @@ async function setupData() {
   await page.locator('#pdlg .closeDlg').click();
   await page.waitForFunction(() => document.querySelector('#pdlg').open === false);
 
+  // Página de entrada (/comecar): cabeçalho com Entrar, chamada, três cartões e rodapé.
+  // No computador os cartões ficam lado a lado; no celular, empilhados, sem rolagem para o lado.
+  const lp = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  lp.on('pageerror', e => errors.push('comecar: ' + e.message));
+  await lp.goto(base + '/comecar');
+  assert.equal(await lp.locator('.lphead a.lpenter').getAttribute('href'), '/');
+  assert.equal(await lp.locator('.lpcard').count(), 3, 'três cartões');
+  assert.ok(await lp.locator('#historia h2').isVisible(), 'seção da história aparece');
+  assert.ok(await lp.locator('.lpfooter').isVisible(), 'rodapé aparece');
+  const tops = await lp.locator('.lpcard').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
+  assert.equal(new Set(tops).size, 1, 'no computador os cartões ficam na mesma linha: ' + tops);
+  await lp.setViewportSize({ width: 360, height: 800 });
+  const lefts = await lp.locator('.lpcard').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
+  const tops2 = await lp.locator('.lpcard').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
+  assert.equal(new Set(lefts).size, 1, 'no celular os cartões ficam empilhados');
+  assert.ok(tops2[0] < tops2[1] && tops2[1] < tops2[2], 'um embaixo do outro');
+  assert.ok(await lp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'sem rolagem para o lado no celular');
+  // O botão principal leva ao formulário de pedido, que continua funcionando.
+  await lp.locator('.lpcta').click();
+  await lp.fill('#bookform [name=name]', 'Maria Teste');
+  await lp.fill('#bookform [name=email]', 'maria@ex.com');
+  await lp.fill('#bookform [name=family]', 'Família Teste');
+  await lp.check('#bookform [name=consent]');
+  await lp.locator('#bookBtn').click();
+  await lp.waitForSelector('#bookOk:not([hidden])');
+  await lp.close();
+
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);

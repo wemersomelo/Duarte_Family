@@ -294,21 +294,50 @@ label.check input[type=checkbox]{width:20px;height:20px;min-height:0;flex:0 0 20
 
 .sloganword{font-style:normal;font-weight:700;color:var(--ink-blue)}
 
-/* ---------- página pública /comecar ---------- */
+/* ---------- página pública /comecar (entrada) ---------- */
 body.landing{background:var(--bg)}
-.lp{max-width:680px;margin:0 auto;padding:28px 20px 40px}
-.lphero{text-align:center;padding:10px 0 18px}
-.lphero h1{font-size:clamp(40px,10vw,58px);margin-top:4px}
-.lpq{font:italic 400 22px var(--serif);color:var(--mute);margin:8px 0 14px}
-.lplead{font-size:17px;max-width:56ch;margin:0 auto 20px}
-.lpcta{justify-content:center;background:light-dark(#B4522F,#E5A26F);color:light-dark(#fff,#2b2a22);border:0;padding:0 22px;font-size:16px}
-.lpsteps{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:16px 0}
-.lpsteps h2,.lpform h2{font-size:22px;margin-bottom:10px}
-.lpsteps ol,.lpsteps ul{margin:0;padding-left:20px}.lpsteps li{margin:8px 0}
-.lpform{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:18px 20px;margin:20px 0}
+.lpwrap{width:min(100% - 40px,68rem);margin-inline:auto}
+.lphead{border-bottom:1px solid var(--line)}
+.lpheadrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0}
+.lpbrand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none}
+.lpbrandlogo{width:44px;height:44px;object-fit:contain}
+.lpbrand b{display:block;font:700 22px/1 var(--serif)}
+.lpbrand small{display:block;font:600 11px var(--sans);letter-spacing:.25em;text-transform:uppercase;color:var(--green-text);margin-top:3px}
+.lpenter{border-radius:999px}
+.lp{width:min(100% - 40px,68rem);margin:0 auto;padding:0 0 40px}
+.lphero{max-width:46rem;margin:0 auto;text-align:center;padding:clamp(28px,7vw,72px) 0 clamp(24px,5vw,48px)}
+.lphero .brandlogo{width:min(140px,34vw);height:auto;display:block;margin:0 auto 6px}
+.lphero h1{font-size:clamp(32px,6vw,56px);line-height:1.1;text-wrap:balance}
+.lpq{font:italic 400 22px var(--serif);color:var(--mute);margin:6px 0 14px}
+.lplead{font-size:17px;max-width:56ch;margin:18px auto 22px;color:var(--mute)}
+.lpactions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.lpactions .btn{justify-content:center;border-radius:999px;padding:0 22px;font-size:16px}
+.lpcta{background:light-dark(#B4522F,#E5A26F);color:light-dark(#fff,#2b2a22);border:0}
+.lpsecond{border-color:var(--green);color:var(--green-text)}
+.lpnote{font-size:14px;color:var(--mute);margin:14px 0 0}
+.lpcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 28px}
+.lpcard{background:var(--paper);border:1px solid var(--line);border-top:3px solid var(--green);border-radius:0 0 12px 12px;padding:20px}
+.lpcard h2{font-size:20px;margin:0 0 8px}
+.lpcard p{margin:0;color:var(--mute)}
+.lpstory{max-width:46rem;margin:12px auto 28px;padding:22px 24px;background:var(--soft);border-radius:12px;position:relative}
+.lpstory h2{font-size:24px;margin-bottom:10px}
+.lpstory p{margin:10px 0}
+.lpsign{font:italic 400 17px var(--serif);color:var(--ink-blue);text-align:right}
+.lpform{max-width:46rem;margin:20px auto;background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:18px 20px}
+.lpform h2{font-size:22px;margin-bottom:10px}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .lpfoot{text-align:center;font-size:14px;color:var(--mute)}
 .lpfoot a{color:var(--ink-blue)}
+.lpfooter{border-top:1px solid var(--line);padding:20px 0 28px;text-align:center;font-size:14px;color:var(--mute)}
+.lpfooter nav{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 20px}
+.lpfooter a{color:var(--ink-blue)}
+.lpfooter button.link{font-size:14px}
+.lpfooter p{margin:10px 0 0}
+[data-theme="green"] .lphead{background:#5B673C;border-bottom:4px solid #C45E3A}
+[data-theme="green"] .lpbrand,[data-theme="green"] .lpbrand small{color:#F8EFE6}
+[data-theme="green"] .lpbrandlogo{background:#F8EFE6;border-radius:12px;padding:3px}
+[data-theme="green"] .lpenter{background:transparent;color:#F8EFE6;border-color:#ffffff88}
+@media (max-width:44rem){.lpcards{grid-template-columns:1fr}.lpactions .btn{width:100%}}
 
 #ondlg h2{font-size:26px}
 #authNew{margin-top:6px}
