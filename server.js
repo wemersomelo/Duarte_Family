@@ -1733,10 +1733,11 @@ function sendIndex(req, res) {
 }
 // Endereço principal do site (fora de um livro): quem ainda não entrou vê a página de entrada (/comecar);
 // quem já entrou, ou é visitante pelo link da família, vê a árvore. Entrar fica em /entrar.
-// Primeira instalação (sem nenhuma conta) e endereços com ?parâmetros (avisos, chave) continuam no app.
+// Endereços com ?parâmetros (avisos, chave) continuam no app. Na primeira instalação, a conta do
+// administrador também se cria em /entrar.
 function sendHome(req, res) {
   const fresh = !req.user && !req.guest && !Object.keys(req.query).length;
-  if (!BOOK_CODE && fresh && db.prepare('SELECT COUNT(*) n FROM users').get().n > 0) {
+  if (!BOOK_CODE && fresh) {
     return res.set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'public', 'comecar.html'));
   }
   sendIndex(req, res);
