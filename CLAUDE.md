@@ -39,6 +39,9 @@ No GitHub, `.github/workflows/test.yml` roda `npm test` sozinho a cada push e pu
 ssh root@familiaduartemelo.de          # pule se já estiver em root@ubuntu
 cd ~/arvore && git pull && docker compose up -d --build
 ```
+Publicação automática: depois de cada merge na `main` com os testes verdes, `.github/workflows/publicar.yml`
+entra por SSH com uma chave que só roda `scripts/publicar.sh` (backup, `git merge --ff-only`, `docker compose up -d --build`,
+confere `/api/status`). Configuração no README, seção "Publicar sozinho". O comando manual acima continua valendo.
 Backup diário: `scripts/backup.sh`, que guarda 30 dias em /root/backups-arvore e inclui os livros das famílias.
 
 ## Mapa do código

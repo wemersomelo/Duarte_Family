@@ -1,0 +1,63 @@
+# Publica o site sozinho depois de cada merge na main, mas só se os testes passarem.
+# Precisa de dois segredos no GitHub (Settings > Secrets and variables > Actions):
+#   SERVIDOR_CHAVE_SSH     a chave privada que só pode rodar scripts/publicar.sh no servidor
+#   SERVIDOR_KNOWN_HOSTS   a "impressão digital" do servidor (ssh-keyscan), contra servidor falso
+# Sem os segredos, avisa e não publica (fica verde, para não assustar antes de configurar).
+name: Publicar
+
+on:
+  workflow_run:
+    workflows: [Testes]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:   # botão "Run workflow" na aba Actions, para publicar à mão
+
+permissions:
+  contents: read
+
+# Uma publicação de cada vez; se vier outra, espera a anterior terminar.
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+env:
+  SERVIDOR: familiaduartemelo.de
+  PORTA_SSH: 22
+
+jobs:
+  publicar:
+    # Só depois de um push na main (o merge) com todos os testes verdes.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Preparar a chave
+        id: chave
+        env:
+          CHAVE: ${{ secrets.SERVIDOR_CHAVE_SSH }}
+          KNOWN_HOSTS: ${{ secrets.SERVIDOR_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$CHAVE" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::warning::Não publiquei: faltam os segredos SERVIDOR_CHAVE_SSH e SERVIDOR_KNOWN_HOSTS. Veja o README, seção Publicar sozinho."
+            exit 0
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$CHAVE" > ~/.ssh/publicar && chmod 600 ~/.ssh/publicar
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          echo "pronto=sim" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar no servidor
+        if: steps.chave.outputs.pronto == 'sim'
+        # O servidor ignora qualquer comando e roda só scripts/publicar.sh (command= na chave).
+        run: ssh -T -i ~/.ssh/publicar -p "$PORTA_SSH" -o BatchMode=yes -o StrictHostKeyChecking=yes root@"$SERVIDOR"
+
+      - name: Conferir o site de fora
+        if: steps.chave.outputs.pronto == 'sim'
+        run: curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null "https://$SERVIDOR/api/status" && echo "Site respondendo."
+
+      - name: Apagar a chave
+        if: always()
+        run: rm -f ~/.ssh/publicar

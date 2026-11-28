@@ -31,4 +31,14 @@ for (const re of [/\$\(['"]#([A-Za-z][\w-]*)['"]\)/g, /getElementById\(['"]([A-Z
 const missing = [...used].filter(id => !allIds.has(id));
 assert.equal(missing.length, 0, `app.js usa estes ids, que não existem em nenhum .html: ${missing.join(', ')}`);
 
+// Scripts do servidor sem erro de sintaxe, e a publicação automática só roda com os testes verdes.
+const { execFileSync } = require('child_process');
+const scripts = path.join(__dirname, '..', 'scripts');
+for (const f of fs.readdirSync(scripts).filter(f => f.endsWith('.sh'))) execFileSync('bash', ['-n', path.join(scripts, f)]);
+const publicar = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'publicar.yml'), 'utf8');
+assert.match(publicar, /workflows: \[Testes\]/, 'publicar.yml precisa esperar o workflow Testes');
+assert.match(publicar, /branches: \[main\]/, 'publicar.yml só pode publicar a main');
+assert.match(publicar, /conclusion == 'success'/, 'publicar.yml só pode publicar com os testes verdes');
+assert.match(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'test.yml'), 'utf8'), /^name: Testes$/m, 'o nome do workflow de testes mudou: ajuste publicar.yml');
+
 console.log(`OK: HTML sem id duplicado (${htmlFiles.join(', ')}), e todos os ${used.size} seletores de id do app.js existem`);
