@@ -799,6 +799,13 @@ async function loadAdmin() {
 $('#adminBtn').addEventListener('click', async () => { $('#newInvite').hidden = true; $('#adlg').showModal(); try { await loadAdmin(); for (const [sec, id] of [['relatos', '#relCount'], ['pedidos', '#reqCount'], ['sugestoes', '#sugCount'], ['livros', '#bookCount'], ['ligacoes', '#xlCount'], ['denuncias', '#repCount']]) if ($(id).textContent.trim()) $(`.asec[data-sec="${sec}"]`).open = true; } catch (err) { $('#aErr').textContent = err.message; } });
 const inviteUrl = t => `${location.origin}${BASE}/convite/${t}`;
 async function copy(text, btn) { try { await navigator.clipboard.writeText(text); if (btn) { const t = btn.textContent; btn.textContent = 'copiado'; setTimeout(() => btn.textContent = t, 2000); } } catch {} }
+// Guia de importação (Cópias de segurança e importar): copia o prompt para a IA.
+// Se o navegador não deixar copiar, o texto fica selecionado para a pessoa copiar à mão.
+$('#copyPrompt').addEventListener('click', async e => {
+  const btn = e.currentTarget, pre = $('#relPrompt');
+  try { await navigator.clipboard.writeText(pre.textContent.trim()); btn.textContent = 'Prompt copiado'; setTimeout(() => btn.textContent = 'Copiar prompt', 2500); }
+  catch { const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); btn.textContent = 'Texto selecionado: copie com Ctrl+C'; }
+});
 $('#iform').addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
   try {

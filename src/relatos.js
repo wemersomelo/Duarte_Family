@@ -12,6 +12,12 @@ const { runLote, norm, splitNick, parseRows, unmd } = require('./lote');
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.heic': 'image/heic', '.gif': 'image/gif', '.pdf': 'application/pdf', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.txt': 'text/plain', '.md': 'text/plain' };
 const MAX_FILES = 200, MAX_TOTAL = 200 * 1024 * 1024;
 
+// Texto dos arquivos: UTF-8 (com ou sem BOM); se não for UTF-8 válido (Excel ou Bloco de Notas antigo), lê como Windows-1252/Latin-1.
+function text(buf) {
+  let s = buf.toString('utf8');
+  if (s.includes('\uFFFD')) s = buf.toString('latin1');
+  return s.replace(/^\uFEFF/, '');
+}
 // files: [{ name: 'caminho/relativo', data: Buffer }]
 function expandZips(files) {
   const out = [];
@@ -29,12 +35,13 @@ function readFolder(files, fallbackName) {
   if (files.length > MAX_FILES) throw new Error(`Arquivos demais na pasta (máx. ${MAX_FILES}).`);
   const clean = n => n.replace(/\\/g, '/').split('/').filter(x => x && x !== '..' && x !== '.').join('/');
   files = files.map(f => ({ name: clean(f.name), data: f.data }));
-  const pick = base => files.filter(f => path.posix.basename(f.name).toLowerCase() === base).sort((a, b) => a.name.split('/').length - b.name.split('/').length)[0];
+  // aceita também "lote.csv.txt" (o Bloco de Notas do Windows às vezes acrescenta .txt escondido)
+  const pick = base => files.filter(f => path.posix.basename(f.name).toLowerCase().replace(/\.txt$/, '') === base).sort((a, b) => a.name.split('/').length - b.name.split('/').length)[0];
   const lote = pick('lote.csv'), ficha = pick('ficha.md'), relato = pick('relato.md');
   if (!lote) throw new Error('Não encontrei o lote.csv na pasta.');
   const root = path.posix.dirname(lote.name) === '.' ? '' : path.posix.dirname(lote.name);
   const folder = root.split('/').pop() || fallbackName || '';
-  const fichaText = ficha ? ficha.data.toString('utf8') : '';
+  const fichaText = ficha ? text(ficha.data) : '';
   const field = re => { const m = fichaText.match(re); return m ? m[1].replace(/\*\*/g, '').trim() : ''; };
   const id = (field(/^\s*[-*]?\s*\**\s*ID\s*\**\s*:\s*\**\s*(.+)$/im) || folder).replace(/[^\w.-]+/g, '_').slice(0, 80);
   if (!id) throw new Error('Não consegui descobrir o ID do relato (linha "ID:" na ficha.md ou o nome da pasta).');
@@ -46,7 +53,7 @@ function readFolder(files, fallbackName) {
   };
   const inMaterial = f => { const rel = root ? f.name.slice(root.length + 1) : f.name; return f.name.startsWith(root ? root + '/' : '') && rel.toLowerCase().startsWith('material/'); };
   const material = files.filter(inMaterial).map(f => ({ name: path.posix.basename(f.name).slice(0, 150), data: f.data, mime: MIME[path.extname(f.name).toLowerCase()] || 'application/octet-stream' }));
-  return { meta, lote: lote.data.toString('utf8'), ficha: fichaText, relato: relato ? relato.data.toString('utf8') : '', material };
+  return { meta, lote: text(lote.data), ficha: fichaText, relato: relato ? text(relato.data) : '', material };
 }
 
 // ---------- semelhança de nomes ----------

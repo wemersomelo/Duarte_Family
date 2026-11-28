@@ -72,6 +72,22 @@ async function setupData() {
   await page.locator('#pdlg .closeDlg').click();
   await page.waitForFunction(() => document.querySelector('#pdlg').open === false);
 
+  // Administrar > Cópias de segurança e importar: o guia de importação abre e "Copiar prompt"
+  // põe o prompt inteiro na área de transferência.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await page.locator('#adminBtn').click();
+  await page.waitForSelector('#adlg[open]');
+  await page.locator('.asec[data-sec="copias"] > summary').click();
+  await page.locator('#guiaRelato > summary').click();
+  assert.ok(await page.locator('#relPrompt').isVisible(), 'o quadro do prompt aparece');
+  await page.locator('#copyPrompt').click();
+  await page.waitForFunction(() => document.querySelector('#copyPrompt').textContent === 'Prompt copiado');
+  const copiado = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(copiado.startsWith('Você vai organizar um relato de família'), 'o prompt foi copiado');
+  assert.ok(copiado.includes('Ação,Pessoa,Campo,Valor,Fonte,Confiança'), 'com o cabeçalho do lote');
+  await page.locator('#adlg .closeDlg').click();
+  await page.waitForFunction(() => document.querySelector('#adlg').open === false);
+
   // Página de entrada (/comecar): cabeçalho com Entrar, chamada, três cartões e rodapé.
   // No computador os cartões ficam lado a lado; no celular, empilhados, sem rolagem para o lado.
   const lp = await browser.newPage({ viewport: { width: 1200, height: 900 } });
@@ -121,7 +137,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, copiar o prompt do guia, página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);
