@@ -169,7 +169,7 @@ async function start() {
   if (st.needsSetup) return showAuth('setup');
   if (!st.user) { showAuth('login'); if (/livro=naoencontrado/.test(location.search)) { $('#authErr').textContent = 'Não achamos um livro com esse código. Confira as letras e os números.'; history.replaceState(null, '', '/'); }
     if (/link=invalido/.test(location.search)) { $('#authErr').textContent = 'Este link da família não funciona mais. Peça o link novo a quem te enviou.'; history.replaceState(null, '', BASE + '/'); } return; }
-  if (m) history.replaceState(null, '', BASE + '/');
+  if (m || /^\/entrar\/?$/.test(PATH())) history.replaceState(null, '', BASE + '/');
   me = st.user;
   $('#auth').hidden = true; $('#main').hidden = false;
   if (st.needsTerms && !isGuest()) $('#termsdlg').showModal();
@@ -699,7 +699,7 @@ $('#delform').addEventListener('submit', async e => {
   try { await api('/api/me/delete', { method: 'POST', body: { password: e.target.elements.password.value } }); location.href = BASE + '/'; }
   catch (err) { $('#delErr').textContent = err.message; }
 });
-$('#logoutBtn').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); me = null; showAuth('login'); });
+$('#logoutBtn').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); me = null; location.href = BASE + '/'; });
 
 /* ---------- pedir para participar ---------- */
 $('#askBtn').addEventListener('click', () => { $('#rform').reset(); $('#rErr').textContent = ''; $('#rdlg').showModal(); });

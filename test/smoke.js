@@ -386,8 +386,12 @@ function client() {
   assert.equal((await tia('PUT', '/api/admin/family-name', { name: 'Família X' })).status, 403);
   assert.equal((await admin('PUT', '/api/admin/family-name', { name: 'Família Teste Silva' })).status, 200);
   assert.equal((await anon('GET', '/api/status')).data.familyName, 'Família Teste Silva');
-  assert.match((await fetch(base + '/')).headers.get('content-type'), /html/);
-  assert.match(await (await fetch(base + '/')).text(), /Família Teste Silva/);
+  assert.match((await fetch(base + '/entrar')).headers.get('content-type'), /html/);
+  assert.match(await (await fetch(base + '/entrar')).text(), /Família Teste Silva/);
+  // endereço principal: quem não entrou vê a página de entrada; quem entrou vê a árvore
+  assert.match(await (await fetch(base + '/')).text(), /class="landing"/);
+  const home = (await admin('GET', '/')).data;
+  assert.ok(/Família Teste Silva/.test(home) && !/class="landing"/.test(home), 'quem entrou vê a árvore no endereço principal');
 
   // pedido de livro pela página pública /comecar
   { const c = client();

@@ -1731,7 +1731,18 @@ function sendIndex(req, res) {
     .replace(/\{\{BRAND_SLOGAN\}\}/g, sloganHtml()).replace(/\{\{FAMILY\}\}/g, escHtml(familyName())).replace(/\{\{BASE\}\}/g, BASE);
   res.set('Cache-Control', 'no-cache').type('html').send(html);
 }
-app.get(['/', '/index.html'], sendIndex);
+// Endereço principal do site (fora de um livro): quem ainda não entrou vê a página de entrada (/comecar);
+// quem já entrou, ou é visitante pelo link da família, vê a árvore. Entrar fica em /entrar.
+// Primeira instalação (sem nenhuma conta) e endereços com ?parâmetros (avisos, chave) continuam no app.
+function sendHome(req, res) {
+  const fresh = !req.user && !req.guest && !Object.keys(req.query).length;
+  if (!BOOK_CODE && fresh && db.prepare('SELECT COUNT(*) n FROM users').get().n > 0) {
+    return res.set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'public', 'comecar.html'));
+  }
+  sendIndex(req, res);
+}
+app.get(['/', '/index.html'], sendHome);
+app.get(['/entrar', '/entrar/'], sendIndex);
 app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').set('Cache-Control', 'no-cache').send(JSON.stringify({
   name: `${BRAND.name} · ${BRAND.line}`, short_name: BRAND.name, start_url: BASE + '/', scope: BASE + '/', display: 'standalone',
   background_color: '#F8EFE6', theme_color: '#F8EFE6', lang: 'pt-BR',
