@@ -54,6 +54,25 @@ Depois:
 cd arvore && git pull && sudo docker compose up -d --build
 ```
 
+### Publicar sozinho depois do merge
+Com isto configurado, cada merge na `main` publica o site sozinho, mas só se todos os testes passarem
+(`.github/workflows/publicar.yml`). O servidor faz uma cópia de segurança, baixa o código novo, reconstrói e
+confere se o site respondeu (`scripts/publicar.sh`, registro em `/var/log/arvore-publicar.log`).
+Se der erro, o site antigo continua no ar e a aba **Actions** do GitHub mostra um X vermelho.
+
+Configurar uma vez, no servidor, como root:
+```bash
+cd ~/arvore && git pull
+ssh-keygen -t ed25519 -N "" -C github-publicar -f ~/.ssh/github_publicar
+echo "command=\"/root/arvore/scripts/publicar.sh\",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty $(cat ~/.ssh/github_publicar.pub)" >> ~/.ssh/authorized_keys
+cat ~/.ssh/github_publicar          # copie tudo, para o segredo SERVIDOR_CHAVE_SSH
+ssh-keyscan familiaduartemelo.de    # copie as linhas, para o segredo SERVIDOR_KNOWN_HOSTS
+rm ~/.ssh/github_publicar           # depois de copiar: a chave privada fica só no GitHub
+```
+No GitHub: **Settings → Secrets and variables → Actions → New repository secret**, crie os dois segredos.
+Para testar: **Actions → Publicar → Run workflow**. A chave só consegue rodar `publicar.sh`, nada mais.
+Para desligar: apague a linha `github-publicar` de `/root/.ssh/authorized_keys`.
+
 ### Proteger o servidor (uma vez)
 ```bash
 cd ~/arvore && sudo bash scripts/proteger-servidor.sh
