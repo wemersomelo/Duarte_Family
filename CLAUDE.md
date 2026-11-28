@@ -126,7 +126,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 - Revisão jurídica dos termos.
 - Repositório privado.
 - Registrar domínios (dequem.com, .com.br, .app) e a marca (EUIPO classes 9 e 42; INPI).
-- LEGAL_EMAIL ainda é o Gmail do SMTP_USER (aparece publicamente nos termos).
+- LEGAL_EMAIL: hoje é arvorefamiliaduarte@gmail.com (padrão no código, não cai mais no SMTP_USER). Falta um endereço no domínio próprio da marca.
 - Domínio próprio da marca: hoje tudo mora em familiaduartemelo.de.
 - Conferir no celular a ficha com meio-irmãos (feito por último, testado só automaticamente).
 

@@ -553,8 +553,9 @@ app.post('/api/invites/:token', (req, res) => {
 // ---------- termos de uso e política de privacidade ----------
 // Mudou o texto de forma importante? Suba a versão: todo mundo terá de aceitar de novo.
 const TERMS_VERSION = '2026-11-27';
-// Responsável pelos dados. O e-mail padrão é o mesmo que o site usa para enviar os avisos (SMTP_USER).
-const legal = () => ({ name: process.env.LEGAL_NAME || 'Wemerson Duarte Melo', email: process.env.LEGAL_EMAIL || process.env.SMTP_USER || '[e-mail de contato]', address: process.env.LEGAL_ADDRESS || 'Copenhague, Dinamarca' });
+// Responsável pelos dados. O e-mail de contato é próprio para isso: nunca cai no e-mail que envia os avisos (SMTP_USER).
+const LEGAL_EMAIL_DEFAULT = 'arvorefamiliaduarte@gmail.com';
+const legal = () => ({ name: process.env.LEGAL_NAME || 'Wemerson Duarte Melo', email: process.env.LEGAL_EMAIL || LEGAL_EMAIL_DEFAULT, address: process.env.LEGAL_ADDRESS || 'Copenhague, Dinamarca' });
 app.get(['/termos', '/privacidade'], (req, res) => {
   const L = legal();
   const html = fs.readFileSync(path.join(__dirname, 'public', 'termos.html'), 'utf8')

@@ -418,6 +418,13 @@ function client() {
   // termos de uso: página pública, aceite obrigatório no cadastro, aceite único para contas antigas
   { const t = await (await fetch(base + '/termos')).text();
     assert.match(t, /Política de privacidade/); assert.match(t, /LGPD/); assert.ok(!/\{\{/.test(t), 'sem marcadores sobrando');
+    assert.match(t, /arvorefamiliaduarte@gmail\.com/, 'e-mail de contato padrão nos termos');
+    process.env.SMTP_USER = 'envio-avisos@ex.com';
+    const t2 = await (await fetch(base + '/termos')).text();
+    assert.ok(!/envio-avisos@ex\.com/.test(t2), 'o e-mail que envia os avisos não aparece nos termos');
+    process.env.LEGAL_EMAIL = 'contato@ex.com';
+    assert.match(await (await fetch(base + '/termos')).text(), /contato@ex\.com/, 'LEGAL_EMAIL do .env vale');
+    delete process.env.SMTP_USER; delete process.env.LEGAL_EMAIL;
     const tk = (await admin('POST', '/api/admin/invites', { role: 'member' })).data.token; const z = client();
     assert.equal((await z('POST', '/api/invites/' + tk, { name: 'Sem Aceite', email: 'semaceite@ex.com', password: 'senha-forte-5' })).status, 400, 'sem aceite não cria conta');
     assert.equal((await z('POST', '/api/invites/' + tk, { name: 'Com Aceite', email: 'comaceite@ex.com', password: 'senha-forte-5', terms: true, adult: true })).status, 200);
