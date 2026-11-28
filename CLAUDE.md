@@ -32,6 +32,7 @@ Os testes usam pasta temporária e `SMTP_HOST=test` (os e-mails ficam em `mail.s
 (Playwright, navegador de verdade, escondido): não baste testar clicando você mesmo numa sessão de
 desenvolvimento, porque isso não fica guardado nem roda de novo sozinho da próxima vez. `test/static.js`
 é mais rápido e pega erros de HTML (ex.: dois elementos com o mesmo `id`) sem precisar abrir nada.
+No GitHub, `.github/workflows/test.yml` roda `npm test` sozinho a cada push e pull request (aba Actions).
 
 ## Atualizar o servidor (o Leo faz)
 ```
