@@ -318,7 +318,9 @@ function renderRecord() {
   if (!p) { slip.innerHTML = '<p class="none">Procure ou escolha uma pessoa na lista abaixo.</p>'; kin.innerHTML = ''; return; }
   const row = (k, v, plain) => v ? `<dt>${k}</dt><dd${plain ? ' class="plain"' : ''}>${esc(v)}</dd>` : '';
   const pn = notes.filter(n => n.personId === p.id);
-  const pf = files.filter(f => f.personId === p.id && !f.profile); // a foto de perfil fica só na bolinha
+  const isAudio = f => /^audio\//.test(f.mime);
+  const pf = files.filter(f => f.personId === p.id && !f.profile && !isAudio(f)); // a foto de perfil fica só na bolinha
+  const pa = files.filter(f => f.personId === p.id && isAudio(f)); // conversas gravadas que o administrador guardou na ficha
   const ed = canEdit(p);
   const prel = relatoLinks.filter(r => r.personId === p.id);
   // Casamento: guardado na ficha da pessoa ou na do cônjuge.
@@ -338,7 +340,7 @@ function renderRecord() {
   const avatar = `<div class="avatar${p.photoFileId ? ' has' : ''}">${p.photoFileId ? `<button type="button" class="pphoto" data-view="${esc(p.photoFileId)}" aria-label="Ampliar a foto"><img src="${BASE}/api/files/${encodeURIComponent(p.photoFileId)}" alt="Foto de ${esc(p.name)}"></button>` : canPhoto ? `<label class="pphoto empty" aria-label="Pôr foto de perfil"><span>${esc(initials)}</span><input type="file" id="photoinput-empty-${esc(p.id)}" accept="image/*" data-profilephoto hidden></label>` : `<div class="pphoto empty"><span>${esc(initials)}</span></div>`}${canPhoto ? `<label class="pcam" title="${p.photoFileId ? 'Trocar a foto de perfil' : 'Pôr foto de perfil'}" aria-label="${p.photoFileId ? 'Trocar a foto de perfil' : 'Pôr foto de perfil'}">+<input type="file" id="photoinput-cam-${esc(p.id)}" accept="image/*" data-profilephoto hidden></label>` : ''}</div>`;
   const photoToggle = canPhoto && p.photoFileId ? `<p class="note">Foto de perfil: ${p.photoPublic ? '<b>pública</b> (pode aparecer para outra família, se descobrirem parentesco)' : '<b>só para esta família</b>'} · <button type="button" class="link" data-act="photopub" data-to="${p.photoPublic ? 0 : 1}">${p.photoPublic ? 'tornar só desta família' : 'tornar pública'}</button></p>` : '';
   const ascendToggle = ed ? `<p class="note">Pais e avós: ${p.ascendPublic ? '<b>visíveis para quem descer dela em outro livro</b>, se um dia ligarem os livros' : '<b>só para esta família</b>'} · <button type="button" class="link" data-act="ascendpub" data-to="${p.ascendPublic ? 0 : 1}">${p.ascendPublic ? 'tornar só desta família' : 'liberar para descendentes de outro livro'}</button></p>` : '';
-  slip.innerHTML = `<div class="phead">${avatar}<div><h3 class="person">${esc(dn(p, nickOf(p) || p.name))}</h3><p class="nick">${nickOf(p) ? esc(p.name) : '&nbsp;'}</p></div></div>
+  slip.innerHTML = `<div class="phead">${avatar}<div><h3 class="person">${esc(dn(p, nickOf(p) || p.name))} ${sayBtn('person')}</h3><p class="nick">${nickOf(p) ? esc(p.name) : '&nbsp;'}</p></div></div>
   ${photoToggle}${ascendToggle}
   <dl>${row('Nascimento', p.birth)}${row('Local', p.birthPlace)}${row('Casamento', marr)}${row('Falecimento', p.death)}${row('Local', p.deathPlace)}${row('Descendentes', DESC[p.descendants])}${row('Cor/raça', COLOR[p.color])}${row('Origem/etnia', p.origin)}${row('Histórias', p.notes, 1)}${row('Fontes', p.sources, 1)}</dl>
   ${me && !isGuest() ? (myPerson() === p.id ? '<p class="mine">Esta pessoa é você. Para corrigir as suas datas, toque em <b>Editar meus dados</b>. <button type="button" class="link" data-act="notme">não sou eu</button></p>' : !myPerson() ? '<div class="actions small"><button type="button" class="primary" data-act="isme">Esta pessoa sou eu</button></div>' : '') : ''}
@@ -348,27 +350,28 @@ function renderRecord() {
   ${isGuest() ? '' : `<p class="by">Registrado por ${esc(who(p.createdBy))}${p.managedBy ? ` · ficha administrada pela própria pessoa${p.managedBy === me.id ? ' (você)' : ''}` : ''}</p>`}
   ${crossBadge(p)}
   ${p.living ? '<p class="none">Dados de pessoas vivas (datas, lugares, fotos e lembranças) ficam visíveis só para quem tem convite.</p>' : ''}
-  ${canContribute() ? `<div class="actions">${canWrite() ? '<button type="button" class="primary" data-act="note">+ Acrescentar informação</button>' : ''}<button type="button"${canWrite() ? '' : ' class="primary"'} data-act="memory">+ Deixar uma lembrança</button><button type="button" data-act="files">+ Fotos e documentos</button><button type="button" data-act="link">+ Vídeo ou link</button></div>` : ''}
+  ${canContribute() ? `<div class="actions">${canWrite() ? '<button type="button" class="primary" data-act="note">+ Acrescentar informação</button>' : ''}<button type="button"${canWrite() ? '' : ' class="primary"'} data-act="memory">+ Deixar uma lembrança</button><button type="button" data-act="files">+ Fotos e documentos</button><button type="button" data-act="link">+ Vídeo ou link</button>${canWrite() && canRecord() ? '<button type="button" class="micbtn" data-act="voice">Contar falando</button>' : ''}</div>` : ''}
   ${!ed && isDead(p) && canContribute() && !isGuest() ? '<div class="actions small"><button type="button" data-act="kinask">Corrigir dados</button></div><div id="kinMsg"></div>' : ''}
   ${canWrite() || ed ? `<div class="actions small">${ed ? `<button type="button"${isSelfP(p) ? ' class="primary"' : ''} data-act="edit">${isSelfP(p) ? 'Editar meus dados' : 'Editar'}</button>` : ''}${canWrite() ? (p.fatherId || p.motherId ? '<button type="button" data-act="sibling">+ Irmão ou irmã</button>' : '') + '<button type="button" data-act="child">+ Filho ou filha</button><button type="button" data-act="spouse">+ Cônjuge</button>' : ''}${canWrite() ? '<button type="button" data-act="crosslink">Esta pessoa está em outro livro?</button>' : ''}${ownsP(p) ? '<button type="button" class="danger" data-act="del">Excluir</button>' : ''}</div>` : ''}
-  ${p.living ? '' : `<h4>Fotos e documentos (${pf.length})</h4>
+  ${p.living ? '' : `<h4>Fotos e documentos (${pf.length}) ${sayBtn('sec:fotos')}</h4>
   ${pf.length ? `<div class="docs">${pf.map(f => `<div class="doc${f.id === p.photoFileId ? ' main' : ''}"><button type="button" class="thumb${f.mime === 'application/pdf' ? ' pdf' : ''}" data-view="${esc(f.id)}" ${isImg(f) ? `style="background-image:url('${BASE}/api/files/${encodeURIComponent(f.id)}')"` : ''} aria-label="Abrir ${esc(f.name)}">${f.mime === 'application/pdf' ? 'PDF' : /hei[cf]/.test(f.mime) ? 'HEIC' : ''}</button><small title="${esc(f.caption || f.name)}">${esc(f.caption || f.name)}</small>${f.doc ? '<small class="docb" title="Só o administrador vê">documento · só você vê</small>' : ''}${f.id === p.photoFileId ? '<small class="star">foto principal</small>' : ed && isImg(f) && !f.doc ? `<button type="button" class="link" data-mainphoto="${esc(f.id)}">usar como foto principal</button>` : ''}${me.role === 'admin' && f.mime !== 'application/pdf' ? `<button type="button" class="link" data-docflag="${esc(f.id)}" data-to="${f.doc ? 0 : 1}">${f.doc ? 'liberar como foto' : 'marcar como documento'}</button>` : ''}${mine(f) ? `<button type="button" class="link" data-rmfile="${esc(f.id)}">remover</button>` : ''}${f.createdBy !== me?.id && me && !isGuest() ? `<button type="button" class="link" data-report="file" data-target="${esc(f.id)}">denunciar</button>` : ''}</div>`).join('')}</div>` : '<p class="none">Nenhum ainda.</p>'}
-  <h4>Vídeos e links (${pm.length})</h4>
+  <h4>Vídeos e links (${pm.length}) ${sayBtn('sec:videos')}</h4>
   ${pm.length ? `<ul class="mlinks">${pm.map(m => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer"><span class="tag">${esc(kindOf(m.url))}</span>${esc(m.title || host(m.url))}</a><small>${esc(host(m.url))} · ${esc(who(m.createdBy))}, ${esc(fmtDate(m.createdAt))}${mine(m) ? ` · <button type="button" class="link" data-rmlink="${m.id}">remover</button>` : ''}${m.createdBy !== me?.id ? rep('media', m.id) : ''}</small></li>`).join('')}</ul>` : '<p class="none">Nenhum ainda.</p>'}
-  <h4>Lembranças da família (${mem.length})</h4>
+  ${pa.length ? `<h4>Conversas gravadas (${pa.length}) ${sayBtn('sec:audios')}</h4><ul class="audios">${pa.map(f => `<li><audio controls preload="none" src="${BASE}/api/files/${encodeURIComponent(f.id)}"></audio><small>${esc(f.caption || 'Conversa gravada')} · ${esc(fmtDate(f.createdAt))}${mine(f) ? ` · <button type="button" class="link" data-rmfile="${esc(f.id)}">remover</button>` : ''}</small></li>`).join('')}</ul>` : ''}
+  <h4>Lembranças da família (${mem.length}) ${sayBtn('sec:memorias')}</h4>
   ${mem.length ? noteList(mem) : '<p class="none">Nenhuma ainda. Conte uma história, uma lembrança ou algo que você aprendeu com esta pessoa.</p>'}
-  <h4>Informações da família (${info.length})</h4>
+  <h4>Informações da família (${info.length}) ${sayBtn('sec:info')}</h4>
   ${info.length ? noteList(info) : '<p class="none">Nenhuma ainda.</p>'}`}
   ${me && !isGuest() ? `<p class="note">Algo falso, ofensivo ou exposto sem autorização nesta ficha? <button type="button" class="link" data-report="person" data-target="${esc(p.id)}">Denunciar ao administrador</button></p>` : ''}
   ${me && me.role === 'admin' ? `<details class="relmore"><summary>Esta pessoa está duplicada?</summary><p class="note">Escolha a outra ficha da mesma pessoa. Fica esta ficha; a outra passa para ela os filhos, pais, notas, fotos e relatos e depois é apagada. Dados diferentes ficam em nota.</p><div class="actions"><select id="mergesel" data-mergesel>${Object.values(people).filter(q => q.id !== p.id).sort(byName).map(q => `<option value="${esc(q.id)}">${esc(q.name)}${yr(q) !== '—' ? ' (' + esc(yr(q)) + ')' : ''}</option>`).join('')}</select><button type="button" data-act="merge">Juntar nesta ficha</button></div></details>` : ''}
-  ${prel.length ? `<h4>Relatos que citam esta pessoa (${prel.length})</h4><ul class="mlinks">${prel.map(r => `<li${r.hidden ? ' class="muted"' : ''}><button type="button" class="link" data-relato="${esc(r.relatoId)}">${esc(r.fonte || r.relatoId)}</button><small>${esc(r.data || '')}${r.hidden ? ' · oculto: só você vê' : ''}${me.role === 'admin' ? ` · <button type="button" class="link" data-relp="${r.hidden ? 'show' : 'hide'}" data-rel="${esc(r.relatoId)}">${r.hidden ? 'mostrar' : 'ocultar'}</button> · <button type="button" class="link" data-relp="remove" data-rel="${esc(r.relatoId)}">apagar</button>` : ''}</small></li>`).join('')}</ul>${me.role === 'admin' ? '<p class="note">Ocultar tira o relato da ficha para os outros, e você continua vendo. Apagar tira a citação desta ficha de vez, e ela não volta se o relato for importado de novo. Nos dois casos, o relato e os dados que ele trouxe continuam no site.</p>' : ''}` : ''}`;
+  ${prel.length ? `<h4>Relatos que citam esta pessoa (${prel.length}) ${sayBtn('sec:relatos')}</h4><ul class="mlinks">${prel.map(r => `<li${r.hidden ? ' class="muted"' : ''}><button type="button" class="link" data-relato="${esc(r.relatoId)}">${esc(r.fonte || r.relatoId)}</button><small>${esc(r.data || '')}${r.hidden ? ' · oculto: só você vê' : ''}${me.role === 'admin' ? ` · <button type="button" class="link" data-relp="${r.hidden ? 'show' : 'hide'}" data-rel="${esc(r.relatoId)}">${r.hidden ? 'mostrar' : 'ocultar'}</button> · <button type="button" class="link" data-relp="remove" data-rel="${esc(r.relatoId)}">apagar</button>` : ''}</small></li>`).join('')}</ul>${me.role === 'admin' ? '<p class="note">Ocultar tira o relato da ficha para os outros, e você continua vendo. Apagar tira a citação desta ficha de vez, e ela não volta se o relato for importado de novo. Nos dois casos, o relato e os dados que ele trouxe continuam no site.</p>' : ''}` : ''}`;
   const par = [P(p.fatherId), P(p.motherId)].filter(Boolean);
   const sibs = siblingsOf(p.id), skip = new Set([p.id, ...sibs.map(q => q.id)]);
   // Tios: irmãos do pai e da mãe. Primos: filhos desses tios.
   const uncles = parId => P(parId) ? siblingsOf(parId) : [];
   const cousins = parId => { const seen = new Set(); return uncles(parId).flatMap(u => childrenOf(u.id)).filter(c => !skip.has(c.id) && !seen.has(c.id) && seen.add(c.id)); };
   const kids = childrenOf(p.id), descNote = p.descendants ? `<p class="none">${DESC[p.descendants]}.</p>` : '';
-  const fold = (key, label, list) => `<details class="kfold" data-k="${key}"${kinOpen.has(key) ? ' open' : ''}><summary>${label} (${list.length})</summary>${chips(list)}</details>`;
+  const fold = (key, label, list) => { sayLists[key] = { label, list }; return `<details class="kfold" data-k="${key}"${kinOpen.has(key) ? ' open' : ''}><summary>${label} (${list.length}) ${sayBtn('kin:' + key)}</summary>${chips(list)}</details>`; };
   // Cada pessoa tem um pai e uma mãe, casados ou não. Irmãos por parte de pai ou de mãe e filhos com pessoas diferentes
   // aparecem do mesmo jeito, só separados para ficar claro de quem é cada um.
   const other = q => q.fatherId === p.id ? q.motherId : q.fatherId;
@@ -379,7 +382,9 @@ function renderRecord() {
   const sibF = sibs.filter(q => p.fatherId && q.fatherId === p.fatherId && half(q, 'f')), sibM = sibs.filter(q => p.motherId && q.motherId === p.motherId && half(q, 'm'));
   const sibFull = sibs.filter(q => !sibF.includes(q) && !sibM.includes(q));
   const sibHtml = (sibF.length || sibM.length ? (sibFull.length ? chips(sibFull) : '') : chips(sibFull)) + (sibF.length ? `<p class="klabel">Por parte de pai</p>${chips(sibF)}` : '') + (sibM.length ? `<p class="klabel">Por parte de mãe</p>${chips(sibM)}` : '');
-  kin.innerHTML = `<h4>Pais</h4>${chips(par)}<h4>Cônjuge</h4>${chips(sps.map(P))}${coparents.length ? `<h4>Teve filhos com</h4>${chips(coparents.map(P))}` : ''}<h4>Filhos</h4>${kids.length ? kidsHtml + descNote : descNote || chips(kids)}<h4>Irmãos</h4>${sibHtml}`
+  // Para o botão de ouvir: as listas desta ficha, já separadas.
+  sayLists = { pais: { list: par }, conjuge: { list: sps.map(P) }, cop: { list: coparents.map(P) }, filhos: { list: kids, groups: byOther.size > 1 ? [...byOther].map(([o, list]) => ({ label: o ? 'Com ' + P(o).name : '', list })) : null }, irmaos: { list: sibFull, f: sibF, m: sibM } };
+  kin.innerHTML = `<h4>Pais ${sayBtn('kin:pais')}</h4>${chips(par)}<h4>Cônjuge ${sayBtn('kin:conjuge')}</h4>${chips(sps.map(P))}${coparents.length ? `<h4>Teve filhos com ${sayBtn('kin:cop')}</h4>${chips(coparents.map(P))}` : ''}<h4>Filhos ${sayBtn('kin:filhos')}</h4>${kids.length ? kidsHtml + descNote : descNote || chips(kids)}<h4>Irmãos ${sayBtn('kin:irmaos')}</h4>${sibHtml}`
     + (P(p.fatherId) ? fold('tp', 'Tios paternos', uncles(p.fatherId)) : '') + (P(p.motherId) ? fold('tm', 'Tios maternos', uncles(p.motherId)) : '')
     + (P(p.fatherId) ? fold('pp', 'Primos do lado do pai', cousins(p.fatherId)) : '') + (P(p.motherId) ? fold('pm', 'Primos do lado da mãe', cousins(p.motherId)) : '');
 }
@@ -421,6 +426,7 @@ document.addEventListener('click', async e => {
   if (a.dataset.act === 'memory') openNote(p.id, 'memory');
   if (a.dataset.act === 'link') openLink(p.id);
   if (a.dataset.act === 'files') openFiles(p.id);
+  if (a.dataset.act === 'voice') openVoice(p.id);
   if (a.dataset.act === 'private') { api(`/api/people/${encodeURIComponent(p.id)}/private`, { method: 'PUT', body: { on: a.dataset.to === '1' } }).then(load).catch(err => alertStatus(err)); return; }
   if (a.dataset.act === 'photopub') { api(`/api/people/${encodeURIComponent(p.id)}/public-settings`, { method: 'PUT', body: { photoPublic: a.dataset.to === '1' } }).then(load).catch(err => alertStatus(err)); return; }
   if (a.dataset.act === 'ascendpub') { api(`/api/people/${encodeURIComponent(p.id)}/public-settings`, { method: 'PUT', body: { ascendPublic: a.dataset.to === '1' } }).then(load).catch(err => alertStatus(err)); return; }
@@ -605,6 +611,7 @@ function openNote(id, kind) {
   notePerson = id; noteKind = kind;
   $('#nTitle').textContent = (kind === 'memory' ? 'Lembrança de ' : 'Informação sobre ') + P(id).name;
   $('#nHelp').textContent = kind === 'memory' ? 'Conte uma lembrança, uma história, um ensinamento ou um recado sobre esta pessoa. Fica com o seu nome.' : 'Escreva o que você sabe: datas, lugares, correções. Diga de onde veio a informação, se souber.';
+  $('#nVoiceBtn').parentElement.hidden = !(canWrite() && canRecord());
   nform.reset(); $('#nErr').textContent = ''; ndlg.showModal(); nform.elements.text.focus();
 }
 nform.addEventListener('submit', async e => {
@@ -791,13 +798,14 @@ async function loadAdmin() {
   $('#iform').elements.personId.innerHTML = personOptions();
   loadRequests().catch(err => $('#aErr').textContent = err.message);
   loadRelatos().catch(err => $('#aErr').textContent = err.message);
+  await loadAudios().catch(err => $('#aErr').textContent = err.message);
   loadSuggestions().catch(err => $('#aErr').textContent = err.message);
   $('#idents').innerHTML = (d.idents || []).length ? `<p class="note"><b>Identificações dos últimos 30 dias:</b></p><ul class="notes">${d.idents.map(x => `<li>${esc(x.name)} ${x.action === 'se identificou na árvore' ? 'disse que é' : 'disse que não é'} <button type="button" class="link" data-go="${esc(x.personId)}">${esc(P(x.personId)?.name || x.personId)}</button>${x.undone ? ` · ${x.undone} alteração(ões) desfeita(s)` : ''}<small>${esc(fmtDate(x.at))}</small></li>`).join('')}</ul>` : '';
   $('#users').innerHTML = `<table class="tbl"><thead><tr><th>Nome</th><th>E-mail</th><th>Acesso</th><th>Na árvore</th><th></th></tr></thead><tbody>${d.users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${u.id === me.id ? ROLE[u.role] : `<select id="role-${u.id}" data-role="${u.id}">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === u.role ? ' selected' : ''}>${v}</option>`).join('')}</select>`}</td><td><select id="person-${u.id}" data-person="${u.id}"><option value="">—</option>${Object.values(people).sort(byName).map(p => `<option value="${esc(p.id)}"${p.id === u.personId ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>${u.personId && !u.personOk ? `<br><span class="note">ela mesma se identificou; ainda não administra a ficha</span> <button type="button" class="link" data-personok="${u.id}" data-pid="${esc(u.personId)}">confirmar</button>` : ''}</td><td>${u.id === me.id ? 'você' : `<button type="button" class="link" data-reset="${u.id}">link de nova senha</button> <button type="button" class="link" data-active="${u.id}" data-to="${u.active ? 0 : 1}">${u.active ? 'bloquear' : 'desbloquear'}</button> <button type="button" class="link danger" data-deluser="${u.id}">eliminar conta</button>`}</td></tr>`).join('')}</tbody></table>`;
   const open = d.invites.filter(i => !i.usedBy && i.expires > Date.now());
   $('#invites').innerHTML = open.length ? `<p class="note">Convites ainda não usados (valem 30 dias):</p><table class="tbl"><tbody>${open.map(i => `<tr><td>${esc(i.label || 'sem nome')}</td><td>${ROLE[i.role]}</td><td><button type="button" class="link" data-copy="${esc(i.token)}">copiar link</button> <button type="button" class="link" data-revoke="${esc(i.token)}">cancelar</button></td></tr>`).join('')}</tbody></table>` : '';
 }
-$('#adminBtn').addEventListener('click', async () => { $('#newInvite').hidden = true; $('#adlg').showModal(); try { await loadAdmin(); for (const [sec, id] of [['relatos', '#relCount'], ['pedidos', '#reqCount'], ['sugestoes', '#sugCount'], ['livros', '#bookCount'], ['ligacoes', '#xlCount'], ['denuncias', '#repCount']]) if ($(id).textContent.trim()) $(`.asec[data-sec="${sec}"]`).open = true; } catch (err) { $('#aErr').textContent = err.message; } });
+$('#adminBtn').addEventListener('click', async () => { $('#newInvite').hidden = true; $('#adlg').showModal(); try { await loadAdmin(); for (const [sec, id] of [['relatos', '#relCount'], ['relatos', '#audCount'], ['pedidos', '#reqCount'], ['sugestoes', '#sugCount'], ['livros', '#bookCount'], ['ligacoes', '#xlCount'], ['denuncias', '#repCount']]) if ($(id).textContent.trim()) $(`.asec[data-sec="${sec}"]`).open = true; } catch (err) { $('#aErr').textContent = err.message; } });
 const inviteUrl = t => `${location.origin}${BASE}/convite/${t}`;
 async function copy(text, btn) { try { await navigator.clipboard.writeText(text); if (btn) { const t = btn.textContent; btn.textContent = 'copiado'; setTimeout(() => btn.textContent = t, 2000); } } catch {} }
 // Enviar conversa: o arquivo (ou o texto colado) que a IA preparou. O administrador vai direto
@@ -1064,6 +1072,228 @@ $('#onform').addEventListener('submit', async e => {
     me.personId = meId; $('#ondlg').close(); focus = meId; await load();
   } catch (err) { $('#onErr').textContent = err.message; }
 });
+/* ---------- ouvir: o celular lê em voz alta cada parte do site ----------
+   Para quem não lê (ou lê com dificuldade). Usa a voz do próprio aparelho (Web Speech API):
+   não custa nada e não manda nada para fora. Cada parte tem um botão com o desenho de um
+   alto-falante; tocar de novo faz parar. Se o navegador não tiver voz, os botões somem. */
+const MESES_FALA = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+// Datas e sinais do jeito que se fala: "21/12/1940" vira "21 de dezembro de 1940".
+function spoken(t) {
+  const mes = m => MESES_FALA[+m - 1] || m;
+  return String(t || '')
+    .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (_, d, m, y) => `${+d} de ${mes(m)} de ${y}`)
+    .replace(/\b(\d{1,2})\/(\d{1,2})\/\?{4}/g, (_, d, m) => `${+d} de ${mes(m)}, ano desconhecido`)
+    .replace(/\b(\d{1,2})\/(\d{4})\b/g, (_, m, y) => `${mes(m)} de ${y}`)
+    .replace(/\bc\.\s*(\d{4})/g, 'por volta de $1')
+    .replace(/[✝★]︎?/g, '').replace(/ /g, ' ').replace(/[*_#>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+const canSay = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function';
+document.documentElement.classList.toggle('nosay', !canSay);
+let sayLists = {}, sayingBtn = null, ptVoice = null;
+const sayBtn = key => `<button type="button" class="say" data-say="${esc(key)}" aria-label="Ouvir"></button>`;
+function pickVoice() { const v = speechSynthesis.getVoices(); ptVoice = v.find(x => /^pt[-_]BR/i.test(x.lang)) || v.find(x => /^pt/i.test(x.lang)) || null; }
+if (canSay) { pickVoice(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', pickVoice); }
+// Marcador: enquanto o celular fala, o pedaço da página que está sendo lido (o nome, a linha da ficha,
+// a lembrança) fica marcado, como com caneta marca-texto, e a página rola até ele.
+let marked = [];
+function unmark() { marked.forEach(el => el.classList.remove('lendo')); marked = []; }
+function mark(els) {
+  unmark(); marked = (Array.isArray(els) ? els : [els]).filter(Boolean); marked.forEach(el => el.classList.add('lendo'));
+  const r = marked[0] && marked[0].getBoundingClientRect();
+  if (r && (r.top < 0 || r.bottom > innerHeight)) marked[0].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+// Título da parte (ao lado do alto-falante): é o que fica marcado quando o texto não é um pedaço da página.
+const sayHead = btn => btn && btn.closest('h2,h3,h4,summary,.hbrand,.sayrow') || (btn && btn.previousElementSibling) || btn;
+function stopSay() {
+  if (sayingBtn) sayingBtn.classList.remove('saying');
+  sayingBtn = null; say.run = null; unmark(); if (canSay) speechSynthesis.cancel();
+}
+// segs: um texto só, ou uma lista de [texto, pedaço da página que ele lê].
+function say(segs, btn) {
+  stopSay(); if (!canSay) return;
+  if (!Array.isArray(segs)) segs = [[segs, null]];
+  const head = sayHead(btn), parts = [];
+  for (const [t, el] of segs) {
+    const txt = spoken(t); if (!txt) continue;
+    // Frases curtas, uma depois da outra: alguns celulares cortam uma fala comprida no meio.
+    for (const f of (txt.match(/[^.!?;]+[.!?;]*/g) || [txt]).flatMap(x => x.length > 220 ? x.match(/[^,]+,?/g) : [x]).map(x => x.trim()).filter(Boolean)) parts.push([f, el || head]);
+  }
+  if (!parts.length) return;
+  sayingBtn = btn || null; if (btn) btn.classList.add('saying');
+  const run = Symbol(); say.run = run;
+  parts.forEach(([t, el], i) => {
+    const u = new SpeechSynthesisUtterance(t); u.lang = ptVoice ? ptVoice.lang : 'pt-BR'; if (ptVoice) u.voice = ptVoice; u.rate = 0.9;
+    u.onstart = () => { if (say.run === run) mark(el); };
+    if (i === parts.length - 1) u.onend = () => { if (say.run !== run) return; unmark(); say.run = null; if (btn && sayingBtn === btn) { btn.classList.remove('saying'); sayingBtn = null; } };
+    speechSynthesis.speak(u);
+  });
+}
+addEventListener('pagehide', stopSay);
+const names = list => { const n = (list || []).filter(Boolean).map(q => nickOf(q) ? `${q.name}, conhecido como ${nickOf(q)}` : q.name); return n.length > 1 ? n.slice(0, -1).join('; ') + '; e ' + n[n.length - 1] : n[0] || ''; };
+// Notas e lembranças: cada uma marca o próprio item da lista, na ordem da tela.
+const noteSegs = (intro, list, box, head) => { const lis = box.flatMap(n => [...n.querySelectorAll('li')]); return [[intro, head], ...list.map((n, i) => [`${who(n.createdBy)} escreveu: ${n.text}`, lis[i]])]; };
+// Pedaços da página para marcar: a linha da ficha (rótulo e valor), o chip de uma pessoa, a seção.
+const slipRow = (label, after) => { const dts = [...document.querySelectorAll('#slip dl dt')]; let i = dts.findIndex(d => d.textContent === label); if (i < 0) return null; const out = [dts[i], dts[i].nextElementSibling]; if (after && dts[i + 1] && dts[i + 1].textContent === after) out.push(dts[i + 1], dts[i + 1].nextElementSibling); return out; };
+// Tudo o que vem depois de um título, até o próximo título.
+const afterHead = h => { const out = []; for (let n = h && h.nextElementSibling; n && !/^H[1-4]$/.test(n.tagName); n = n.nextElementSibling) out.push(n); return out; };
+const chipIn = (box, q) => box && q ? (Array.isArray(box) ? box.map(b => b.querySelector(`[data-go="${CSS.escape(q.id)}"]`) || (b.matches && b.matches(`[data-go="${CSS.escape(q.id)}"]`) ? b : null)).find(Boolean) : box.querySelector(`[data-go="${CSS.escape(q.id)}"]`)) : null;
+const nameSeg = (q, box) => [nickOf(q) ? `${q.name}, conhecido como ${nickOf(q)}.` : q.name + '.', chipIn(box, q)];
+// Lista de pessoas: o título da seção, depois cada nome marcando o chip dele.
+const peopleSegs = (intro, list, box, head) => [[intro, head], ...[...list].sort(byName).map(q => nameSeg(q, box))];
+// O que cada botão fala. Os textos das fichas vêm dos dados da tela, na hora.
+function sayText(key, btn) {
+  const head = sayHead(btn), box = head ? (head.tagName === 'SUMMARY' ? [head.parentElement] : afterHead(head)) : [];
+  const p = P(focus), nm = p ? callName(p) : '', fam = familyName || 'família';
+  const pn = p ? notes.filter(n => n.personId === p.id) : [];
+  const lists = sayLists[key.slice(4)] || {};
+  const T = {
+    auth: () => `Esta é a entrada do site da ${fam}. ${$('#authSub').textContent} Escreva o seu e-mail e a sua senha, e toque em ${$('#authBtn').textContent}. Se precisar, peça ajuda a alguém da família.`,
+    site: () => `Este é o livro da ${fam}, a árvore da família. Em cima, você procura uma pessoa pelo nome. Logo abaixo fica a árvore, e depois a ficha da pessoa escolhida. Toque no nome de uma pessoa para ver a ficha dela. Em cada parte tem um alto-falante como este: toque nele para ouvir o que está ali.${canWrite() && canRecord() ? ' Para contar uma história falando, abra a ficha da pessoa e toque em Contar falando.' : ''}`,
+    search: () => 'Aqui você procura uma pessoa da família. Toque no espaço de escrever e digite o nome ou o apelido. Se não quiser escrever, toque no microfone do teclado do celular e fale o nome. Depois toque no nome que aparecer.',
+    chart: () => {
+      if (!p) return 'Aqui fica a árvore. Escolha uma pessoa para ver os pais, os avós e os bisavós dela.';
+      const fb = id => document.querySelector(`#fig [data-id="${CSS.escape(id)}"]`);
+      return [[`Esta é a árvore de ${nm}. Mostra os pais, os avós e os bisavós.`, fb(p.id) || head],
+        [P(p.fatherId) ? 'O pai é ' + names([P(p.fatherId)]) + '.' : 'O pai ainda não está na árvore.', P(p.fatherId) ? fb(p.fatherId) : null],
+        [P(p.motherId) ? 'A mãe é ' + names([P(p.motherId)]) + '.' : 'A mãe ainda não está na árvore.', P(p.motherId) ? fb(p.motherId) : null],
+        ['Toque numa pessoa para ver a ficha dela.', null]];
+    },
+    index: () => `Aqui está a lista das pessoas da árvore. São ${$('#index').children.length} pessoas. Toque num nome para ver a ficha.`,
+    person: () => {
+      if (!p) return 'Escolha uma pessoa para ver a ficha dela.';
+      const out = [[`Esta é a ficha de ${p.name}.`, $('#slip h3.person')]];
+      if (nickOf(p)) out.push([`Conhecido como ${nickOf(p)}.`, $('#slip h3.person')]);
+      if (isSelfP(p)) out.push(['Esta pessoa é você.', $('#slip .mine')]);
+      if (p.restricted) out.push([p.private ? 'Esta pessoa pediu para ocultar os dados dela.' : 'Esta pessoa é menor de idade, e os dados ficam ocultos.', $('#slip .hint')]);
+      if (p.birth || p.birthPlace) out.push([`Nasceu${p.birth ? ' em ' + p.birth : ''}${p.birthPlace ? ', em ' + p.birthPlace : ''}.`, slipRow(p.birth ? 'Nascimento' : 'Local', p.birth ? 'Local' : '')]);
+      const sp = P(p.spouseId); if (p.marriage || p.marriagePlace) out.push([`Casou${sp ? ' com ' + sp.name : ''}${p.marriage ? ' em ' + p.marriage : ''}${p.marriagePlace ? ', em ' + p.marriagePlace : ''}.`, slipRow('Casamento')]);
+      if (p.death || p.deathPlace) out.push([`Faleceu${p.death ? ' em ' + p.death : ''}${p.deathPlace ? ', em ' + p.deathPlace : ''}.`, p.death ? slipRow('Falecimento', 'Local') : null]);
+      else if (isDead(p)) out.push(['Já faleceu.', $('#slip h3.person')]);
+      if (p.descendants) out.push([DESC[p.descendants] + '.', slipRow('Descendentes')]);
+      if (p.notes) out.push(['História: ' + p.notes, slipRow('Histórias')]);
+      if (!p.restricted && !p.birth && !p.birthPlace && !p.notes) out.push(['Ainda faltam informações sobre esta pessoa. Se você sabe algo, conte.', [...document.querySelectorAll('#slip p.none')][0]]);
+      out.push(['Mais abaixo ficam a família, as fotos e as lembranças. Toque nos alto-falantes para ouvir cada parte.', null]);
+      return out;
+    },
+    'kin:pais': () => lists.list?.length ? peopleSegs(`Os pais de ${nm} são:`, lists.list, box, head) : `Os pais de ${nm} ainda não estão na árvore.`,
+    'kin:conjuge': () => lists.list?.length ? peopleSegs(`${lists.list.length > 1 ? 'Os cônjuges' : 'O cônjuge, o marido ou a esposa,'} de ${nm}:`, lists.list, box, head) : `O marido ou a esposa de ${nm} ainda não está na árvore.`,
+    'kin:cop': () => peopleSegs(`${nm} teve filhos com:`, lists.list, box, head),
+    'kin:filhos': () => !lists.list?.length ? (p.descendants ? DESC[p.descendants] + '.' : `Nenhum filho de ${nm} está na árvore ainda.`)
+      : [[`${nm} tem ${lists.list.length} ${lists.list.length > 1 ? 'filhos' : 'filho'} na árvore.`, head],
+        ...(lists.groups ? lists.groups.flatMap(g => { const t = g.label || 'Com pai ou mãe não informado'; const lab = box.find(n => n.classList.contains('klabel') && (g.label ? n.textContent === g.label : !n.textContent.startsWith('Com '))); return [[t + ':', lab], ...[...g.list].sort(byName).map(q => nameSeg(q, box))]; })
+          : [...lists.list].sort(byName).map(q => nameSeg(q, box)))],
+    'kin:irmaos': () => {
+      const lab = t => box.find(n => n.classList.contains('klabel') && n.textContent === t);
+      const out = [];
+      if (lists.list?.length) out.push(...peopleSegs(`Os irmãos de ${nm}:`, lists.list, box, head));
+      if (lists.f?.length) out.push(['Por parte de pai:', lab('Por parte de pai')], ...[...lists.f].sort(byName).map(q => nameSeg(q, box)));
+      if (lists.m?.length) out.push(['Por parte de mãe:', lab('Por parte de mãe')], ...[...lists.m].sort(byName).map(q => nameSeg(q, box)));
+      return out.length ? out : `Nenhum irmão de ${nm} está na árvore ainda.`;
+    },
+    'sec:fotos': () => { const n = files.filter(f => f.personId === p.id && !f.profile && !/^audio\//.test(f.mime)).length; return `Aqui ficam as fotos e os documentos de ${nm}. ${n ? 'Tem ' + n + '. Toque numa foto para ver maior.' : 'Ainda não tem nenhum.'}`; },
+    'sec:videos': () => { const l = media.filter(m => m.personId === p.id), lis = box.flatMap(n => [...n.querySelectorAll('li')]); return l.length ? [[`Aqui ficam vídeos e links sobre ${nm}. Tem ${l.length}:`, head], ...l.map((m, i) => [(m.title || 'um link') + '.', lis[i]]), ['Toque para abrir.', null]] : `Aqui ficam vídeos e links sobre ${nm}. Ainda não tem nenhum.`; },
+    'sec:audios': () => `Aqui ficam conversas gravadas sobre ${nm}. Toque no botão de tocar, o triângulo, para ouvir.`,
+    'sec:memorias': () => { const l = pn.filter(n => n.kind === 'memory'); return l.length ? noteSegs(`Lembranças de ${nm}.`, l, box, head) : `Ainda não tem lembranças de ${nm}. Toque em Deixar uma lembrança${canWrite() && canRecord() ? ', ou em Contar falando,' : ''} para deixar a sua.`; },
+    'sec:info': () => { const l = pn.filter(n => n.kind !== 'memory'); return l.length ? noteSegs(`Informações sobre ${nm}.`, l, box, head) : `Ainda não tem informações da família sobre ${nm}.`; },
+    'sec:relatos': () => `Aqui ficam as conversas de família que falam de ${nm}. Toque numa delas para ler.`,
+    'dlg:form': () => `${$('#formTitle').textContent}. Aqui você cadastra ou corrige uma pessoa. Escreva o nome completo. As datas e os lugares, só se souber. Depois toque em Salvar.`,
+    'dlg:note': () => `${$('#nTitle').textContent}. ${$('#nHelp').textContent} Se não quiser escrever, toque no microfone do teclado do celular e fale.${canWrite() && canRecord() ? ' Ou toque em Gravar falando.' : ''} Depois toque em Salvar.`,
+    'dlg:link': () => 'Aqui você guarda o link de um vídeo ou de uma página sobre esta pessoa, por exemplo do YouTube ou do WhatsApp. Cole o link e toque em Salvar.',
+    'dlg:files': () => 'Aqui você manda fotos e documentos desta pessoa. Toque em escolher arquivos e escolha as fotos no celular. Documentos, como certidões e carteiras, só o administrador vê. Depois toque em Enviar.',
+    'dlg:env': () => 'Aqui você coloca na árvore uma conversa com um parente. Se não quiser escrever, toque em Gravar falando e conte tudo falando.',
+    'dlg:voice': () => 'Aqui você conta falando. Toque no botão Gravar e fale o que você lembra: nomes, apelidos, lugares, datas e histórias. Quando terminar, toque em Parar. Depois toque em Enviar. A gravação vai para o administrador da árvore, que coloca na árvore.'
+  };
+  // Tios e primos (seções recolhíveis): o nome da seção e quem está nela.
+  if (!T[key] && lists.label) return lists.list.length ? peopleSegs(`${lists.label} de ${nm}:`, lists.list, box, head) : `Nenhum ${lists.label.split(' ')[0].toLowerCase().replace(/s$/, '')} do lado ${/pat|pai/.test(key + lists.label) ? 'do pai' : 'da mãe'} está na árvore ainda.`;
+  return (T[key] || (() => ''))();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.say'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); // dentro de um "summary", não abre nem fecha a seção
+  if (sayingBtn === b) { stopSay(); return; }
+  say(sayText(b.dataset.say, b), b);
+}, true);
+
+/* ---------- contar falando: gravar uma conversa em áudio ---------- */
+// Grava no próprio navegador (MediaRecorder) e manda para o administrador. Até 20 minutos por gravação.
+const canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+const MAX_REC = 20 * 60;
+let rec = null, recStream = null, recChunks = [], recBlob = null, recStartAt = 0, recSecs = 0, recTick = null;
+const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function recReset() {
+  if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); }
+  if (recStream) recStream.getTracks().forEach(t => t.stop());
+  clearInterval(recTick); rec = recStream = recBlob = null; recChunks = []; recSecs = 0;
+  const pl = $('#vcPlay'); if (pl.src) { URL.revokeObjectURL(pl.src); pl.removeAttribute('src'); }
+  $('#vcDone').hidden = true; $('#vcRec').hidden = false; $('#vcRec').classList.remove('on'); $('#vcRecLabel').textContent = 'Gravar'; $('#vcTime').textContent = '0:00';
+  $('#vcErr').textContent = ''; $('#vcSend').disabled = false;
+}
+function openVoice(pid) {
+  if (!canWrite()) return;
+  recReset(); $('#vcOk').hidden = true;
+  $('#vcPerson').innerHTML = '<option value="">Ninguém em especial</option>' + Object.values(people).sort(byName).map(q => `<option value="${esc(q.id)}">${esc(q.name)}${nickOf(q) ? ' (' + esc(nickOf(q)) + ')' : ''}</option>`).join('');
+  $('#vcPerson').value = P(pid) ? pid : '';
+  $('#vcRec').disabled = !canRecord();
+  if (!canRecord()) $('#vcErr').textContent = 'Este navegador não consegue gravar. No Android, use o Chrome; no iPhone, o Safari.';
+  closeAll(); $('#voicedlg').showModal();
+}
+async function recStart() {
+  $('#vcErr').textContent = '';
+  try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { $('#vcErr').textContent = 'O celular não deixou usar o microfone. Toque no cadeado ao lado do endereço do site, permita o microfone e tente de novo.'; return; }
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+  try { rec = new MediaRecorder(recStream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined); }
+  catch { rec = new MediaRecorder(recStream); }
+  recChunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+  rec.onstop = () => {
+    clearInterval(recTick); recStream.getTracks().forEach(t => t.stop());
+    recBlob = new Blob(recChunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] });
+    $('#vcPlay').src = URL.createObjectURL(recBlob);
+    $('#vcRec').classList.remove('on'); $('#vcRec').hidden = true; $('#vcDone').hidden = false;
+    say('Pronto, gravou. Toque em Enviar para mandar a gravação.');
+  };
+  rec.start(1000); recStartAt = Date.now();
+  $('#vcRec').classList.add('on'); $('#vcRecLabel').textContent = 'Parar';
+  recTick = setInterval(() => { recSecs = Math.round((Date.now() - recStartAt) / 1000); $('#vcTime').textContent = mmss(recSecs); if (recSecs >= MAX_REC) rec.stop(); }, 500);
+}
+$('#vcRec').addEventListener('click', () => { stopSay(); if (rec && rec.state === 'recording') rec.stop(); else recStart(); });
+$('#vcAgain').addEventListener('click', recReset);
+$('#vcSend').addEventListener('click', async () => {
+  if (!recBlob || !recBlob.size) { $('#vcErr').textContent = 'A gravação ficou vazia. Toque em Gravar de novo.'; return; }
+  const ext = /mp4|aac/.test(recBlob.type) ? 'm4a' : /ogg/.test(recBlob.type) ? 'ogg' : 'webm';
+  const fd = new FormData(); fd.append('audio', recBlob, 'conversa.' + ext); fd.append('personId', $('#vcPerson').value); fd.append('seconds', String(recSecs));
+  $('#vcSend').disabled = true; $('#vcErr').textContent = '';
+  try {
+    await api('/api/audios', { method: 'POST', body: fd });
+    recReset(); $('#vcOk').hidden = false; say('Gravação enviada. Obrigado!');
+    if (me.role === 'admin') loadAudios().catch(() => {});
+  } catch (err) { $('#vcErr').textContent = err.message; $('#vcSend').disabled = false; }
+});
+$('#voicedlg').addEventListener('close', () => { if (rec && rec.state === 'recording') rec.stop(); });
+$('#voiceFromEnv').addEventListener('click', () => openVoice(''));
+$('#nVoiceBtn').addEventListener('click', () => openVoice(notePerson));
+// Administrar: conversas gravadas. Ouvir, baixar, guardar na ficha, marcar como feita. Nada é apagado.
+async function loadAudios() {
+  const { audios } = await api('/api/admin/audios'), fresh = audios.filter(a => !a.done);
+  $('#audCount').textContent = fresh.length ? `(${fresh.length} nova${fresh.length > 1 ? 's' : ''})` : '';
+  const opts = sel => '<option value="">De quem é a ficha?</option>' + Object.values(people).sort(byName).map(q => `<option value="${esc(q.id)}"${q.id === sel ? ' selected' : ''}>${esc(q.name)}</option>`).join('');
+  $('#audList').innerHTML = audios.length ? `<table class="tbl"><tbody>${audios.map(a => `<tr${a.done ? ' class="muted"' : ''}><td><b>${esc(a.byName)}</b> · ${esc(fmtDate(a.createdAt))}${a.seconds ? ' · ' + esc(mmss(a.seconds)) : ''}${P(a.personId) ? `<br><span class="note">sobre</span> <button type="button" class="link" data-go="${esc(a.personId)}">${esc(P(a.personId).name)}</button>` : ''}<br><audio controls preload="none" src="${BASE}/api/admin/audios/${a.id}"></audio></td>
+    <td><a class="btn small" href="${BASE}/api/admin/audios/${a.id}?download=1">Baixar</a>
+    ${a.fileId ? '<p class="note">já está na ficha</p>' : `<div class="actions small"><select id="audp-${a.id}" data-audp="${a.id}" aria-label="De quem é a ficha">${opts(a.personId)}</select><button type="button" class="small" data-audficha="${a.id}">Guardar na ficha</button></div>`}
+    <button type="button" class="link" data-auddone="${a.id}" data-to="${a.done ? 0 : 1}">${a.done ? 'voltar para as novas' : 'já passei para a árvore'}</button></td></tr>`).join('')}</tbody></table>` : '<p class="none">Nenhuma gravação ainda.</p>';
+}
+$('#audList').addEventListener('click', async e => {
+  const d = e.target.closest('[data-auddone]'), f = e.target.closest('[data-audficha]');
+  try {
+    if (d) { await api('/api/admin/audios/' + d.dataset.auddone, { method: 'PUT', body: { done: d.dataset.to === '1' } }); await loadAudios(); }
+    if (f) {
+      const pid = $('#audp-' + f.dataset.audficha).value; if (!pid) { $('#aErr').textContent = 'Escolha de quem é a ficha.'; return; }
+      await api(`/api/admin/audios/${f.dataset.audficha}/ficha`, { method: 'POST', body: { personId: pid } }); await loadAudios(); await load();
+    }
+  } catch (err) { $('#aErr').textContent = err.message; }
+});
+
 function renderAll() {
   if (!P(focus)) { const h = decodeURIComponent(location.hash.slice(1)); focus = P(h) ? h : rootPerson() || (Object.values(people).find(p => p.createdBy === me?.id)?.id || Object.keys(people)[0] || null); }
   drawChart(); renderRecord(); renderIndex(); maybeOnboard();

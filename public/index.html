@@ -28,6 +28,7 @@
       <p class="brandslogan">{{BRAND_SLOGAN}}</p>
     </div>
     <p id="authSub" class="sub"></p>
+    <p class="sayrow"><button type="button" class="say" data-say="auth" aria-label="Ouvir"></button><span>Toque no alto-falante para ouvir</span></p>
     <form id="authForm">
       <label class="f" id="fName">Seu nome<input name="name" autocomplete="name" maxlength="80"></label>
       <label class="f">E-mail<input name="email" type="email" autocomplete="email" required maxlength="120"></label>
@@ -57,7 +58,7 @@
 <div id="main" hidden>
 <header class="band head">
   <div class="toprow">
-    <div class="hbrand"><img src="/brand/logo.png" alt="" class="hlogo"><div><h1 id="title">{{BRAND_NAME}}</h1><p class="hline">{{BRAND_LINE}}</p><p class="hsub" id="hsub">{{FAMILY}}</p></div></div>
+    <div class="hbrand"><img src="/brand/logo.png" alt="" class="hlogo"><div><h1 id="title">{{BRAND_NAME}}</h1><p class="hline">{{BRAND_LINE}}</p><p class="hsub" id="hsub">{{FAMILY}}</p></div><button type="button" class="say" data-say="site" aria-label="Ouvir"></button></div>
     <div class="menu">
       <span id="whoami" class="who"></span>
       <button type="button" id="notifBtn" class="ghost" hidden>Avisos</button>
@@ -73,6 +74,7 @@
       <input id="q" type="search" placeholder="Procurar nome, apelido, cidade…" autocomplete="off" aria-label="Procurar">
       <div id="results" role="listbox"></div>
     </div>
+    <button type="button" class="say" data-say="search" aria-label="Ouvir"></button>
     <button id="addBtn" type="button" hidden>+ Adicionar pessoa</button>
     <button id="askBtn" type="button" hidden>Pedir para participar</button>
   </div>
@@ -82,7 +84,7 @@
 
 <section class="band">
   <div class="chartbar">
-    <h2 id="chartTitle">Antepassados</h2>
+    <h2><span id="chartTitle">Antepassados</span> <button type="button" class="say" data-say="chart" aria-label="Ouvir"></button></h2>
     <span class="navbtns"><button type="button" id="backBtn" class="btn small" hidden aria-label="Voltar um passo">← Voltar</button>
     <button type="button" id="homeBtn" class="btn small" hidden>Voltar para mim</button></span>
     <div class="chartopts" id="gensWrap">
@@ -101,7 +103,7 @@
 </section>
 
 <section class="band nopad">
-  <div class="chartbar"><h2><span id="indexTitle">Todas as pessoas</span> <span id="count" class="note"></span></h2><button type="button" id="allBtn" class="btn small" hidden></button></div>
+  <div class="chartbar"><h2><span id="indexTitle">Todas as pessoas</span> <span id="count" class="note"></span> <button type="button" class="say" data-say="index" aria-label="Ouvir"></button></h2><button type="button" id="allBtn" class="btn small" hidden></button></div>
   <ul class="index" id="index"></ul>
 </section>
 <footer class="sitefoot"><a href="/termos" target="_blank">Termos de uso e Política de privacidade</a></footer>
@@ -110,7 +112,7 @@
 <!-- Pessoa -->
 <dialog id="dlg">
   <form id="form">
-    <h2 id="formTitle">Adicionar pessoa</h2>
+    <h2><span id="formTitle">Adicionar pessoa</span> <button type="button" class="say" data-say="dlg:form" aria-label="Ouvir"></button></h2>
     <label class="f">Nome completo<input name="name" required maxlength="200" autocomplete="off"></label>
     <div class="grid2">
       <label class="f">Primeiro nome (como aparece na árvore, ex.: Maria Wilsa)<input name="given" maxlength="100" autocomplete="off"></label>
@@ -149,9 +151,10 @@
 <!-- Informação -->
 <dialog id="ndlg">
   <form id="nform">
-    <h2 id="nTitle">Acrescentar informação</h2>
+    <h2><span id="nTitle">Acrescentar informação</span> <button type="button" class="say" data-say="dlg:note" aria-label="Ouvir"></button></h2>
     <p class="note" id="nHelp"></p>
     <label class="f">Informação<textarea name="text" required maxlength="5000" autocomplete="off"></textarea></label>
+    <p class="note nvoice"><button type="button" class="link micbtn" id="nVoiceBtn">Prefere falar? Gravar falando</button></p>
     <div class="err" id="nErr"></div>
     <div class="actions"><button class="primary" type="submit">Salvar</button><button type="button" class="closeDlg">Cancelar</button></div>
   </form>
@@ -174,7 +177,7 @@
 <!-- Vídeos e links -->
 <dialog id="ldlg">
   <form id="lform">
-    <h2 id="lTitle">Vídeo ou link</h2>
+    <h2><span id="lTitle">Vídeo ou link</span> <button type="button" class="say" data-say="dlg:link" aria-label="Ouvir"></button></h2>
     <p class="note">Cole o link de um vídeo (YouTube, Google Drive, WhatsApp, Facebook) ou de uma página sobre esta pessoa. Dica: no YouTube, um vídeo "não listado" só é visto por quem tem o link.</p>
     <label class="f">Link<input name="url" type="url" inputmode="url" required maxlength="1000" placeholder="https://" autocomplete="off"></label>
     <label class="f">Título (ex.: Festa de 100 anos da vó)<input name="title" maxlength="200" autocomplete="off"></label>
@@ -198,7 +201,7 @@
 <!-- Documentos -->
 <dialog id="fdlg">
   <form id="fform">
-    <h2 id="fTitle">Fotos e documentos</h2>
+    <h2><span id="fTitle">Fotos e documentos</span> <button type="button" class="say" data-say="dlg:files" aria-label="Ouvir"></button></h2>
     <p class="note">Fotos de certidões, carteiras, identidades e retratos antigos. JPG, PNG, HEIC ou PDF, até 10 de cada vez.</p>
     <label class="f">Arquivos<input name="files" type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" required></label>
     <label class="f">O que é (ex.: certidão de casamento)<input name="caption" maxlength="500" autocomplete="off"></label>
@@ -278,8 +281,9 @@
 
 <!-- Enviar uma conversa de família (relato) preparada por uma IA -->
 <dialog id="envdlg" class="wide">
-  <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Colocar uma conversa na árvore</h2><button type="button" class="closeDlg">Fechar</button></div>
+  <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Colocar uma conversa na árvore <button type="button" class="say" data-say="dlg:env" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Fechar</button></div>
   <p>Uma conversa com um parente pode virar dados na árvore e uma história guardada na ficha de cada pessoa. Uma inteligência artificial (IA) organiza a conversa para você.</p>
+  <div class="hint voicetip"><p><b>Não quer escrever?</b> Grave a conversa falando, aqui mesmo no celular. O administrador ouve e coloca na árvore.</p><button type="button" class="primary" id="voiceFromEnv">Gravar falando</button></div>
   <ol class="steps">
     <li>Toque em <b>Copiar prompt</b>, logo abaixo.</li>
     <li>Abra a sua IA (Claude, ChatGPT, Gemini ou outra) e cole o prompt. Junto, mande a conversa: a transcrição, o áudio, anotações ou mensagens. Se a sua IA não aceitar áudio, mande a transcrição.</li>
@@ -407,6 +411,25 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
   <p class="note" id="rdAdminTip" hidden>Você é administrador: ao enviar, a prévia abre em Administrar. Dica: a IA acerta mais os nomes se souber quem já está na árvore. Mande junto o arquivo de <b>Baixar dados (JSON)</b> (em Administrar, Cópias de segurança e importar). Ele traz dados de pessoas vivas; se preferir, escreva só os nomes de quem aparece na conversa.</p>
 </dialog>
 
+<!-- Contar falando: gravar uma conversa em áudio -->
+<dialog id="voicedlg">
+  <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Contar falando <button type="button" class="say" data-say="dlg:voice" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Fechar</button></div>
+  <p>Toque no botão <b>Gravar</b> e fale. Conte o que você lembra: nomes, apelidos, lugares, datas e histórias. Quando terminar, toque em <b>Parar</b>.</p>
+  <label class="f">Sobre quem é a conversa? (se quiser)<select id="vcPerson"></select></label>
+  <div class="rec">
+    <button type="button" class="recbtn" id="vcRec"><span class="recdot" aria-hidden="true"></span><span id="vcRecLabel">Gravar</span></button>
+    <span class="rectime" id="vcTime" aria-live="polite">0:00</span>
+  </div>
+  <div id="vcDone" hidden>
+    <p class="note">Ouça a gravação, se quiser. Depois toque em <b>Enviar</b>.</p>
+    <audio id="vcPlay" controls preload="metadata"></audio>
+    <div class="actions"><button type="button" class="primary" id="vcSend">Enviar</button><button type="button" id="vcAgain">Gravar de novo</button></div>
+  </div>
+  <div class="err" id="vcErr"></div>
+  <p class="hint" id="vcOk" hidden>Gravação enviada. O administrador vai ouvir e colocar na árvore. Obrigado!</p>
+  <p class="note">A gravação vai só para o administrador da árvore. Nada muda na árvore sozinho.</p>
+</dialog>
+
 <!-- Administração -->
 <dialog id="adlg" class="wide">
   <div class="admin">
@@ -420,6 +443,9 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
     </form>
     <p class="note">As conversas que a família envia pelo botão <b>Enviar conversa</b> aparecem aqui, na lista acima. Toque nelas para ver a prévia; nada entra na árvore até você tocar em Aplicar.</p>
     <div id="relWork"></div>
+    <h4>Conversas gravadas <span id="audCount" class="note"></span></h4>
+    <p class="note">Gravações que a família fez pelo botão <b>Contar falando</b>. Ouça, baixe e mande o áudio para a sua IA junto com o prompt de <b>Enviar conversa</b>. Depois envie aqui o arquivo que ela devolver. Se quiser que a família ouça, guarde o áudio na ficha da pessoa.</p>
+    <div id="audList"></div>
     </details>
     <details class="asec" data-sec="importados"><summary>Relatos já importados e pendências</summary>
       <div id="relList"></div>

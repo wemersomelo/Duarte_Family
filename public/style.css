@@ -374,3 +374,36 @@ body.landing{background:var(--bg)}
 /* Enviar conversa: passo a passo, com o prompt para a IA num quadro */
 ol.steps li{margin:0 0 6px}
 .promptbox pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:8px 0 12px}
+/* Ouvir: botão de alto-falante em cada parte (o celular lê em voz alta). O desenho vem por máscara,
+   na cor do texto, para seguir o tema (creme, escuro ou verde). */
+.say{width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;justify-content:center;vertical-align:middle;flex:none;color:var(--accent);background:var(--paper);border:1px solid var(--line);margin-left:4px}
+.say::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 9v6h4l5 4V5L7 9z'/%3E%3Cpath d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 9v6h4l5 4V5L7 9z'/%3E%3Cpath d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.say:hover{border-color:var(--accent)}
+.say.saying{background:var(--accent);color:var(--paper);border-color:var(--accent);animation:saypulse 1.2s ease-in-out infinite}
+@keyframes saypulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 25%,transparent)}}
+@media (prefers-reduced-motion:reduce){.say.saying{animation:none}}
+html.nosay .say,html.nosay .sayrow{display:none!important}
+h2 .say,h3 .say{font-size:16px}
+h4 .say{width:32px;height:32px;min-height:32px}
+h4 .say::before{width:18px;height:18px}
+.kfold summary .say{width:30px;height:30px;min-height:30px}
+.hbrand .say{align-self:center;margin-left:8px}
+header button.say{background:var(--paper);color:var(--accent)}
+.sayrow{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;color:var(--mute)}
+/* Contar falando: gravar áudio */
+.micbtn::before{content:"";display:inline-block;width:18px;height:18px;margin-right:6px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M6 11a6 6 0 0 0 12 0M12 17v4' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M6 11a6 6 0 0 0 12 0M12 17v4' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;vertical-align:middle}
+.rec{display:flex;align-items:center;gap:16px;margin:14px 0}
+.recbtn{min-height:64px;padding:0 26px;border-radius:40px;font-size:18px;gap:10px;background:var(--paper);border:2px solid var(--danger);color:var(--danger)}
+.recdot{width:22px;height:22px;border-radius:50%;background:var(--danger)}
+.recbtn.on{background:var(--danger);color:var(--paper)}
+.recbtn.on .recdot{border-radius:4px;background:var(--paper);animation:saypulse 1.2s ease-in-out infinite}
+.rectime{font:600 22px var(--sans);font-variant-numeric:tabular-nums}
+#voicedlg audio,ul.audios audio,#audList audio{width:100%;max-width:420px;margin:6px 0}
+ul.audios{list-style:none;padding:0;margin:0 0 12px}
+ul.audios small{display:block;color:var(--mute)}
+.voicetip{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
+.voicetip p{margin:0}
+#audList tr.muted{opacity:.6}
+/* Marcador do "ouvir": o pedaço que está sendo lido fica marcado, como com caneta marca-texto */
+.lendo{background:#FFE58A!important;color:#3C3A2F!important;box-shadow:0 0 0 4px #FFE58A;border-radius:4px;transition:background .2s}
+.lendo *{color:#3C3A2F!important}
