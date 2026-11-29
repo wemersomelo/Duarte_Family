@@ -175,6 +175,7 @@ async function start() {
   if (st.needsTerms && !isGuest()) $('#termsdlg').showModal();
   $('#whoami').textContent = me.name;
   $('#adminBtn').hidden = me.role !== 'admin';
+  $('#relBtn').hidden = !canWrite();
   $('#pwBtn').hidden = isGuest();
   $('#notifBtn').hidden = isGuest();
   if (!isGuest()) loadNotifCount();
@@ -799,6 +800,36 @@ async function loadAdmin() {
 $('#adminBtn').addEventListener('click', async () => { $('#newInvite').hidden = true; $('#adlg').showModal(); try { await loadAdmin(); for (const [sec, id] of [['relatos', '#relCount'], ['pedidos', '#reqCount'], ['sugestoes', '#sugCount'], ['livros', '#bookCount'], ['ligacoes', '#xlCount'], ['denuncias', '#repCount']]) if ($(id).textContent.trim()) $(`.asec[data-sec="${sec}"]`).open = true; } catch (err) { $('#aErr').textContent = err.message; } });
 const inviteUrl = t => `${location.origin}${BASE}/convite/${t}`;
 async function copy(text, btn) { try { await navigator.clipboard.writeText(text); if (btn) { const t = btn.textContent; btn.textContent = 'copiado'; setTimeout(() => btn.textContent = t, 2000); } } catch {} }
+// Enviar conversa: o arquivo (ou o texto colado) que a IA preparou. O administrador vai direto
+// para a prévia em Administrar; quem pode adicionar manda para o administrador conferir.
+$('#relBtn').addEventListener('click', () => {
+  $('#rdForm').reset(); $('#rdErr').textContent = ''; $('#rdOk').hidden = true;
+  $('#rdAdminTip').hidden = me.role !== 'admin'; $('#envdlg').showModal();
+});
+async function sendRelato(blob, name) {
+  $('#rdErr').textContent = ''; $('#rdOk').hidden = true;
+  const fd = new FormData(); fd.append('files', blob, name);
+  if (me.role === 'admin') {
+    $('#envdlg').close(); $('#adminBtn').click();
+    relStart(api('/api/admin/relatos/upload', { method: 'POST', body: fd }));
+    return;
+  }
+  try { await api('/api/relatos/enviar', { method: 'POST', body: fd }); $('#rdForm').reset(); $('#rdOk').hidden = false; }
+  catch (err) { $('#rdErr').textContent = err.message; }
+}
+$('#rdFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) sendRelato(f, f.name); });
+$('#rdForm').addEventListener('submit', e => {
+  e.preventDefault(); const t = $('#rdText').value.trim();
+  if (!t) { $('#rdErr').textContent = 'Cole o texto que a IA devolveu, ou toque em "Enviar o arquivo da IA".'; return; }
+  sendRelato(new Blob([t], { type: 'text/plain' }), 'relato.txt');
+});
+// Enviar conversa: copia o prompt para a IA.
+// Se o navegador não deixar copiar, o texto fica selecionado para a pessoa copiar à mão.
+$('#copyPrompt').addEventListener('click', async e => {
+  const btn = e.currentTarget, pre = $('#relPrompt');
+  try { await navigator.clipboard.writeText(pre.textContent.trim()); btn.textContent = 'Prompt copiado'; setTimeout(() => btn.textContent = 'Copiar prompt', 2500); }
+  catch { const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); btn.textContent = 'Texto selecionado: copie com Ctrl+C'; }
+});
 $('#iform').addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
   try {

@@ -22,7 +22,7 @@ function splitCsvLine(line, sep) {
   out.push(cur); return out.map(s => s.trim());
 }
 function parseRows(text) {
-  const lines = String(text || '').replace(/\r/g, '').split('\n').filter(l => l.trim());
+  const lines = String(text || '').replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n').filter(l => l.trim());
   let rows;
   if (lines.some(l => l.trim().startsWith('|'))) {
     rows = lines.filter(l => l.trim().startsWith('|')).map(l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()))
@@ -211,4 +211,4 @@ function runLote(db, text, { apply, userId, newId, now, resolver, divergence, sk
   return { rows: report, ok: report.filter(r => r.ok).length, erros: report.filter(r => r.erro).length, alerts: report.filter(r => r.alert).length, applied: !!apply };
 }
 
-module.exports = { runLote, parseRows, rowKey, norm, unmd, splitNick };
+module.exports = { runLote, parseRows, rowKey, norm, unmd, splitNick, fieldOf };

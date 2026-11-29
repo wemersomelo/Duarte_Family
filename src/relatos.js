@@ -12,6 +12,26 @@ const { runLote, norm, splitNick, parseRows, unmd } = require('./lote');
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.heic': 'image/heic', '.gif': 'image/gif', '.pdf': 'application/pdf', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.txt': 'text/plain', '.md': 'text/plain' };
 const MAX_FILES = 200, MAX_TOTAL = 200 * 1024 * 1024;
 
+// Texto dos arquivos: UTF-8 (com ou sem BOM); se não for UTF-8 válido (Excel ou Bloco de Notas antigo), lê como Windows-1252/Latin-1.
+function text(buf) {
+  let s = buf.toString('utf8');
+  if (s.includes('\uFFFD')) s = buf.toString('latin1');
+  return s.replace(/^\uFEFF/, '');
+}
+// Separa o arquivo único em partes. Linhas-marco: "=== FICHA ===", "=== RELATO ===", "=== LOTE ===".
+// Ignora as cercas de bloco de código (```) que a IA às vezes coloca. Sem a parte LOTE, não é um relato.
+function splitOne(t) {
+  const parts = {}; let cur = null;
+  for (const line of String(t || '').replace(/\r/g, '').split('\n')) {
+    const m = line.match(/^\s*=+\s*(ficha|relato|lote)\b[^=]*=*\s*$/i);
+    if (m) { cur = m[1].toLowerCase(); parts[cur] = parts[cur] || []; continue; }
+    if (/^\s*```/.test(line)) continue;
+    if (cur) parts[cur].push(line);
+  }
+  if (!parts.lote) return null;
+  for (const k of Object.keys(parts)) parts[k] = parts[k].join('\n').trim() + '\n';
+  return parts;
+}
 // files: [{ name: 'caminho/relativo', data: Buffer }]
 function expandZips(files) {
   const out = [];
@@ -29,12 +49,23 @@ function readFolder(files, fallbackName) {
   if (files.length > MAX_FILES) throw new Error(`Arquivos demais na pasta (máx. ${MAX_FILES}).`);
   const clean = n => n.replace(/\\/g, '/').split('/').filter(x => x && x !== '..' && x !== '.').join('/');
   files = files.map(f => ({ name: clean(f.name), data: f.data }));
-  const pick = base => files.filter(f => path.posix.basename(f.name).toLowerCase() === base).sort((a, b) => a.name.split('/').length - b.name.split('/').length)[0];
+  // aceita também "lote.csv.txt" (o Bloco de Notas do Windows às vezes acrescenta .txt escondido)
+  const pick = base => files.filter(f => path.posix.basename(f.name).toLowerCase().replace(/\.txt$/, '') === base).sort((a, b) => a.name.split('/').length - b.name.split('/').length)[0];
+  // Arquivo único (o jeito simples): a IA devolve um só texto com as partes FICHA, RELATO e LOTE.
+  if (!pick('lote.csv')) {
+    const one = files.find(f => /\.(txt|md|csv)$/i.test(f.name) && !/(^|\/)material\//i.test(f.name) && splitOne(text(f.data)));
+    if (one) {
+      const parts = splitOne(text(one.data)), base = path.posix.basename(one.name).replace(/\.(txt|md|csv)$/i, '').replace(/^relato[_-]?/i, '');
+      const dir = path.posix.dirname(one.name) === '.' ? (base || 'relato') : path.posix.dirname(one.name);
+      files = files.filter(f => f !== one);
+      for (const [k, n] of [['ficha', 'ficha.md'], ['relato', 'relato.md'], ['lote', 'lote.csv']]) if (parts[k]) files.push({ name: dir + '/' + n, data: Buffer.from(parts[k]) });
+    }
+  }
   const lote = pick('lote.csv'), ficha = pick('ficha.md'), relato = pick('relato.md');
-  if (!lote) throw new Error('Não encontrei o lote.csv na pasta.');
+  if (!lote) throw new Error('Não encontrei o lote no arquivo. Confira se o texto da IA tem a parte "=== LOTE ===" (ou, numa pasta, o arquivo lote.csv).');
   const root = path.posix.dirname(lote.name) === '.' ? '' : path.posix.dirname(lote.name);
   const folder = root.split('/').pop() || fallbackName || '';
-  const fichaText = ficha ? ficha.data.toString('utf8') : '';
+  const fichaText = ficha ? text(ficha.data) : '';
   const field = re => { const m = fichaText.match(re); return m ? m[1].replace(/\*\*/g, '').trim() : ''; };
   const id = (field(/^\s*[-*]?\s*\**\s*ID\s*\**\s*:\s*\**\s*(.+)$/im) || folder).replace(/[^\w.-]+/g, '_').slice(0, 80);
   if (!id) throw new Error('Não consegui descobrir o ID do relato (linha "ID:" na ficha.md ou o nome da pasta).');
@@ -46,7 +77,7 @@ function readFolder(files, fallbackName) {
   };
   const inMaterial = f => { const rel = root ? f.name.slice(root.length + 1) : f.name; return f.name.startsWith(root ? root + '/' : '') && rel.toLowerCase().startsWith('material/'); };
   const material = files.filter(inMaterial).map(f => ({ name: path.posix.basename(f.name).slice(0, 150), data: f.data, mime: MIME[path.extname(f.name).toLowerCase()] || 'application/octet-stream' }));
-  return { meta, lote: lote.data.toString('utf8'), ficha: fichaText, relato: relato ? relato.data.toString('utf8') : '', material };
+  return { meta, lote: text(lote.data), ficha: fichaText, relato: relato ? text(relato.data) : '', material };
 }
 
 // ---------- semelhança de nomes ----------
@@ -319,4 +350,4 @@ function readInboxFolder(dir) {
 // Assinatura do conteúdo, para saber se uma pasta mudou desde a última importação.
 const hashStaged = st => crypto.createHash('sha1').update(st.lote).update(st.material.map(f => f.name + f.data.length).join('|')).digest('hex');
 
-module.exports = { loteContext, readFolder, runRelato, scanDuplicates, listInbox, readInboxFolder, hashStaged, similar, lev };
+module.exports = { splitOne, loteContext, readFolder, runRelato, scanDuplicates, listInbox, readInboxFolder, hashStaged, similar, lev };
