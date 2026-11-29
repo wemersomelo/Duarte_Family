@@ -156,6 +156,9 @@ async function setupData() {
   assert.deepEqual(await page.locator('#results [data-hit]').evaluateAll(bs => bs.map(b => b.dataset.hit)), [ids.wilsa], 'só a Maria Wilsa, não as outras pessoas');
   await page.fill('#q', 'Teste');
   await page.waitForFunction(() => document.querySelectorAll('#results [data-hit]').length >= 4);
+  // Ordem por proximidade: o nome igual ao digitado vem primeiro (antes era em ordem alfabética).
+  await page.fill('#q', 'Pai Teste');
+  await page.waitForFunction(id => document.querySelector('#results [data-hit]')?.dataset.hit === id, ids.pai);
   await page.fill('#q', 'Maria Vilza');
   await page.locator('#results [data-hit]').first().click();
   await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Maria Wilsa');
@@ -264,7 +267,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som, microfone da busca que lê quem achou, contar falando (gravar áudio), página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);

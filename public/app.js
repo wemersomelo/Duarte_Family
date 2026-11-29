@@ -488,21 +488,21 @@ const q = $('#q'), res = $('#results');
 function search(alts, falar) {
   const raw = q.value.trim(), terms = (alts && alts.length ? alts : [raw]).map(x => String(x).trim()).filter(Boolean);
   if (!terms.length) { res.style.display = 'none'; return; }
-  const ts = [...new Set(terms.map(norm))];
-  const hits = Object.values(people).filter(p => { const h = norm([p.name, p.nick, p.birthPlace, p.deathPlace, p.origin, COLOR[p.color], p.notes].join(' ')); return ts.some(t => h.includes(t)); }).sort(byName).slice(0, 30);
-  // Nomes parecidos pelo som (Vilza = Wilsa, Luiz = Luis, Helena = Elena): quem fala no
-  // microfone ou escreve de outro jeito também acha a pessoa (public/som.js).
-  const seen = new Set(hits.map(p => p.id));
-  const sim = window.Som ? Object.values(people).filter(p => !seen.has(p.id)).map(p => [p, Math.min(...terms.map(t => Math.min(Som.parecido(t, p.name), Som.parecido(t, p.nick || ''))))])
-    .filter(x => x[1] < Infinity).sort((a, b) => a[1] - b[1] || byName(a[0], b[0])).slice(0, 10).map(x => x[0]) : [];
+  // Ordem por proximidade (public/som.js): nome igual, depois começa assim, depois tem as palavras,
+  // depois soa parecido (Vilza = Wilsa), por último quem só tem o texto no lugar ou nas anotações.
+  const r = Som.ordenar(terms, Object.values(people).map(p => ({ ...p, resto: [p.birthPlace, p.deathPlace, p.origin, COLOR[p.color], p.notes].join(' ') }))).slice(0, 30);
+  const soa = x => x.nota === 2.5 || (x.nota >= 5 && x.nota < 20);
+  const nome = r.filter(x => x.nota < 20), lugar = r.filter(x => x.nota >= 20);
   // Cada nome com a foto (ou as iniciais) e um alto-falante que fala o nome: quem não lê ouve e toca no certo.
-  const row = p => `<div class="hit"><button type="button" data-hit="${esc(p.id)}">${p.photoFileId ? `<img class="av" src="${BASE}/api/files/${encodeURIComponent(p.photoFileId)}" alt="" loading="lazy">` : `<span class="av ini">${esc(iniciais(p))}</span>`}<span class="hn">${esc(dn(p))}<small>${esc([nickOf(p), yr(p), p.birthPlace].filter(Boolean).join(' · '))}</small></span></button>${canSay ? sayBtn('hit:' + p.id) : ''}</div>`;
-  const head = hits.length ? 'Nomes parecidos, escritos de outro jeito:' : alts ? `Ouvi “${raw}”. Será uma destas pessoas?` : `Não achei “${raw}” escrito assim. Será uma destas pessoas?`;
-  res.innerHTML = hits.map(row).join('') + (sim.length ? `<p class="simhead">${esc(head)}</p>` + sim.map(row).join('') : '')
+  const row = x => { const p = people[x.p.id]; return `<div class="hit"><button type="button" data-hit="${esc(p.id)}">${p.photoFileId ? `<img class="av" src="${BASE}/api/files/${encodeURIComponent(p.photoFileId)}" alt="" loading="lazy">` : `<span class="av ini">${esc(iniciais(p))}</span>`}<span class="hn">${esc(dn(p))}<small>${esc([x.nota >= 10 && x.nota < 20 ? 'parte do nome' : soa(x) && 'nome parecido', nickOf(p), yr(p), p.birthPlace].filter(Boolean).join(' · '))}</small></span></button>${canSay ? sayBtn('hit:' + p.id) : ''}</div>`; };
+  // Ninguém com o nome escrito assim, mas há nomes que soam igual: avisa em cima.
+  const head = nome.length && nome.every(soa) ? `<p class="simhead">${esc(alts ? `Ouvi “${raw}”. Será uma destas pessoas?` : `Não achei “${raw}” escrito assim. Será uma destas pessoas?`)}</p>` : '';
+  res.innerHTML = head + nome.map(row).join('')
+    + (lugar.length ? `<p class="simhead">${esc(nome.length ? 'Aparece no lugar ou nas anotações:' : `Não achei “${raw}” no nome. Aparece no lugar ou nas anotações de:`)}</p>` + lugar.map(row).join('') : '')
     || '<p class="none" style="padding:12px 14px;margin:0">Ninguém encontrado. Você pode adicionar essa pessoa.</p>';
   res.style.display = 'block';
   if (falar) {
-    const all = [...hits, ...sim].slice(0, 8), rows = [...res.querySelectorAll('.hit')];
+    const all = r.slice(0, 8).map(x => people[x.p.id]), rows = [...res.querySelectorAll('.hit')];
     say(all.length ? [[all.length === 1 ? 'Achei esta pessoa:' : `Achei ${all.length} pessoas:`, null], ...all.map((p, i) => [hitFala(p), rows[i]]), ['Toque na pessoa certa. Se não for nenhuma, toque no microfone e fale de novo, ou fale o apelido.', null]]
       : `Não achei ninguém com o nome ${raw}. Toque no microfone e fale de novo, ou fale o apelido.`);
   }

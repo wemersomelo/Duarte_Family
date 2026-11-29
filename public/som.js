@@ -68,6 +68,47 @@
     }
     return total;
   }
-  const Som = { som, somPalavra, parecido };
+  // Nota de proximidade para ordenar a busca: quanto menor, mais perto do que foi digitado ou falado.
+  // 0 nome igual; 1 nome começa com essas palavras; 2 tem todas as palavras;
+  // 2.5 soa igual; 3 palavras começam assim (ainda digitando); 4 contém o texto; 5+ soa quase igual;
+  // 10+ só parte das palavras bate; 20 só aparece no lugar ou nas anotações.
+  const pals = s => semAcento(s).split(/[^a-z0-9]+/).filter(Boolean);
+  function nota(termo, nome, apelido, resto) {
+    const qw = pals(termo), n = qw.join(' ');
+    if (!n) return Infinity;
+    const nm = pals(nome).join(' '), nk = pals(apelido).join(' '), ww = [...pals(nome), ...pals(apelido)];
+    if (nm === n || nk === n) return 0;
+    if (nm.startsWith(n + ' ') || (nk && nk.startsWith(n + ' '))) return 1;
+    if (qw.every(w => ww.includes(w))) return 2;
+    const d = Math.min(parecido(termo, nome), apelido ? parecido(termo, apelido) : Infinity);
+    if (d === 0) return 2.5;                                    // soa igual: Luis Melo = Luiz Melo
+    if (qw.every(w => ww.some(x => x.startsWith(w)))) return 3;
+    if (nm.includes(n) || (nk && nk.includes(n))) return 4;
+    if (d < Infinity) return 5 + d;
+    // Parte do nome bate (pelo som), por exemplo "Maria Wilsa Melo" quando na árvore é "Maria Wilsa Duarte":
+    const qs = som(termo), ws = [...som(nome), ...som(apelido)];
+    // Só com 3 palavras ou mais, e faltando no máximo uma. Sobrenome que falta pesa menos que nome
+    // que falta (na família os sobrenomes se repetem; o primeiro nome é o que mais diferencia).
+    if (qs.length >= 3) {
+      const bate = qs.map(q => ws.some(w => w === q || (q.length >= 3 && w.startsWith(q))));
+      const falta = bate.indexOf(false);
+      if (bate.filter(Boolean).length >= qs.length - 1) return 10 + (falta < 0 ? 0 : 0.1 * (qs.length - falta));
+    }
+    if (resto && pals(resto).join(' ').includes(n)) return 20;
+    return Infinity;
+  }
+  // Ordena pessoas ({name, nick, resto}) pela nota; empate: nome com menos palavras sobrando, depois alfabética.
+  // termos: um texto ou vários palpites do microfone (o primeiro palpite vale um pouco mais).
+  function ordenar(termos, pessoas) {
+    termos = (Array.isArray(termos) ? termos : [termos]).filter(t => String(t || '').trim());
+    const out = [];
+    for (const p of pessoas) {
+      let best = Infinity, n = Infinity, sobra = 0;
+      termos.forEach((t, i) => { const v = nota(t, p.name, p.nick || '', p.resto || ''); if (v < Infinity && v + i * 0.01 < best) { best = v + i * 0.01; n = v; sobra = Math.max(0, pals(p.name).length - pals(t).length); } });
+      if (best < Infinity) out.push({ p, nota: n, ordem: best, sobra });
+    }
+    return out.sort((a, b) => a.ordem - b.ordem || a.sobra - b.sobra || String(a.p.name).localeCompare(String(b.p.name), 'pt'));
+  }
+  const Som = { som, somPalavra, parecido, nota, ordenar };
   if (typeof module !== 'undefined' && module.exports) module.exports = Som; else g.Som = Som;
 })(this);
