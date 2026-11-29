@@ -44,6 +44,9 @@ async function setupData() {
   await context.addInitScript(() => {
     window.__said = []; window.__caps = [];
     window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+    // Reconhecimento de voz de mentira: cada start() usa a próxima "fala" da fila (lista de palpites, ou um erro).
+    window.__falas = [];
+    window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { const f = window.__falas.shift(); setTimeout(() => { if (Array.isArray(f)) this.onresult({ results: [f.map(t => ({ transcript: t }))] }); else this.onerror({ error: f || 'no-speech' }); this.onend(); }, 0); } abort() { this.onerror({ error: 'aborted' }); this.onend(); } };
     Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => { if (u.onstart) u.onstart(); window.__caps.push([...document.querySelectorAll('.lendo')].map(e => e.textContent.trim()).join(' + ') + ' | ' + u.text); if (u.onend) u.onend(); }, 0); }, cancel() {}, getVoices: () => [{ lang: 'pt-BR', name: 'teste' }] } });
   });
   const page = await context.newPage();
@@ -109,6 +112,24 @@ async function setupData() {
   // Ouvir: cada parte tem um alto-falante. Tocar faz o celular ler o que está ali, com as datas
   // do jeito que se fala. Na seção recolhível (tios, primos), tocar no alto-falante não abre nem fecha.
   const said = async sel => { await page.evaluate(() => { window.__said = []; }); await page.locator(sel).first().click(); await page.waitForFunction(() => window.__said.length > 0); return page.evaluate(() => window.__said.join(' ')); };
+  // Microfone do site: o reconhecimento devolve vários palpites ("maria vil sa", "Maria Vilza"...);
+  // a busca usa todos, mostra a pessoa com alto-falante e lê em voz alta quem achou.
+  await page.evaluate(() => { window.__falas = [['maria vil sa', 'Maria Vilza', 'Maria Wilsa']]; window.__said = []; });
+  await page.locator('#qMic').click();
+  await page.waitForFunction(() => window.__said.some(t => /Achei esta pessoa/.test(t)));
+  assert.deepEqual(await page.locator('#results [data-hit]').evaluateAll(bs => bs.map(b => b.dataset.hit)), [ids.wilsa], 'achou pelos palpites do microfone');
+  await page.waitForFunction(() => window.__said.join(' ').includes('Maria Wilsa Teste.'));
+  assert.match(await page.evaluate(() => window.__said.join(' ')), /Toque na pessoa certa/);
+  assert.match(await said('#results .hit .say'), /^Maria Wilsa Teste\.$/, 'alto-falante de cada nome');
+  assert.equal(await page.locator('#results').isVisible(), true, 'ouvir um nome não fecha a lista');
+  // Ninguém parecido: avisa falando.
+  await page.evaluate(() => { window.__falas = [['Xuxa Bezerra']]; window.__said = []; });
+  await page.locator('#qMic').click();
+  await page.waitForFunction(() => window.__said.some(t => /Não achei ninguém com o nome Xuxa Bezerra/.test(t)));
+  // Microfone bloqueado: explica.
+  await page.evaluate(() => { window.__falas = ['not-allowed']; window.__said = []; });
+  await page.locator('#qMic').click();
+  await page.waitForFunction(() => window.__said.some(t => /não deixou usar o microfone/.test(t)));
   await page.goto(base + '/#' + encodeURIComponent(ids.pai));
   await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Pai Teste');
   const ficha = await said('#slip [data-say="person"]');
@@ -126,7 +147,7 @@ async function setupData() {
   const fold = page.locator('#kin details.kfold').first();
   if (await fold.count()) { const aberto = await fold.evaluate(d => d.open); await said('#kin details.kfold .say'); assert.equal(await fold.evaluate(d => d.open), aberto, 'o alto-falante não abre a seção'); }
   assert.match(await said('[data-say="site"]'), /árvore da família/);
-  assert.match(await said('[data-say="search"]'), /microfone do teclado/);
+  assert.match(await said('[data-say="search"]'), /toque no microfone ao lado e fale o nome/);
   assert.match(await said('[data-say="chart"]'), /Esta é a árvore de Pai/);
   // Busca pelo som: o microfone do teclado escreveu "Vilza", mas na árvore é "Wilsa".
   await page.fill('#q', 'Maria Vilza');
@@ -243,7 +264,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som, contar falando (gravar áudio), página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som, microfone da busca que lê quem achou, contar falando (gravar áudio), página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);
