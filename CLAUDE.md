@@ -25,7 +25,7 @@ O propósito, que está nos termos, é ter conversas de família, juntar as pros
 ```
 npm install
 npx playwright install chromium   # só na primeira vez
-npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, ui: tudo precisa passar
+npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, som, ui: tudo precisa passar
 DATA_DIR=/tmp/x PORT=3000 node server.js
 ```
 Os testes usam pasta temporária e `SMTP_HOST=test` (os e-mails ficam em `mail.sent`). Toda funcionalidade nova ganha teste em `test/`. Mudança de tela (HTML/CSS/app.js) ganha teste em `test/ui.js`
@@ -123,6 +123,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 **Para quem não lê (ouvir e contar falando)**
 - Cada parte tem um botão de alto-falante (`.say`, `data-say="chave"`): o celular lê em voz alta pela voz do próprio aparelho (Web Speech API). Os textos ficam em `sayText()` no `app.js`; parte nova ganha o seu.
 - "Contar falando" (`#voicedlg`): o membro grava áudio no celular; vai para a tabela `audios` (arquivos em `uploads/audios`), só o administrador ouve em Administrar > Relatos de entrevista. Ele pode guardar o áudio na ficha (vira um arquivo `audio/*` da pessoa). Nada é apagado.
+- Busca pelo som (`public/som.js`): se o nome sai escrito de outro jeito (microfone do teclado, "Vilza" em vez de "Wilsa"), a busca mostra "Nomes parecidos" (W/V, S/Z, ss/ç, h mudo, letras dobradas, Luiz/Luis). Teste em `test/som.js`.
 
 **Segurança**
 - CSP sem script inline.

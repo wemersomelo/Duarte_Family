@@ -19,9 +19,11 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
 .band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
 .band.nopad{padding-top:0}
-header.head{background:var(--bg);color:var(--ink);padding-bottom:22px;border-bottom:1px solid var(--line);position:relative;overflow:hidden}
+header.head{background:var(--bg);color:var(--ink);padding-bottom:22px;border-bottom:1px solid var(--line);position:relative}
 header.head::after{content:"";position:absolute;right:-40px;top:-30px;width:260px;height:200px;background:url(/brand/logo.png) no-repeat center/contain;opacity:.08;pointer-events:none;filter:grayscale(1) sepia(.6)}
 header.head>*{position:relative;z-index:1}
+/* a lista da busca fica por cima do texto de ajuda e da árvore (antes ficava escondida atrás) */
+header.head>.top{z-index:5}
 h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.1;margin:0}
 h1{font-size:clamp(30px,5vw,46px)}h2{font-size:24px;margin-bottom:14px}h3{font-size:18px;margin:22px 0 8px}
 .sub{opacity:.85;margin:8px 0 18px;max-width:62ch}
@@ -45,6 +47,7 @@ button.danger{color:var(--danger)}
 #results{position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px #0003;z-index:20;max-height:360px;overflow:auto;display:none}
 #results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:400;padding:10px 14px;min-height:52px}
 #results small{display:block;color:var(--mute)}
+#results .simhead{margin:0;padding:10px 14px 6px;font-size:.9em;font-weight:700;color:var(--mute);border-bottom:1px solid var(--line)}
 .status{font-size:14px;margin-top:12px;opacity:.85}
 .how{background:var(--soft);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:14px;max-width:72ch}
 .chartbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
