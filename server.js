@@ -1403,6 +1403,29 @@ app.post('/api/admin/relatos/upload', needAdmin, (req, res) => {
     } catch (e) { res.status(400).json({ error: e.message }); }
   });
 });
+// Quem pode adicionar (membro) envia o texto que a IA preparou. Nada entra na árvore sozinho:
+// o relato vai para a entrada do administrador, que confere a prévia e aplica.
+app.post('/api/relatos/enviar', needWriter, (req, res) => {
+  relatoUpload.array('files', 1)(req, res, err => {
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Arquivo grande demais.' : 'Envie um arquivo só: o arquivo de texto que a IA preparou.' });
+    try {
+      const files = (req.files || []).map(f => ({ name: path.basename(Buffer.from(f.originalname, 'latin1').toString('utf8')), data: f.buffer }));
+      if (!files.length) return res.status(400).json({ error: 'Escolha o arquivo da IA ou cole o texto.' });
+      const st = relatos.readFolder(files);
+      const parent = path.join(INBOX_DIR, 'enviados-pelo-site');
+      let name = `${st.meta.id}_${slug(req.user.name || 'membro')}`.slice(0, 100), dir = path.join(parent, name);
+      for (let i = 2; fs.existsSync(dir); i++) dir = path.join(parent, `${name}-${i}`);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'lote.csv'), st.lote);
+      if (st.ficha) fs.writeFileSync(path.join(dir, 'ficha.md'), st.ficha);
+      if (st.relato) fs.writeFileSync(path.join(dir, 'relato.md'), st.relato);
+      fs.writeFileSync(path.join(dir, '.enviado-por.txt'), `${req.user.name} <${req.user.email}> ${now()}\n`);
+      notifyAdmins(req, 'Relato enviado', `${req.user.name} enviou uma conversa de família${st.meta.fonte ? ' (' + st.meta.fonte + ')' : ''}. Confira em Administrar > Relatos de entrevista.`);
+      log(req, 'enviou relato', st.meta.id, {});
+      res.json({ ok: true });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+});
 app.get('/api/admin/relatos', needAdmin, (req, res) => {
   res.json({
     relatos: db.prepare('SELECT id,fonte,data,imported_at importedAt,applied,skipped FROM relatos ORDER BY imported_at DESC').all(),

@@ -369,8 +369,6 @@ body.landing{background:var(--bg)}
 .bookcode input{text-transform:uppercase;letter-spacing:.15em}
 .bookcode button{min-height:44px;white-space:nowrap}
 .klabel{margin:6px 0 2px;font-size:13px;color:var(--muted,inherit);opacity:.85}
-/* Guia de importação de relatos, com o prompt para a IA num quadro */
-.guia{margin:10px 0 14px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--bg)}
-.guia>summary{cursor:pointer;padding:10px 0;font-weight:600}
-.guia ol.steps li,.guia ul li{margin:0 0 6px}
+/* Enviar conversa: passo a passo, com o prompt para a IA num quadro */
+ol.steps li{margin:0 0 6px}
 .promptbox pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:8px 0 12px}

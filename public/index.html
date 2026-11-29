@@ -61,6 +61,7 @@
     <div class="menu">
       <span id="whoami" class="who"></span>
       <button type="button" id="notifBtn" class="ghost" hidden>Avisos</button>
+      <button type="button" id="relBtn" class="ghost" hidden>Enviar conversa</button>
       <button type="button" id="adminBtn" class="ghost" hidden>Administrar</button>
       <button type="button" id="themeBtn" class="ghost" data-themebtn>Tema</button>
       <button type="button" id="pwBtn" class="ghost">Senha</button>
@@ -275,6 +276,137 @@
   </details>
 </dialog>
 
+<!-- Enviar uma conversa de família (relato) preparada por uma IA -->
+<dialog id="envdlg" class="wide">
+  <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Colocar uma conversa na árvore</h2><button type="button" class="closeDlg">Fechar</button></div>
+  <p>Uma conversa com um parente pode virar dados na árvore e uma história guardada na ficha de cada pessoa. Uma inteligência artificial (IA) organiza a conversa para você.</p>
+  <ol class="steps">
+    <li>Toque em <b>Copiar prompt</b>, logo abaixo.</li>
+    <li>Abra a sua IA (Claude, ChatGPT, Gemini ou outra) e cole o prompt. Junto, mande a conversa: a transcrição, o áudio, anotações ou mensagens. Se a sua IA não aceitar áudio, mande a transcrição.</li>
+    <li>A IA devolve um arquivo de texto. Baixe o arquivo. Se ela mostrar só o texto, copie o texto todo.</li>
+    <li>Volte aqui e toque em <b>Enviar o arquivo da IA</b>. Se você copiou o texto, cole no quadro e toque em <b>Enviar o texto colado</b>.</li>
+    <li>O administrador confere e coloca na árvore. Nada é apagado: quando um dado muda, o anterior fica guardado em nota.</li>
+  </ol>
+  <div class="promptbox">
+    <div class="actions"><button type="button" class="primary" id="copyPrompt">Copiar prompt</button></div>
+    <pre id="relPrompt">Você vai organizar um relato de família para a árvore genealógica do site Dequem.
+Responda em português do Brasil. Não invente nada: use só o que está no material.
+Quando não souber, deixe em branco ou escreva a dúvida em "Perguntas em aberto".
+
+Logo depois deste texto eu mando a conversa: a transcrição, o áudio, anotações ou mensagens. Às vezes mando também a lista de quem já está na árvore (o arquivo JSON do site: nele cada pessoa tem "id", "name" (nome), "nick" (apelido), "sex" (m ou f), "birth" (nascimento), "fatherId" (pai), "motherId" (mãe) e "spouseId" (cônjuge)).
+
+Se tiver dúvida sobre quem é quem, pergunte antes de montar o arquivo.
+
+Entregue tudo num único arquivo de texto para eu baixar, com o nome relato_AAAA-MM-DD_fonte.txt (data da conversa + primeiro nome ou apelido de quem contou, em minúsculas, sem acento, com hífen no lugar do espaço. Exemplo: relato_2026-03-14_tia-rosinha.txt). Se você não puder criar arquivos, mostre o conteúdo inteiro num único bloco de código, para eu copiar.
+O arquivo tem 3 partes, nesta ordem, cada uma começando com a sua linha-marco, exatamente assim:
+=== FICHA ===
+=== RELATO ===
+=== LOTE ===
+Depois do arquivo, em poucas linhas, diga o que precisa da minha confirmação.
+
+== Parte FICHA (estes 9 campos, nesta ordem) ==
+# Ficha do relato
+- ID: AAAA-MM-DD_fonte (o nome do arquivo, sem "relato_" e sem ".txt"; ex.: 2026-03-14_tia-rosinha)
+- Lado: lado da família (ex.: do pai, da mãe, ou o sobrenome)
+- Fonte: Nome completo ("apelido"), parentesco com quem administra a árvore, onde mora
+- Data do relato: DD/MM/AAAA
+- Meio: telefone | presencial | WhatsApp (texto) | WhatsApp (áudio) | documento | memória
+- Registrado por: nome de quem registrou, DD/MM/AAAA
+- Pessoas citadas: Nome Completo; Nome Completo; ...
+- Material: fotos ou documentos citados (descrição curta), ou nenhum
+- Lote: N linhas
+O site lê "ID", "Fonte" e "Data do relato": escreva esses três rótulos exatamente assim.
+
+== Parte RELATO (estas 9 seções, com estes títulos; seção vazia leva "Nada.") ==
+# Relato: Nome da fonte ("apelido"), DD/MM/AAAA
+&gt; Lado: ... · Meio: ... · ID: ...
+## 1. Quem contou
+## 2. Fatos novos                  (lista: "- Pessoa: fato")
+## 3. Confirmações                 (lista: "- Pessoa: dado confirmado")
+## 4. Divergências                 | Tema | Esta fonte diz | Outra versão (quem disse) | O que resolve |
+## 5. Alertas de identificação     | Nome no relato | Pode ser (na árvore) | Por quê |
+## 6. Memórias e histórias         (texto livre, nas palavras de quem contou)
+## 7. Documentos citados           | Documento | De quem | Onde está | O que traz |
+## 8. Lote para a árvore           (a mesma tabela da parte LOTE)
+## 9. Perguntas em aberto          | Pergunta | Para quem |
+No RELATO, escreva o nome completo das pessoas: o site mostra esses trechos quando pergunta quem é quem.
+
+== Parte LOTE ==
+Primeira linha, exatamente: Ação,Pessoa,Campo,Valor,Fonte,Confiança
+Depois, uma linha por informação, com as colunas separadas por vírgula.
+Valor com vírgula vai entre aspas: "Juiz de Fora, MG". Aspas dentro do valor viram aspas duplas: "Aristeu (""seu Teu"")".
+O site lê as linhas na ordem, de cima para baixo.
+
+Ação (escolha uma):
+- NOVA: cria a pessoa, com o campo nome. Só para quem não está na lista da árvore.
+- ATUALIZAR: grava ou corrige um dado. Se a árvore já tem outro valor, o site pergunta qual fica e guarda o outro em nota.
+- CONFIRMAR: o dado já está na árvore e esta fonte confirma. Não muda nada: só acrescenta a fonte.
+- VÍNCULO: liga duas pessoas (campos pai, mãe, pais, cônjuge, filho, filha, irmão, irmã, gêmeo, gêmea).
+- NOTA: acrescenta um texto na ficha (campos nota ou lembrança).
+
+Pessoa: o nome completo exatamente como está na árvore. Se a árvore tem duas pessoas com o mesmo nome, use o "id" dela, do JSON.
+Pessoa nova: o mesmo nome da linha NOVA, sem o apelido, escrito igual em todas as linhas.
+
+Campo (use só estes):
+- nome, primeiro nome, apelido, sexo
+- nascimento, local de nascimento, falecimento, local de falecimento, casamento, local do casamento
+- descendentes
+- pai, mãe, pais, cônjuge, filho, filha, irmão, irmã, gêmeo, gêmea
+- nota, lembrança
+- cor/raça, origem (só de quem já faleceu)
+Qualquer outra informação entra como NOTA, campo nota.
+
+Valor:
+- datas: DD/MM/AAAA (21/12/1940). Só mês e ano: 12/1940. Só o ano: 1940. Aproximada: c. 1940. Ano desconhecido: 21/12/????.
+- locais: Cidade, UF (entre aspas, por causa da vírgula)
+- sexo: masculino ou feminino
+- nome com apelido: Aristeu Ferraz Bastos ("seu Teu")
+- pai, mãe, cônjuge, filho, filha, irmão, irmã, gêmeo, gêmea: o nome (ou o id) de alguém da árvore, ou de alguém criado numa linha NOVA mais acima
+- pais: Nome do pai + Nome da mãe
+- descendentes: exatamente "não teve" (não teve filhos) ou "não deixou" (teve filhos, mas nenhum deixou família)
+- cor/raça: branca, preta, parda, amarela ou indígena
+
+Fonte: quem contou + data (ex.: Tia Rosinha 14/03/2026).
+Confiança: Documento | Relato direto | Relato indireto | Hipótese.
+
+Como o site liga as pessoas (se não for assim, a linha dá erro):
+- pais: o pai e a mãe já precisam estar na árvore (ou numa linha NOVA acima) com o sexo preenchido. É pelo sexo que o site sabe quem é o pai e quem é a mãe.
+- filho, filha: a pessoa da coluna Pessoa precisa ter o sexo preenchido.
+- irmão, irmã, gêmeo, gêmea: o site copia o pai e a mãe de um para o outro. Só funciona se um dos dois já tem pai ou mãe na árvore. Para meio-irmãos, não use irmão: registre o pai e a mãe de cada um.
+- cônjuge: liga os dois de uma vez.
+
+Regras importantes:
+1. Pessoa nova, nesta ordem: a linha NOVA com o campo nome; depois o sexo; depois os pais (VÍNCULO, pais). Os pais é que separam pessoas com o mesmo nome.
+2. Antes de criar alguém, confira a lista da árvore. Se pode ser a mesma pessoa, não crie: escreva em "Alertas de identificação" e pergunte.
+3. Nunca descarte uma versão diferente. Se a fonte diz outra coisa sobre um dado que já está na árvore, use ATUALIZAR e registre em "Divergências": o site pergunta qual versão fica e guarda a outra em nota, com a fonte.
+4. Ligação incerta ("acho que era irmã dele") entra como NOTA, nunca como VÍNCULO.
+5. Dado mais vago não substitui dado melhor: se a árvore já tem a data completa e a fonte só sabe o ano, use CONFIRMAR.
+6. Cada pessoa tem um pai e uma mãe, casados ou não. Não use "filho legítimo" nem "ilegítimo".
+7. Histórias e lembranças entram como NOTA, campo lembrança, com as palavras de quem contou.
+8. Cor/raça e origem de pessoa viva não entram no lote: só a própria pessoa preenche, no site.
+9. Temas delicados entram no relato, com a fonte, sem conclusão além do que foi dito.
+
+Exemplo da parte LOTE (nomes inventados; Cândida Ferraz e Aristeu Ferraz Bastos já estão na árvore):
+Ação,Pessoa,Campo,Valor,Fonte,Confiança
+NOVA,Osvaldo Prado,nome,Osvaldo Prado,Tia Rosinha 14/03/2026,Relato direto
+ATUALIZAR,Osvaldo Prado,sexo,masculino,Tia Rosinha 14/03/2026,Relato direto
+NOVA,Lindalva Prado,nome,"Lindalva Prado (""Dalvinha"")",Tia Rosinha 14/03/2026,Relato direto
+ATUALIZAR,Lindalva Prado,sexo,feminino,Tia Rosinha 14/03/2026,Relato direto
+VÍNCULO,Lindalva Prado,pais,Osvaldo Prado + Cândida Ferraz,Tia Rosinha 14/03/2026,Relato indireto
+CONFIRMAR,Aristeu Ferraz Bastos,nascimento,1933,Tia Rosinha 14/03/2026,Relato direto
+ATUALIZAR,Aristeu Ferraz Bastos,local de falecimento,"Juiz de Fora, MG",Tia Rosinha 14/03/2026,Relato direto
+NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depois da janta.",Tia Rosinha 14/03/2026,Relato direto</pre>
+  </div>
+  <form id="rdForm">
+    <div class="actions"><label class="btn">Enviar o arquivo da IA<input type="file" name="file" id="rdFile" accept=".txt,.md,.csv,text/plain" hidden></label></div>
+    <textarea name="text" id="rdText" rows="4" placeholder="Ou cole aqui o texto que a IA devolveu" autocomplete="off"></textarea>
+    <div class="actions"><button type="submit">Enviar o texto colado</button></div>
+  </form>
+  <div class="err" id="rdErr"></div>
+  <p class="hint" id="rdOk" hidden>Enviado. O administrador vai conferir e colocar na árvore. Obrigado!</p>
+  <p class="note" id="rdAdminTip" hidden>Você é administrador: ao enviar, a prévia abre em Administrar. Dica: a IA acerta mais os nomes se souber quem já está na árvore. Mande junto o arquivo de <b>Baixar dados (JSON)</b> (em Administrar, Cópias de segurança e importar). Ele traz dados de pessoas vivas; se preferir, escreva só os nomes de quem aparece na conversa.</p>
+</dialog>
+
 <!-- Administração -->
 <dialog id="adlg" class="wide">
   <div class="admin">
@@ -286,6 +418,7 @@
       <label class="btn">Escolher pasta do relato<input type="file" name="folder" webkitdirectory directory multiple hidden></label>
       <label class="btn">Escolher .zip<input type="file" name="zip" accept=".zip,application/zip" hidden></label>
     </form>
+    <p class="note">As conversas que a família envia pelo botão <b>Enviar conversa</b> aparecem aqui, na lista acima. Toque nelas para ver a prévia; nada entra na árvore até você tocar em Aplicar.</p>
     <div id="relWork"></div>
     </details>
     <details class="asec" data-sec="importados"><summary>Relatos já importados e pendências</summary>
@@ -347,145 +480,7 @@
     <details class="asec" data-sec="copias"><summary>Cópias de segurança e importar</summary>
     <p class="note">Baixe uma cópia de vez em quando e guarde num lugar seguro. O arquivo GEDCOM abre em qualquer programa de genealogia.</p>
     <div class="actions"><a class="btn" href="{{BASE}}/api/export.json">Baixar dados (JSON)</a><a class="btn" href="{{BASE}}/api/export.ged">Baixar GEDCOM</a></div>
-    <details class="guia" id="guiaRelato"><summary>Como importar uma conversa de família (relato): passo a passo e prompt para a IA</summary>
-    <p>Uma conversa com um parente vira um "relato". Cada relato é uma pasta com 3 arquivos de texto e, se houver, as fotos, os áudios e os documentos. O site lê essa pasta e coloca cada informação no lugar certo da árvore. Nada é apagado: quando um dado muda, o anterior fica guardado em nota.</p>
-    <h4>Passo a passo</h4>
-    <ol class="steps">
-      <li>Grave ou anote a conversa, com a permissão de quem conta. Vale áudio transcrito, anotações, mensagens de WhatsApp e fotos de documentos.</li>
-      <li>Abra uma inteligência artificial (Claude, ChatGPT, Gemini ou outra).</li>
-      <li>Toque em <b>Copiar prompt</b>, no quadro abaixo, e cole na conversa com a IA.</li>
-      <li>Logo depois do prompt, mande:
-        <ul>
-          <li>o material da conversa (transcrição, anotações, mensagens);</li>
-          <li>a lista de quem já está na árvore: toque em <b>Baixar dados (JSON)</b>, aqui em cima, e mande o arquivo junto. Esse arquivo traz também os dados das pessoas vivas. Se preferir não mandar, escreva só os nomes de quem aparece na conversa, com o pai e a mãe de cada um.</li>
-        </ul></li>
-      <li>A IA devolve o nome da pasta e 3 blocos: ficha.md, relato.md e lote.csv. Leia os "Alertas de identificação" e as perguntas do fim. Responda o que ela perguntar e peça para ela corrigir o lote.</li>
-      <li>No computador, crie uma pasta com o nome que a IA indicou (exemplo: <code>2026-03-14_tia-rosinha</code>). Dentro dela:
-        <ul>
-          <li>salve cada bloco num arquivo de texto com o nome exato: <code>ficha.md</code>, <code>relato.md</code> e <code>lote.csv</code>;</li>
-          <li>crie uma pasta chamada <code>material</code> e coloque nela as fotos, os áudios e os documentos, se houver.</li>
-        </ul>
-        Se preferir, compacte a pasta num arquivo .zip.</li>
-      <li>Em <b>Relatos de entrevista</b>, no alto desta página, toque em <b>Escolher pasta do relato</b> (ou em <b>Escolher .zip</b>).</li>
-      <li>O site mostra uma prévia, e nada muda ainda. Para cada nome duvidoso, ele pergunta: <b>É esta pessoa</b>, <b>É outra pessoa: criar nova</b> ou <b>Pular por enquanto</b>. Quando um dado é diferente do que já está na árvore: <b>Usar o novo</b> ou <b>Manter o atual</b>. O que você pular fica em "Relatos já importados e pendências".</li>
-      <li>Quando todos os nomes tiverem resposta, toque em <b>Aplicar</b>. Pronto: o relato aparece na ficha de cada pessoa citada.</li>
-    </ol>
-    <p><b>Atalho, sem pasta:</b> para uma informação rápida, peça à IA só a tabela "Lote para a árvore" e cole no campo <b>Lote de um relatório de entrevista</b>, mais abaixo. Nesse atalho o site não pergunta nada: nome que ele não acha vira erro na prévia, e um dado diferente troca o atual (o anterior fica guardado em nota).</p>
-    <h4>Dicas</h4>
-    <ul>
-      <li>Uma pasta por conversa. Se a mesma pessoa contar mais coisas outro dia, faça uma pasta nova, com a data nova.</li>
-      <li>Para corrigir um relato que já entrou, mande a mesma pasta de novo, com o mesmo nome: o site aplica só as linhas que ainda não tinham entrado.</li>
-      <li>Quem tem conta de membro ou de administrador vê o relato na ficha. O que está na pasta material (fotos, áudios, documentos) só o administrador vê. Para mostrar uma foto à família, coloque a foto na ficha da pessoa.</li>
-    </ul>
-    <h4>Prompt para a IA</h4>
-    <div class="promptbox">
-      <div class="actions"><button type="button" class="primary" id="copyPrompt">Copiar prompt</button></div>
-      <pre id="relPrompt">Você vai organizar um relato de família para a árvore genealógica do site Dequem.
-Responda em português do Brasil. Não invente nada: use só o que está no material.
-Quando não souber, deixe em branco ou escreva a dúvida em "Perguntas em aberto".
-
-Logo depois deste texto eu mando:
-(a) o material da conversa;
-(b) a lista das pessoas que já estão na árvore. Pode ser o arquivo JSON do site: nele cada pessoa tem "id", "name" (nome), "nick" (apelido), "sex" (m ou f), "birth" (nascimento), "fatherId" (pai), "motherId" (mãe) e "spouseId" (cônjuge).
-
-Primeiro, em uma linha, diga o nome da pasta: AAAA-MM-DD_fonte (data da conversa + primeiro nome ou apelido de quem contou, em minúsculas, sem acento, com hífen no lugar do espaço. Exemplo: 2026-03-14_tia-rosinha).
-Depois devolva exatamente 3 blocos de código, nesta ordem: ficha.md, relato.md e lote.csv.
-No fim, em poucas linhas, liste o que precisa da minha confirmação antes de importar.
-
-== ficha.md (estes 9 campos, nesta ordem) ==
-# Ficha do relato
-- ID: igual ao nome da pasta
-- Lado: lado da família (ex.: do pai, da mãe, ou o sobrenome)
-- Fonte: Nome completo ("apelido"), parentesco com quem administra a árvore, onde mora
-- Data do relato: DD/MM/AAAA
-- Meio: telefone | presencial | WhatsApp (texto) | WhatsApp (áudio) | documento | memória
-- Registrado por: nome de quem registrou, DD/MM/AAAA
-- Pessoas citadas: Nome Completo; Nome Completo; ...
-- Material: nenhum | material/ (N arquivos: descrição curta)
-- Lote: lote.csv (N linhas)
-O site lê "ID", "Fonte" e "Data do relato": escreva esses três rótulos exatamente assim.
-
-== relato.md (estas 9 seções, com estes títulos; seção vazia leva "Nada.") ==
-# Relato: Nome da fonte ("apelido"), DD/MM/AAAA
-&gt; Lado: ... · Meio: ... · ID: ...
-## 1. Quem contou
-## 2. Fatos novos                  (lista: "- Pessoa: fato")
-## 3. Confirmações                 (lista: "- Pessoa: dado confirmado")
-## 4. Divergências                 | Tema | Esta fonte diz | Outra versão (quem disse) | O que resolve |
-## 5. Alertas de identificação     | Nome no relato | Pode ser (na árvore) | Por quê |
-## 6. Memórias e histórias         (texto livre, nas palavras de quem contou)
-## 7. Documentos citados           | Documento | De quem | Onde está | O que traz |
-## 8. Lote para a árvore           (a mesma tabela do lote.csv)
-## 9. Perguntas em aberto          | Pergunta | Para quem |
-No relato.md, escreva o nome completo das pessoas: o site mostra esses trechos quando pergunta quem é quem.
-
-== lote.csv ==
-Primeira linha, exatamente: Ação,Pessoa,Campo,Valor,Fonte,Confiança
-Depois, uma linha por informação, com as colunas separadas por vírgula.
-Valor com vírgula vai entre aspas: "Juiz de Fora, MG". Aspas dentro do valor viram aspas duplas: "Aristeu (""seu Teu"")".
-O site lê as linhas na ordem, de cima para baixo.
-
-Ação (escolha uma):
-- NOVA: cria a pessoa, com o campo nome. Só para quem não está na lista da árvore.
-- ATUALIZAR: grava ou corrige um dado. Se a árvore já tem outro valor, o site pergunta qual fica e guarda o outro em nota.
-- CONFIRMAR: o dado já está na árvore e esta fonte confirma. Não muda nada: só acrescenta a fonte.
-- VÍNCULO: liga duas pessoas (campos pai, mãe, pais, cônjuge, filho, filha, irmão, irmã, gêmeo, gêmea).
-- NOTA: acrescenta um texto na ficha (campos nota ou lembrança).
-
-Pessoa: o nome completo exatamente como está na árvore. Se a árvore tem duas pessoas com o mesmo nome, use o "id" dela, do JSON.
-Pessoa nova: o mesmo nome da linha NOVA, sem o apelido, escrito igual em todas as linhas.
-
-Campo (use só estes):
-- nome, primeiro nome, apelido, sexo
-- nascimento, local de nascimento, falecimento, local de falecimento, casamento, local do casamento
-- descendentes
-- pai, mãe, pais, cônjuge, filho, filha, irmão, irmã, gêmeo, gêmea
-- nota, lembrança
-- cor/raça, origem (só de quem já faleceu)
-Qualquer outra informação entra como NOTA, campo nota.
-
-Valor:
-- datas: DD/MM/AAAA (21/12/1940). Só mês e ano: 12/1940. Só o ano: 1940. Aproximada: c. 1940. Ano desconhecido: 21/12/????.
-- locais: Cidade, UF (entre aspas, por causa da vírgula)
-- sexo: masculino ou feminino
-- nome com apelido: Aristeu Ferraz Bastos ("seu Teu")
-- pai, mãe, cônjuge, filho, filha, irmão, irmã, gêmeo, gêmea: o nome (ou o id) de alguém da árvore, ou de alguém criado numa linha NOVA mais acima
-- pais: Nome do pai + Nome da mãe
-- descendentes: exatamente "não teve" (não teve filhos) ou "não deixou" (teve filhos, mas nenhum deixou família)
-- cor/raça: branca, preta, parda, amarela ou indígena
-
-Fonte: quem contou + data (ex.: Tia Rosinha 14/03/2026).
-Confiança: Documento | Relato direto | Relato indireto | Hipótese.
-
-Como o site liga as pessoas (se não for assim, a linha dá erro):
-- pais: o pai e a mãe já precisam estar na árvore (ou numa linha NOVA acima) com o sexo preenchido. É pelo sexo que o site sabe quem é o pai e quem é a mãe.
-- filho, filha: a pessoa da coluna Pessoa precisa ter o sexo preenchido.
-- irmão, irmã, gêmeo, gêmea: o site copia o pai e a mãe de um para o outro. Só funciona se um dos dois já tem pai ou mãe na árvore. Para meio-irmãos, não use irmão: registre o pai e a mãe de cada um.
-- cônjuge: liga os dois de uma vez.
-
-Regras importantes:
-1. Pessoa nova, nesta ordem: a linha NOVA com o campo nome; depois o sexo; depois os pais (VÍNCULO, pais). Os pais é que separam pessoas com o mesmo nome.
-2. Antes de criar alguém, confira a lista da árvore. Se pode ser a mesma pessoa, não crie: escreva em "Alertas de identificação" e pergunte.
-3. Nunca descarte uma versão diferente. Se a fonte diz outra coisa sobre um dado que já está na árvore, use ATUALIZAR e registre em "Divergências": o site pergunta qual versão fica e guarda a outra em nota, com a fonte.
-4. Ligação incerta ("acho que era irmã dele") entra como NOTA, nunca como VÍNCULO.
-5. Dado mais vago não substitui dado melhor: se a árvore já tem a data completa e a fonte só sabe o ano, use CONFIRMAR.
-6. Cada pessoa tem um pai e uma mãe, casados ou não. Não use "filho legítimo" nem "ilegítimo".
-7. Histórias e lembranças entram como NOTA, campo lembrança, com as palavras de quem contou.
-8. Cor/raça e origem de pessoa viva não entram no lote: só a própria pessoa preenche, no site.
-9. Temas delicados entram no relato, com a fonte, sem conclusão além do que foi dito.
-
-Exemplo de lote.csv (nomes inventados; Cândida Ferraz e Aristeu Ferraz Bastos já estão na árvore):
-Ação,Pessoa,Campo,Valor,Fonte,Confiança
-NOVA,Osvaldo Prado,nome,Osvaldo Prado,Tia Rosinha 14/03/2026,Relato direto
-ATUALIZAR,Osvaldo Prado,sexo,masculino,Tia Rosinha 14/03/2026,Relato direto
-NOVA,Lindalva Prado,nome,"Lindalva Prado (""Dalvinha"")",Tia Rosinha 14/03/2026,Relato direto
-ATUALIZAR,Lindalva Prado,sexo,feminino,Tia Rosinha 14/03/2026,Relato direto
-VÍNCULO,Lindalva Prado,pais,Osvaldo Prado + Cândida Ferraz,Tia Rosinha 14/03/2026,Relato indireto
-CONFIRMAR,Aristeu Ferraz Bastos,nascimento,1933,Tia Rosinha 14/03/2026,Relato direto
-ATUALIZAR,Aristeu Ferraz Bastos,local de falecimento,"Juiz de Fora, MG",Tia Rosinha 14/03/2026,Relato direto
-NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depois da janta.",Tia Rosinha 14/03/2026,Relato direto</pre>
-    </div>
-    </details>
+    <p class="note">Para colocar uma conversa de família na árvore com a ajuda de uma IA, use o botão <b>Enviar conversa</b>, no topo da página: lá estão o passo a passo e o prompt.</p>
     <h4>Importar</h4>
     <p class="note">Importa um arquivo JSON exportado desta árvore ou da versão anterior. Pessoas com o mesmo código são atualizadas.</p>
     <p class="note"><b>Lote de um relatório de entrevista:</b> cole a tabela "Lote para a árvore" (Ação | Pessoa | Campo | Valor | Fonte | Confiança) ou escolha o arquivo .csv. Primeiro aparece uma prévia; nada muda até você tocar em Aplicar. Nada é apagado: quando um dado muda, o anterior fica guardado em nota.</p>

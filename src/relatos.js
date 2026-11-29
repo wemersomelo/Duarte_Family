@@ -18,6 +18,20 @@ function text(buf) {
   if (s.includes('\uFFFD')) s = buf.toString('latin1');
   return s.replace(/^\uFEFF/, '');
 }
+// Separa o arquivo único em partes. Linhas-marco: "=== FICHA ===", "=== RELATO ===", "=== LOTE ===".
+// Ignora as cercas de bloco de código (```) que a IA às vezes coloca. Sem a parte LOTE, não é um relato.
+function splitOne(t) {
+  const parts = {}; let cur = null;
+  for (const line of String(t || '').replace(/\r/g, '').split('\n')) {
+    const m = line.match(/^\s*=+\s*(ficha|relato|lote)\b[^=]*=*\s*$/i);
+    if (m) { cur = m[1].toLowerCase(); parts[cur] = parts[cur] || []; continue; }
+    if (/^\s*```/.test(line)) continue;
+    if (cur) parts[cur].push(line);
+  }
+  if (!parts.lote) return null;
+  for (const k of Object.keys(parts)) parts[k] = parts[k].join('\n').trim() + '\n';
+  return parts;
+}
 // files: [{ name: 'caminho/relativo', data: Buffer }]
 function expandZips(files) {
   const out = [];
@@ -37,8 +51,18 @@ function readFolder(files, fallbackName) {
   files = files.map(f => ({ name: clean(f.name), data: f.data }));
   // aceita também "lote.csv.txt" (o Bloco de Notas do Windows às vezes acrescenta .txt escondido)
   const pick = base => files.filter(f => path.posix.basename(f.name).toLowerCase().replace(/\.txt$/, '') === base).sort((a, b) => a.name.split('/').length - b.name.split('/').length)[0];
+  // Arquivo único (o jeito simples): a IA devolve um só texto com as partes FICHA, RELATO e LOTE.
+  if (!pick('lote.csv')) {
+    const one = files.find(f => /\.(txt|md|csv)$/i.test(f.name) && !/(^|\/)material\//i.test(f.name) && splitOne(text(f.data)));
+    if (one) {
+      const parts = splitOne(text(one.data)), base = path.posix.basename(one.name).replace(/\.(txt|md|csv)$/i, '').replace(/^relato[_-]?/i, '');
+      const dir = path.posix.dirname(one.name) === '.' ? (base || 'relato') : path.posix.dirname(one.name);
+      files = files.filter(f => f !== one);
+      for (const [k, n] of [['ficha', 'ficha.md'], ['relato', 'relato.md'], ['lote', 'lote.csv']]) if (parts[k]) files.push({ name: dir + '/' + n, data: Buffer.from(parts[k]) });
+    }
+  }
   const lote = pick('lote.csv'), ficha = pick('ficha.md'), relato = pick('relato.md');
-  if (!lote) throw new Error('Não encontrei o lote.csv na pasta.');
+  if (!lote) throw new Error('Não encontrei o lote no arquivo. Confira se o texto da IA tem a parte "=== LOTE ===" (ou, numa pasta, o arquivo lote.csv).');
   const root = path.posix.dirname(lote.name) === '.' ? '' : path.posix.dirname(lote.name);
   const folder = root.split('/').pop() || fallbackName || '';
   const fichaText = ficha ? text(ficha.data) : '';
@@ -326,4 +350,4 @@ function readInboxFolder(dir) {
 // Assinatura do conteúdo, para saber se uma pasta mudou desde a última importação.
 const hashStaged = st => crypto.createHash('sha1').update(st.lote).update(st.material.map(f => f.name + f.data.length).join('|')).digest('hex');
 
-module.exports = { loteContext, readFolder, runRelato, scanDuplicates, listInbox, readInboxFolder, hashStaged, similar, lev };
+module.exports = { splitOne, loteContext, readFolder, runRelato, scanDuplicates, listInbox, readInboxFolder, hashStaged, similar, lev };

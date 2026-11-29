@@ -72,20 +72,24 @@ async function setupData() {
   await page.locator('#pdlg .closeDlg').click();
   await page.waitForFunction(() => document.querySelector('#pdlg').open === false);
 
-  // Administrar > Cópias de segurança e importar: o guia de importação abre e "Copiar prompt"
-  // põe o prompt inteiro na área de transferência.
+  // "Enviar conversa": o passo a passo abre, "Copiar prompt" põe o prompt inteiro na área de
+  // transferência, e o texto colado de volta abre a prévia em Administrar (para o administrador).
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
-  await page.locator('#adminBtn').click();
-  await page.waitForSelector('#adlg[open]');
-  await page.locator('.asec[data-sec="copias"] > summary').click();
-  await page.locator('#guiaRelato > summary').click();
+  await page.locator('#relBtn').click();
+  await page.waitForSelector('#envdlg[open]');
   assert.ok(await page.locator('#relPrompt').isVisible(), 'o quadro do prompt aparece');
   await page.locator('#copyPrompt').click();
   await page.waitForFunction(() => document.querySelector('#copyPrompt').textContent === 'Prompt copiado');
   const copiado = await page.evaluate(() => navigator.clipboard.readText());
   assert.ok(copiado.startsWith('Você vai organizar um relato de família'), 'o prompt foi copiado');
-  assert.ok(copiado.includes('Ação,Pessoa,Campo,Valor,Fonte,Confiança'), 'com o cabeçalho do lote');
-  await page.locator('#adlg .closeDlg').click();
+  assert.ok(copiado.includes('=== LOTE ==='), 'com as partes do arquivo');
+  await page.fill('#rdText', '=== FICHA ===\n- ID: 2026-01-01_teste\n=== LOTE ===\nAção,Pessoa,Campo,Valor,Fonte,Confiança\nNOTA,Leo Teste,lembrança,Gostava de pescar,Teste,Relato direto\n');
+  await page.locator('#envdlg button[type=submit]').click();
+  await page.waitForSelector('#adlg[open] #relApply');
+  assert.equal(await page.locator('#envdlg').evaluate(d => d.open), false, 'só um diálogo aberto por vez');
+  await page.locator('#relApply').click();
+  await page.waitForSelector('#relClose');
+  await page.locator('#adlg .closeDlg').first().click();
   await page.waitForFunction(() => document.querySelector('#adlg').open === false);
 
   // Página de entrada (/comecar): cabeçalho com Entrar, chamada, três cartões e rodapé.
@@ -137,7 +141,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, copiar o prompt do guia, página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);
