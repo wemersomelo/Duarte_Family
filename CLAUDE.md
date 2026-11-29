@@ -124,6 +124,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 - Cada parte tem um botão de alto-falante (`.say`, `data-say="chave"`): o celular lê em voz alta pela voz do próprio aparelho (Web Speech API). Os textos ficam em `sayText()` no `app.js`; parte nova ganha o seu.
 - "Contar falando" (`#voicedlg`): o membro grava áudio no celular; vai para a tabela `audios` (arquivos em `uploads/audios`), só o administrador ouve em Administrar > Relatos de entrevista. Ele pode guardar o áudio na ficha (vira um arquivo `audio/*` da pessoa). Nada é apagado.
 - Busca pelo som (`public/som.js`): se o nome sai escrito de outro jeito (microfone do teclado, "Vilza" em vez de "Wilsa"), a busca mostra "Nomes parecidos" (W/V, S/Z, ss/ç, h mudo, letras dobradas, Luiz/Luis). Teste em `test/som.js`.
+- Microfone da busca (`#qMic`): o site escuta o nome em pt-BR (SpeechRecognition do navegador, até 5 palpites), busca com todos e lê em voz alta quem achou. Cada nome na lista tem foto ou iniciais e alto-falante (`data-say="hit:ID"`). Some quando o navegador não tem reconhecimento de voz.
 
 **Segurança**
 - CSP sem script inline.

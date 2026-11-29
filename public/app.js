@@ -484,24 +484,57 @@ $('#allBtn').addEventListener('click', () => { showAll = !showAll; renderIndex()
 $('#backBtn').addEventListener('click', () => { if (goBack()) scrollTo({ top: $('#chartTitle').offsetTop - 10, behavior: 'smooth' }); });
 $('#homeBtn').addEventListener('click', () => { const r = rootPerson(); if (r) { setFocus(r); scrollTo({ top: $('#chartTitle').offsetTop - 10, behavior: 'smooth' }); } });
 const q = $('#q'), res = $('#results');
-function search() {
-  const t = norm(q.value.trim()); if (!t) { res.style.display = 'none'; return; }
-  const hits = Object.values(people).filter(p => norm([p.name, p.nick, p.birthPlace, p.deathPlace, p.origin, COLOR[p.color], p.notes].join(' ')).includes(t)).sort(byName).slice(0, 30);
+// alts: as várias formas que o microfone do site entendeu (até 5). falar: ler a lista em voz alta.
+function search(alts, falar) {
+  const raw = q.value.trim(), terms = (alts && alts.length ? alts : [raw]).map(x => String(x).trim()).filter(Boolean);
+  if (!terms.length) { res.style.display = 'none'; return; }
+  const ts = [...new Set(terms.map(norm))];
+  const hits = Object.values(people).filter(p => { const h = norm([p.name, p.nick, p.birthPlace, p.deathPlace, p.origin, COLOR[p.color], p.notes].join(' ')); return ts.some(t => h.includes(t)); }).sort(byName).slice(0, 30);
   // Nomes parecidos pelo som (Vilza = Wilsa, Luiz = Luis, Helena = Elena): quem fala no
-  // microfone do teclado ou escreve de outro jeito também acha a pessoa (public/som.js).
+  // microfone ou escreve de outro jeito também acha a pessoa (public/som.js).
   const seen = new Set(hits.map(p => p.id));
-  const sim = window.Som ? Object.values(people).filter(p => !seen.has(p.id)).map(p => [p, Math.min(Som.parecido(q.value, p.name), Som.parecido(q.value, p.nick || ''))])
+  const sim = window.Som ? Object.values(people).filter(p => !seen.has(p.id)).map(p => [p, Math.min(...terms.map(t => Math.min(Som.parecido(t, p.name), Som.parecido(t, p.nick || ''))))])
     .filter(x => x[1] < Infinity).sort((a, b) => a[1] - b[1] || byName(a[0], b[0])).slice(0, 10).map(x => x[0]) : [];
-  const btn = p => `<button type="button" data-hit="${esc(p.id)}">${esc(dn(p))}<small>${esc([nickOf(p), yr(p), p.birthPlace].filter(Boolean).join(' · '))}</small></button>`;
-  const head = hits.length ? 'Nomes parecidos, escritos de outro jeito:' : `Não achei “${q.value.trim()}” escrito assim. Será uma destas pessoas?`;
-  res.innerHTML = hits.map(btn).join('') + (sim.length ? `<p class="simhead">${esc(head)}</p>` + sim.map(btn).join('') : '')
+  // Cada nome com a foto (ou as iniciais) e um alto-falante que fala o nome: quem não lê ouve e toca no certo.
+  const row = p => `<div class="hit"><button type="button" data-hit="${esc(p.id)}">${p.photoFileId ? `<img class="av" src="${BASE}/api/files/${encodeURIComponent(p.photoFileId)}" alt="" loading="lazy">` : `<span class="av ini">${esc(iniciais(p))}</span>`}<span class="hn">${esc(dn(p))}<small>${esc([nickOf(p), yr(p), p.birthPlace].filter(Boolean).join(' · '))}</small></span></button>${canSay ? sayBtn('hit:' + p.id) : ''}</div>`;
+  const head = hits.length ? 'Nomes parecidos, escritos de outro jeito:' : alts ? `Ouvi “${raw}”. Será uma destas pessoas?` : `Não achei “${raw}” escrito assim. Será uma destas pessoas?`;
+  res.innerHTML = hits.map(row).join('') + (sim.length ? `<p class="simhead">${esc(head)}</p>` + sim.map(row).join('') : '')
     || '<p class="none" style="padding:12px 14px;margin:0">Ninguém encontrado. Você pode adicionar essa pessoa.</p>';
   res.style.display = 'block';
+  if (falar) {
+    const all = [...hits, ...sim].slice(0, 8), rows = [...res.querySelectorAll('.hit')];
+    say(all.length ? [[all.length === 1 ? 'Achei esta pessoa:' : `Achei ${all.length} pessoas:`, null], ...all.map((p, i) => [hitFala(p), rows[i]]), ['Toque na pessoa certa. Se não for nenhuma, toque no microfone e fale de novo, ou fale o apelido.', null]]
+      : `Não achei ninguém com o nome ${raw}. Toque no microfone e fale de novo, ou fale o apelido.`);
+  }
 }
-q.addEventListener('input', search); q.addEventListener('focus', search);
+const iniciais = p => (nickOf(p) || p.name || '?').replace(/\([^)]*\)/g, '').trim().split(/\s+/).filter(w => w.length > 2 || /^[A-ZÀ-Ú]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
+const hitFala = p => [p.name, nickOf(p) && `conhecido como ${nickOf(p)}`, p.birth && `nasceu em ${p.birth}`, p.birthPlace && `em ${p.birthPlace}`].filter(Boolean).join(', ') + '.';
+q.addEventListener('input', () => search()); q.addEventListener('focus', () => search());
 q.addEventListener('keydown', e => { if (e.key === 'Escape') { q.value = ''; res.style.display = 'none'; } if (e.key === 'Enter') { const f = res.querySelector('[data-hit]'); if (f) f.click(); } });
 res.addEventListener('click', e => { const b = e.target.closest('[data-hit]'); if (!b) return; res.style.display = 'none'; q.value = ''; go(b.dataset.hit); });
-document.addEventListener('click', e => { if (!e.target.closest('.searchwrap')) res.style.display = 'none'; });
+document.addEventListener('click', e => { if (!e.target.closest('.searchwrap,#qMic')) res.style.display = 'none'; });
+/* Microfone da busca: o próprio site escuta o nome (reconhecimento de voz do navegador, em português
+   do Brasil, mesmo que o celular esteja em outra língua) e recebe até 5 palpites do que foi dito.
+   Junto com a busca pelo som, o sotaque atrapalha menos. Depois lê em voz alta quem achou. */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const qMic = $('#qMic'); let ouvindo = null;
+qMic.hidden = !SR;
+function avisoBusca(t) { res.innerHTML = `<p class="none" style="padding:12px 14px;margin:0">${esc(t)}</p>`; res.style.display = 'block'; say(t); }
+qMic.addEventListener('click', () => {
+  if (ouvindo) { ouvindo.abort(); return; }
+  stopSay();
+  const r = ouvindo = new SR(), ph = q.placeholder;
+  r.lang = 'pt-BR'; r.maxAlternatives = 5; r.interimResults = false; r.continuous = false;
+  qMic.classList.add('ouvindo'); qMic.setAttribute('aria-pressed', 'true'); q.value = ''; q.placeholder = 'Fale o nome agora…'; res.style.display = 'none';
+  r.onresult = e => { const alts = [...e.results[0]].map(x => x.transcript.trim()).filter(Boolean); if (!alts.length) return; q.value = alts[0]; search(alts, true); };
+  r.onerror = e => {
+    if (e.error === 'aborted') return;
+    avisoBusca(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'O celular não deixou usar o microfone. Peça a alguém para liberar o microfone para este site.'
+      : e.error === 'no-speech' ? 'Não ouvi nada. Toque no microfone e fale o nome.' : e.error === 'network' ? 'Sem internet para entender a fala. Tente de novo daqui a pouco.' : 'Não entendi. Toque no microfone e fale de novo.');
+  };
+  r.onend = () => { if (ouvindo === r) ouvindo = null; qMic.classList.remove('ouvindo'); qMic.setAttribute('aria-pressed', 'false'); q.placeholder = ph; };
+  try { r.start(); } catch { r.onend(); }
+});
 
 /* ---------- formulário de pessoa ---------- */
 const FIELDS = ['name', 'given', 'nick', 'sex', 'birth', 'birthPlace', 'death', 'deathPlace', 'fatherId', 'motherId', 'spouseId', 'marriage', 'marriagePlace', 'descendants', 'color', 'origin', 'notes', 'sources'];
@@ -1158,7 +1191,7 @@ function sayText(key, btn) {
   const T = {
     auth: () => `Esta é a entrada do site da ${fam}. ${$('#authSub').textContent} Escreva o seu e-mail e a sua senha, e toque em ${$('#authBtn').textContent}. Se precisar, peça ajuda a alguém da família.`,
     site: () => `Este é o livro da ${fam}, a árvore da família. Em cima, você procura uma pessoa pelo nome. Logo abaixo fica a árvore, e depois a ficha da pessoa escolhida. Toque no nome de uma pessoa para ver a ficha dela. Em cada parte tem um alto-falante como este: toque nele para ouvir o que está ali.${canWrite() && canRecord() ? ' Para contar uma história falando, abra a ficha da pessoa e toque em Contar falando.' : ''}`,
-    search: () => 'Aqui você procura uma pessoa da família. Toque no espaço de escrever e digite o nome ou o apelido. Se não quiser escrever, toque no microfone do teclado do celular e fale o nome. Se o nome sair escrito diferente, aparecem também os nomes parecidos. Depois toque no nome certo.',
+    search: () => `Aqui você procura uma pessoa da família. Toque no espaço de escrever e digite o nome ou o apelido. ${SR ? 'Se não quiser escrever, toque no microfone ao lado e fale o nome. Eu leio quem achei.' : 'Se não quiser escrever, toque no microfone do teclado do celular e fale o nome.'} Se o nome sair diferente, aparecem também os nomes parecidos. Cada nome tem um alto-falante para ouvir. Depois toque na pessoa certa.`,
     chart: () => {
       if (!p) return 'Aqui fica a árvore. Escolha uma pessoa para ver os pais, os avós e os bisavós dela.';
       const fb = id => document.querySelector(`#fig [data-id="${CSS.escape(id)}"]`);
@@ -1213,6 +1246,7 @@ function sayText(key, btn) {
     'dlg:voice': () => 'Aqui você conta falando. Toque no botão Gravar e fale o que você lembra: nomes, apelidos, lugares, datas e histórias. Quando terminar, toque em Parar. Depois toque em Enviar. A gravação vai para o administrador da árvore, que coloca na árvore.'
   };
   // Tios e primos (seções recolhíveis): o nome da seção e quem está nela.
+  if (key.startsWith('hit:')) { const h = P(key.slice(4)); return h ? [[hitFala(h), btn && btn.previousElementSibling]] : ''; }
   if (!T[key] && lists.label) return lists.list.length ? peopleSegs(`${lists.label} de ${nm}:`, lists.list, box, head) : `Nenhum ${lists.label.split(' ')[0].toLowerCase().replace(/s$/, '')} do lado ${/pat|pai/.test(key + lists.label) ? 'do pai' : 'da mãe'} está na árvore ainda.`;
   return (T[key] || (() => ''))();
 }
