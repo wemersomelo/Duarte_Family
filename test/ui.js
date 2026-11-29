@@ -29,14 +29,22 @@ async function setupData() {
   const avo = await post('/api/people', { name: 'Avô Teste' });
   await fetch(base + '/api/people/' + leo.id, { method: 'PUT', headers, body: JSON.stringify({ fatherId: pai.id }) });
   await fetch(base + '/api/people/' + pai.id, { method: 'PUT', headers, body: JSON.stringify({ fatherId: avo.id }) });
-  return { sid };
+  await fetch(base + '/api/people/' + pai.id, { method: 'PUT', headers, body: JSON.stringify({ birth: '21/12/1940', birthPlace: 'Ubá, MG' }) });
+  return { sid, ids: { leo: leo.id, pai: pai.id, avo: avo.id } };
 }
 
 (async () => {
-  const { sid } = await setupData();
-  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  const { sid, ids } = await setupData();
+  // Microfone de mentira (o Chrome gera um apito), para testar o "Contar falando" sem ninguém falar.
+  const browser = await chromium.launch({ args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const context = await browser.newContext();
   await context.addCookies([{ name: 'sid', value: sid, domain: '127.0.0.1', path: '/' }]);
+  // Voz de mentira: guarda o que o site mandou falar, em vez de falar de verdade.
+  await context.addInitScript(() => {
+    window.__said = [];
+    window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+    Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => u.onend && u.onend(), 0); }, cancel() {}, getVoices: () => [{ lang: 'pt-BR', name: 'teste' }] } });
+  });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -97,6 +105,54 @@ async function setupData() {
   await page.locator('#adlg .closeDlg').first().click();
   await page.waitForFunction(() => document.querySelector('#adlg').open === false);
 
+  // Ouvir: cada parte tem um alto-falante. Tocar faz o celular ler o que está ali, com as datas
+  // do jeito que se fala. Na seção recolhível (tios, primos), tocar no alto-falante não abre nem fecha.
+  const said = async sel => { await page.evaluate(() => { window.__said = []; }); await page.locator(sel).first().click(); await page.waitForFunction(() => window.__said.length > 0); return page.evaluate(() => window.__said.join(' ')); };
+  await page.goto(base + '/#' + encodeURIComponent(ids.pai));
+  await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Pai Teste');
+  const ficha = await said('#slip [data-say="person"]');
+  assert.match(ficha, /Esta é a ficha de Pai Teste/);
+  assert.match(ficha, /Nasceu em 21 de dezembro de 1940, em Ubá, MG/, 'data falada por extenso: ' + ficha);
+  assert.match(await said('#kin [data-say="kin:pais"]'), /Os pais de Pai são: Avô Teste/);
+  assert.match(await said('#kin [data-say="kin:filhos"]'), /Leo Teste/);
+  const fold = page.locator('#kin details.kfold').first();
+  if (await fold.count()) { const aberto = await fold.evaluate(d => d.open); await said('#kin details.kfold .say'); assert.equal(await fold.evaluate(d => d.open), aberto, 'o alto-falante não abre a seção'); }
+  assert.match(await said('[data-say="site"]'), /árvore da família/);
+  assert.match(await said('[data-say="search"]'), /microfone do teclado/);
+  assert.match(await said('[data-say="chart"]'), /Esta é a árvore de Pai/);
+  assert.ok(await page.locator('#slip .say').first().evaluate(b => b.getBoundingClientRect().width >= 30), 'alto-falante com tamanho para o dedo');
+
+  // Contar falando: grava pelo microfone, ouve, envia. Vai para o administrador, que guarda na ficha.
+  await page.locator('#slip [data-act="voice"]').click();
+  await page.waitForSelector('#voicedlg[open]');
+  assert.equal(await page.locator('#vcPerson').inputValue(), ids.pai, 'já vem com a pessoa da ficha');
+  assert.match(await said('#voicedlg [data-say="dlg:voice"]'), /Toque no botão Gravar/);
+  await page.locator('#vcRec').click();
+  await page.waitForFunction(() => document.querySelector('#vcTime').textContent === '0:02', null, { timeout: 8000 });
+  await page.locator('#vcRec').click();
+  await page.waitForSelector('#vcDone:not([hidden])');
+  assert.ok(await page.locator('#vcPlay').evaluate(a => a.src.startsWith('blob:')), 'dá para ouvir antes de enviar');
+  await page.locator('#vcSend').click();
+  await page.waitForSelector('#vcOk:not([hidden])');
+  await page.locator('#voicedlg .closeDlg').click();
+  await page.locator('#adminBtn').click();
+  await page.waitForSelector('#audList audio');
+  assert.equal(await page.locator('#audCount').textContent(), '(1 nova)');
+  assert.ok(await page.locator('.asec[data-sec="relatos"]').evaluate(d => d.open), 'a seção abre sozinha quando chega gravação');
+  await page.locator('#audList [data-audficha]').click();
+  await page.waitForSelector('#audList >> text=já está na ficha');
+  await page.locator('#audList [data-auddone]').click();
+  await page.waitForFunction(() => document.querySelector('#audCount').textContent === '');
+  await page.locator('#adlg .closeDlg').first().click();
+  await page.waitForSelector('#slip ul.audios audio');
+  // Na anotação: quem prefere falar acha o botão ali mesmo.
+  await page.locator('#slip [data-act="memory"]').click();
+  await page.waitForSelector('#ndlg[open] #nVoiceBtn');
+  await page.locator('#nVoiceBtn').click();
+  await page.waitForSelector('#voicedlg[open]');
+  assert.equal(await page.locator('#ndlg').evaluate(d => d.open), false, 'só um diálogo aberto por vez');
+  await page.locator('#voicedlg .closeDlg').click();
+
   // Página de entrada (/comecar): cabeçalho com Entrar, chamada, três cartões e rodapé.
   // No computador os cartões ficam lado a lado; no celular, empilhados, sem rolagem para o lado.
   const lp = await browser.newPage({ viewport: { width: 1200, height: 900 } });
@@ -146,7 +202,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, contar falando (gravar áudio), página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);

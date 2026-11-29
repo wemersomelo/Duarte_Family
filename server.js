@@ -57,9 +57,9 @@ app.use((req, res, next) => {
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'same-origin',
     'X-Robots-Tag': 'noindex, nofollow',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+    'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()', // microfone: gravar conversa falando
     'Cross-Origin-Opener-Policy': 'same-origin',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
   });
   if (COOKIE_SECURE) res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
@@ -599,6 +599,7 @@ app.get('/api/me/export', needUser, (req, res) => {
     informacoes_e_lembrancas: db.prepare('SELECT id,person_id,kind,text,created_at FROM notes WHERE created_by=?').all(u.id),
     fotos_e_documentos: db.prepare('SELECT id,person_id,original_name,mime,size,caption,created_at FROM files WHERE created_by=?').all(u.id),
     links: db.prepare('SELECT id,person_id,url,title,created_at FROM media_links WHERE created_by=?').all(u.id),
+    conversas_gravadas: db.prepare('SELECT id,person_id,mime,size,seconds,note,created_at FROM audios WHERE created_by=?').all(u.id),
     avisos: db.prepare('SELECT text,created_at FROM notifications WHERE user_id=?').all(u.id),
     historico: db.prepare('SELECT action,target,at FROM activity WHERE user_id=? ORDER BY id').all(u.id)
   };
@@ -1425,6 +1426,81 @@ app.post('/api/relatos/enviar', needWriter, (req, res) => {
       res.json({ ok: true });
     } catch (e) { res.status(400).json({ error: e.message }); }
   });
+});
+// ---------- conversas gravadas (áudio) ----------
+// Para quem não lê nem escreve: a pessoa grava a conversa falando, no próprio celular.
+// O áudio vai para o administrador, que ouve, passa para a IA e coloca na árvore pelo caminho de sempre.
+// Nada entra na árvore sozinho. O administrador também pode guardar o áudio na ficha de uma pessoa.
+const AUDIO_DIR = path.join(UPLOAD_DIR, 'audios'); // dentro de uploads: entra no backup diário
+fs.mkdirSync(AUDIO_DIR, { recursive: true });
+const AUDIO_EXT = { 'audio/webm': '.webm', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a', 'audio/x-m4a': '.m4a', 'audio/aac': '.aac', 'audio/mpeg': '.mp3', 'audio/wav': '.wav', 'audio/x-wav': '.wav' };
+const audioMime = m => String(m || '').split(';')[0].trim().toLowerCase();
+// Confere pelos primeiros bytes que é mesmo um áudio (e não uma página ou um programa com nome de áudio).
+function audioKind(buf) {
+  const h = buf.subarray(0, 12);
+  if (h.length < 4) return '';
+  if (h[0] === 0x1a && h[1] === 0x45 && h[2] === 0xdf && h[3] === 0xa3) return 'audio/webm';
+  if (h.toString('latin1', 0, 4) === 'OggS') return 'audio/ogg';
+  if (h.toString('latin1', 4, 8) === 'ftyp') return 'audio/mp4';
+  if (h.toString('latin1', 0, 4) === 'RIFF' && h.toString('latin1', 8, 12) === 'WAVE') return 'audio/wav';
+  if (h.toString('latin1', 0, 3) === 'ID3' || (h[0] === 0xff && (h[1] & 0xe0) === 0xe0)) return (h[1] & 0x06) === 0 ? 'audio/aac' : 'audio/mpeg';
+  return '';
+}
+const audioUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1 } });
+app.post('/api/audios', needWriter, (req, res) => {
+  audioUpload.single('audio')(req, res, err => {
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? `A gravação passou de ${MAX_UPLOAD_MB} MB. Grave em partes menores.` : 'Não foi possível enviar a gravação.' });
+    const f = req.file;
+    if (!f || !f.size) return res.status(400).json({ error: 'A gravação ficou vazia. Toque em Gravar e fale de novo.' });
+    const kind = audioKind(f.buffer);
+    if (!kind) return res.status(400).json({ error: 'Este arquivo não parece ser um áudio.' });
+    const personId = String(req.body.personId || '').trim();
+    if (personId && !exists(personId)) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+    const note = String(req.body.note || '').trim().slice(0, 500), seconds = Math.max(0, Math.min(36000, Math.round(Number(req.body.seconds) || 0)));
+    const mime = AUDIO_EXT[audioMime(f.mimetype)] ? audioMime(f.mimetype) : kind;
+    const stored = crypto.randomBytes(16).toString('hex') + (AUDIO_EXT[mime] || '.audio');
+    fs.writeFileSync(path.join(AUDIO_DIR, stored), f.buffer);
+    const id = db.prepare('INSERT INTO audios(stored,mime,size,seconds,person_id,note,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)').run(stored, mime, f.size, seconds, personId, note, req.user.id, now()).lastInsertRowid;
+    const nm = personId && (db.prepare('SELECT name FROM people WHERE id=?').get(personId) || {}).name;
+    notifyAdmins(req, 'Conversa gravada', `${req.user.name} gravou uma conversa${nm ? ' sobre ' + nm : ''}${seconds ? ' (' + Math.max(1, Math.round(seconds / 60)) + ' min)' : ''}. Ouça em Administrar > Relatos de entrevista.`, personId || null);
+    log(req, 'gravou conversa', personId || null, { audio: id, seconds });
+    res.json({ ok: true, id });
+  });
+});
+app.get('/api/admin/audios', needAdmin, (req, res) => {
+  res.json({ audios: db.prepare(`SELECT a.id,a.mime,a.size,a.seconds,a.person_id personId,a.note,a.created_at createdAt,a.done,a.file_id fileId,COALESCE(u.name,r.name,'(conta removida)') byName
+    FROM audios a LEFT JOIN users u ON u.id=a.created_by LEFT JOIN removed_users r ON r.id=a.created_by ORDER BY a.done, a.id DESC LIMIT 300`).all() });
+});
+app.get('/api/admin/audios/:id', needAdmin, (req, res) => {
+  const a = db.prepare('SELECT * FROM audios WHERE id=?').get(Number(req.params.id));
+  if (!a) return res.status(404).end();
+  res.set('Content-Type', a.mime);
+  res.set('Content-Security-Policy', "default-src 'none'; media-src 'self'; frame-ancestors 'self'; sandbox");
+  res.set('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="conversa-${a.id}${AUDIO_EXT[a.mime] || ''}"`);
+  res.set('Cache-Control', 'private, max-age=86400');
+  res.sendFile(path.join(AUDIO_DIR, path.basename(a.stored)));
+});
+// Marcar como "já passei para a árvore" (ou voltar para a lista de novas). Nada é apagado.
+app.put('/api/admin/audios/:id', needAdmin, (req, res) => {
+  const r = db.prepare('UPDATE audios SET done=? WHERE id=?').run(req.body.done ? 1 : 0, Number(req.params.id));
+  if (!r.changes) return res.status(404).json({ error: 'Gravação não encontrada.' });
+  res.json({ ok: true });
+});
+// Guardar o áudio na ficha de uma pessoa: a família ouve na ficha, como as fotos (pessoa viva: só quem tem convite).
+app.post('/api/admin/audios/:id/ficha', needAdmin, (req, res) => {
+  const a = db.prepare('SELECT * FROM audios WHERE id=?').get(Number(req.params.id));
+  if (!a) return res.status(404).json({ error: 'Gravação não encontrada.' });
+  const personId = String(req.body.personId || a.person_id || '');
+  if (!exists(personId)) return res.status(400).json({ error: 'Escolha de quem é a ficha.' });
+  const stored = crypto.randomBytes(16).toString('hex') + (AUDIO_EXT[a.mime] || '.audio');
+  fs.copyFileSync(path.join(AUDIO_DIR, path.basename(a.stored)), path.join(UPLOAD_DIR, stored));
+  const fid = crypto.randomBytes(8).toString('hex'), by = db.prepare('SELECT name FROM users WHERE id=?').get(a.created_by);
+  const caption = String(req.body.caption || a.note || ('Conversa gravada' + (by ? ' por ' + by.name : ''))).trim().slice(0, 500);
+  db.prepare('INSERT INTO files(id,person_id,stored_name,original_name,mime,size,caption,created_by,created_at,doc,profile) VALUES(?,?,?,?,?,?,?,?,?,0,0)')
+    .run(fid, personId, stored, `conversa-${a.id}${AUDIO_EXT[a.mime] || ''}`, a.mime, a.size, caption, a.created_by || req.user.id, now());
+  db.prepare('UPDATE audios SET file_id=? WHERE id=?').run(fid, a.id);
+  log(req, 'guardou áudio na ficha', personId, { audio: a.id, file: fid });
+  res.json({ ok: true, fileId: fid });
 });
 app.get('/api/admin/relatos', needAdmin, (req, res) => {
   res.json({

@@ -183,6 +183,11 @@ function openDb(file) {
       created_at TEXT NOT NULL,
       decided_at TEXT
     );
+    -- Conversas gravadas falando (áudio), para quem não lê nem escreve. Ficam para o administrador.
+    CREATE TABLE IF NOT EXISTS audios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, stored TEXT NOT NULL, mime TEXT, size INTEGER, seconds INTEGER DEFAULT 0,
+      person_id TEXT DEFAULT '', note TEXT DEFAULT '', created_by INTEGER, created_at TEXT, done INTEGER DEFAULT 0, file_id TEXT DEFAULT ''
+    );
     CREATE INDEX IF NOT EXISTS relato_people_person ON relato_people(person_id);
     CREATE INDEX IF NOT EXISTS notes_person ON notes(person_id);
     CREATE INDEX IF NOT EXISTS files_person ON files(person_id);

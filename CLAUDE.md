@@ -25,7 +25,7 @@ O propósito, que está nos termos, é ter conversas de família, juntar as pros
 ```
 npm install
 npx playwright install chromium   # só na primeira vez
-npm test        # static, migration, smoke, security, books, crosslinks, ui: tudo precisa passar
+npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, ui: tudo precisa passar
 DATA_DIR=/tmp/x PORT=3000 node server.js
 ```
 Os testes usam pasta temporária e `SMTP_HOST=test` (os e-mails ficam em `mail.sent`). Toda funcionalidade nova ganha teste em `test/`. Mudança de tela (HTML/CSS/app.js) ganha teste em `test/ui.js`
@@ -118,6 +118,10 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 - No site principal, quem não entrou vê a página de entrada (`/comecar`) no endereço `/`. O formulário de entrar fica em `/entrar`. Depois de entrar (ou pelo link da família), `/` mostra a árvore. Dentro de um livro (`/K7P2Q`) continua o formulário direto.
 - Senha, código de 6 números por e-mail (10 min, 5 tentativas) ou "esqueci a senha" (link de 1 hora).
 - As respostas nunca revelam se o e-mail tem conta.
+
+**Para quem não lê (ouvir e contar falando)**
+- Cada parte tem um botão de alto-falante (`.say`, `data-say="chave"`): o celular lê em voz alta pela voz do próprio aparelho (Web Speech API). Os textos ficam em `sayText()` no `app.js`; parte nova ganha o seu.
+- "Contar falando" (`#voicedlg`): o membro grava áudio no celular; vai para a tabela `audios` (arquivos em `uploads/audios`), só o administrador ouve em Administrar > Relatos de entrevista. Ele pode guardar o áudio na ficha (vira um arquivo `audio/*` da pessoa). Nada é apagado.
 
 **Segurança**
 - CSP sem script inline.
