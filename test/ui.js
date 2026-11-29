@@ -43,7 +43,7 @@ async function setupData() {
   await context.addInitScript(() => {
     window.__said = []; window.__caps = [];
     window.SpeechSynthesisUtterance = function (t) { this.text = t; };
-    Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => { if (u.onstart) u.onstart(); const c = document.querySelector('#saycap'); window.__caps.push(c && !c.hidden ? c.querySelector('small').textContent + ' | ' + c.querySelector('b').textContent : ''); if (u.onend) u.onend(); }, 0); }, cancel() {}, getVoices: () => [{ lang: 'pt-BR', name: 'teste' }] } });
+    Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => { if (u.onstart) u.onstart(); window.__caps.push([...document.querySelectorAll('.lendo')].map(e => e.textContent.trim()).join(' + ') + ' | ' + u.text); if (u.onend) u.onend(); }, 0); }, cancel() {}, getVoices: () => [{ lang: 'pt-BR', name: 'teste' }] } });
   });
   const page = await context.newPage();
   const errors = [];
@@ -115,8 +115,12 @@ async function setupData() {
   assert.match(ficha, /Nasceu em 21 de dezembro de 1940, em Ubá, MG/, 'data falada por extenso: ' + ficha);
   assert.match(await said('#kin [data-say="kin:pais"]'), /Os pais de Pai são: Avô Teste/);
   // Legenda: a frase lida aparece em negrito, com o nome da parte em cima; some quando acaba.
-  await page.waitForFunction(() => window.__caps.includes('Pais | Os pais de Pai são: Avô Teste.'), null, { timeout: 5000 });
-  await page.waitForFunction(() => document.querySelector('#saycap').hidden);
+  // Marcador: enquanto lê, o pedaço da página que está sendo lido fica marcado; some quando acaba.
+  await page.waitForFunction(() => window.__caps.includes('Avô Teste | Avô Teste.'), null, { timeout: 5000 });
+  await page.waitForFunction(() => window.__caps.some(c => c.startsWith('Pais') && c.endsWith('| Os pais de Pai são:')));
+  await page.waitForFunction(() => !document.querySelector('.lendo'));
+  await said('#slip [data-say="person"]');
+  await page.waitForFunction(() => window.__caps.some(c => /^Nascimento \+ 21\/12\/1940 \+ Local \+ Ubá, MG \| Nasceu em 21 de dezembro/.test(c)), null, { timeout: 5000 }).catch(async e => { throw new Error('marcador da ficha: ' + await page.evaluate(() => window.__caps.join(' / '))); });
   assert.match(await said('#kin [data-say="kin:filhos"]'), /Leo Teste/);
   const fold = page.locator('#kin details.kfold').first();
   if (await fold.count()) { const aberto = await fold.evaluate(d => d.open); await said('#kin details.kfold .say'); assert.equal(await fold.evaluate(d => d.open), aberto, 'o alto-falante não abre a seção'); }

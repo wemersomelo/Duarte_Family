@@ -1093,39 +1093,56 @@ let sayLists = {}, sayingBtn = null, ptVoice = null;
 const sayBtn = key => `<button type="button" class="say" data-say="${esc(key)}" aria-label="Ouvir"></button>`;
 function pickVoice() { const v = speechSynthesis.getVoices(); ptVoice = v.find(x => /^pt[-_]BR/i.test(x.lang)) || v.find(x => /^pt/i.test(x.lang)) || null; }
 if (canSay) { pickVoice(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', pickVoice); }
-// Legenda: enquanto o celular fala, a frase aparece em negrito embaixo da tela, com o nome
-// da parte que está sendo lida em cima. Fica dentro da janela aberta, se houver uma (senão a janela a cobriria).
-const sayCap = document.createElement('div'); sayCap.id = 'saycap'; sayCap.hidden = true;
-sayCap.innerHTML = '<small></small><b></b>';
-function capShow(where, t) {
-  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
-  if (sayCap.parentNode !== host) host.appendChild(sayCap);
-  sayCap.firstChild.textContent = where; sayCap.firstChild.hidden = !where; sayCap.lastChild.textContent = t; sayCap.hidden = false;
+// Marcador: enquanto o celular fala, o pedaço da página que está sendo lido (o nome, a linha da ficha,
+// a lembrança) fica marcado, como com caneta marca-texto, e a página rola até ele.
+let marked = [];
+function unmark() { marked.forEach(el => el.classList.remove('lendo')); marked = []; }
+function mark(els) {
+  unmark(); marked = (Array.isArray(els) ? els : [els]).filter(Boolean); marked.forEach(el => el.classList.add('lendo'));
+  const r = marked[0] && marked[0].getBoundingClientRect();
+  if (r && (r.top < 0 || r.bottom > innerHeight)) marked[0].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
-// Nome da parte: o título ao lado do alto-falante, sem a contagem entre parênteses.
-const sayWhere = btn => { const h = btn && btn.closest('h2,h3,h4,summary,.hbrand,.top,.sayrow'); if (!h) return ''; if (h.matches('.hbrand')) return 'Sobre o site'; if (h.matches('.top')) return 'Procurar'; if (h.matches('.sayrow')) return 'Entrada'; return h.textContent.replace(/\(\d+\)/g, '').replace(/[✝★]\uFE0E?/g, '').replace(/\s+/g, ' ').trim(); };
+// Título da parte (ao lado do alto-falante): é o que fica marcado quando o texto não é um pedaço da página.
+const sayHead = btn => btn && btn.closest('h2,h3,h4,summary,.hbrand,.sayrow') || (btn && btn.previousElementSibling) || btn;
 function stopSay() {
   if (sayingBtn) sayingBtn.classList.remove('saying');
-  sayingBtn = null; sayCap.hidden = true; if (canSay) speechSynthesis.cancel();
+  sayingBtn = null; say.run = null; unmark(); if (canSay) speechSynthesis.cancel();
 }
-function say(text, btn) {
-  stopSay(); text = spoken(text); if (!canSay || !text) return;
-  // Frases curtas, uma depois da outra: alguns celulares cortam uma fala comprida no meio.
-  const parts = (text.match(/[^.!?;]+[.!?;]*/g) || [text]).flatMap(t => t.length > 220 ? t.match(/[^,]+,?/g) : [t]).map(t => t.trim()).filter(Boolean);
+// segs: um texto só, ou uma lista de [texto, pedaço da página que ele lê].
+function say(segs, btn) {
+  stopSay(); if (!canSay) return;
+  if (!Array.isArray(segs)) segs = [[segs, null]];
+  const head = sayHead(btn), parts = [];
+  for (const [t, el] of segs) {
+    const txt = spoken(t); if (!txt) continue;
+    // Frases curtas, uma depois da outra: alguns celulares cortam uma fala comprida no meio.
+    for (const f of (txt.match(/[^.!?;]+[.!?;]*/g) || [txt]).flatMap(x => x.length > 220 ? x.match(/[^,]+,?/g) : [x]).map(x => x.trim()).filter(Boolean)) parts.push([f, el || head]);
+  }
+  if (!parts.length) return;
   sayingBtn = btn || null; if (btn) btn.classList.add('saying');
-  const where = sayWhere(btn), run = Symbol(); say.run = run;
-  parts.forEach((t, i) => {
+  const run = Symbol(); say.run = run;
+  parts.forEach(([t, el], i) => {
     const u = new SpeechSynthesisUtterance(t); u.lang = ptVoice ? ptVoice.lang : 'pt-BR'; if (ptVoice) u.voice = ptVoice; u.rate = 0.9;
-    u.onstart = () => { if (say.run === run) capShow(where, t); };
-    if (i === parts.length - 1) u.onend = () => { if (say.run !== run) return; sayCap.hidden = true; if (btn && sayingBtn === btn) { btn.classList.remove('saying'); sayingBtn = null; } };
+    u.onstart = () => { if (say.run === run) mark(el); };
+    if (i === parts.length - 1) u.onend = () => { if (say.run !== run) return; unmark(); say.run = null; if (btn && sayingBtn === btn) { btn.classList.remove('saying'); sayingBtn = null; } };
     speechSynthesis.speak(u);
   });
 }
 addEventListener('pagehide', stopSay);
 const names = list => { const n = (list || []).filter(Boolean).map(q => nickOf(q) ? `${q.name}, conhecido como ${nickOf(q)}` : q.name); return n.length > 1 ? n.slice(0, -1).join('; ') + '; e ' + n[n.length - 1] : n[0] || ''; };
-const noteTexts = list => list.map(n => `${who(n.createdBy)} escreveu: ${n.text}`).join('. ');
+// Notas e lembranças: cada uma marca o próprio item da lista, na ordem da tela.
+const noteSegs = (intro, list, box, head) => { const lis = box.flatMap(n => [...n.querySelectorAll('li')]); return [[intro, head], ...list.map((n, i) => [`${who(n.createdBy)} escreveu: ${n.text}`, lis[i]])]; };
+// Pedaços da página para marcar: a linha da ficha (rótulo e valor), o chip de uma pessoa, a seção.
+const slipRow = (label, after) => { const dts = [...document.querySelectorAll('#slip dl dt')]; let i = dts.findIndex(d => d.textContent === label); if (i < 0) return null; const out = [dts[i], dts[i].nextElementSibling]; if (after && dts[i + 1] && dts[i + 1].textContent === after) out.push(dts[i + 1], dts[i + 1].nextElementSibling); return out; };
+// Tudo o que vem depois de um título, até o próximo título.
+const afterHead = h => { const out = []; for (let n = h && h.nextElementSibling; n && !/^H[1-4]$/.test(n.tagName); n = n.nextElementSibling) out.push(n); return out; };
+const chipIn = (box, q) => box && q ? (Array.isArray(box) ? box.map(b => b.querySelector(`[data-go="${CSS.escape(q.id)}"]`) || (b.matches && b.matches(`[data-go="${CSS.escape(q.id)}"]`) ? b : null)).find(Boolean) : box.querySelector(`[data-go="${CSS.escape(q.id)}"]`)) : null;
+const nameSeg = (q, box) => [nickOf(q) ? `${q.name}, conhecido como ${nickOf(q)}.` : q.name + '.', chipIn(box, q)];
+// Lista de pessoas: o título da seção, depois cada nome marcando o chip dele.
+const peopleSegs = (intro, list, box, head) => [[intro, head], ...[...list].sort(byName).map(q => nameSeg(q, box))];
 // O que cada botão fala. Os textos das fichas vêm dos dados da tela, na hora.
-function sayText(key) {
+function sayText(key, btn) {
+  const head = sayHead(btn), box = head ? (head.tagName === 'SUMMARY' ? [head.parentElement] : afterHead(head)) : [];
   const p = P(focus), nm = p ? callName(p) : '', fam = familyName || 'família';
   const pn = p ? notes.filter(n => n.personId === p.id) : [];
   const lists = sayLists[key.slice(4)] || {};
@@ -1133,40 +1150,51 @@ function sayText(key) {
     auth: () => `Esta é a entrada do site da ${fam}. ${$('#authSub').textContent} Escreva o seu e-mail e a sua senha, e toque em ${$('#authBtn').textContent}. Se precisar, peça ajuda a alguém da família.`,
     site: () => `Este é o livro da ${fam}, a árvore da família. Em cima, você procura uma pessoa pelo nome. Logo abaixo fica a árvore, e depois a ficha da pessoa escolhida. Toque no nome de uma pessoa para ver a ficha dela. Em cada parte tem um alto-falante como este: toque nele para ouvir o que está ali.${canWrite() && canRecord() ? ' Para contar uma história falando, abra a ficha da pessoa e toque em Contar falando.' : ''}`,
     search: () => 'Aqui você procura uma pessoa da família. Toque no espaço de escrever e digite o nome ou o apelido. Se não quiser escrever, toque no microfone do teclado do celular e fale o nome. Depois toque no nome que aparecer.',
-    chart: () => p ? `Esta é a árvore de ${nm}. Mostra os pais, os avós e os bisavós. ${P(p.fatherId) ? 'O pai é ' + names([P(p.fatherId)]) + '.' : 'O pai ainda não está na árvore.'} ${P(p.motherId) ? 'A mãe é ' + names([P(p.motherId)]) + '.' : 'A mãe ainda não está na árvore.'} Toque numa pessoa para ver a ficha dela.` : 'Aqui fica a árvore. Escolha uma pessoa para ver os pais, os avós e os bisavós dela.',
+    chart: () => {
+      if (!p) return 'Aqui fica a árvore. Escolha uma pessoa para ver os pais, os avós e os bisavós dela.';
+      const fb = id => document.querySelector(`#fig [data-id="${CSS.escape(id)}"]`);
+      return [[`Esta é a árvore de ${nm}. Mostra os pais, os avós e os bisavós.`, fb(p.id) || head],
+        [P(p.fatherId) ? 'O pai é ' + names([P(p.fatherId)]) + '.' : 'O pai ainda não está na árvore.', P(p.fatherId) ? fb(p.fatherId) : null],
+        [P(p.motherId) ? 'A mãe é ' + names([P(p.motherId)]) + '.' : 'A mãe ainda não está na árvore.', P(p.motherId) ? fb(p.motherId) : null],
+        ['Toque numa pessoa para ver a ficha dela.', null]];
+    },
     index: () => `Aqui está a lista das pessoas da árvore. São ${$('#index').children.length} pessoas. Toque num nome para ver a ficha.`,
     person: () => {
       if (!p) return 'Escolha uma pessoa para ver a ficha dela.';
-      const out = [`Esta é a ficha de ${p.name}.`];
-      if (nickOf(p)) out.push(`Conhecido como ${nickOf(p)}.`);
-      if (isSelfP(p)) out.push('Esta pessoa é você.');
-      if (p.restricted) out.push(p.private ? 'Esta pessoa pediu para ocultar os dados dela.' : 'Esta pessoa é menor de idade, e os dados ficam ocultos.');
-      if (p.birth || p.birthPlace) out.push(`Nasceu${p.birth ? ' em ' + p.birth : ''}${p.birthPlace ? ', em ' + p.birthPlace : ''}.`);
-      const sp = P(p.spouseId); if (p.marriage || p.marriagePlace) out.push(`Casou${sp ? ' com ' + sp.name : ''}${p.marriage ? ' em ' + p.marriage : ''}${p.marriagePlace ? ', em ' + p.marriagePlace : ''}.`);
-      if (p.death || p.deathPlace) out.push(`Faleceu${p.death ? ' em ' + p.death : ''}${p.deathPlace ? ', em ' + p.deathPlace : ''}.`);
-      else if (isDead(p)) out.push('Já faleceu.');
-      if (p.descendants) out.push(DESC[p.descendants] + '.');
-      if (p.notes) out.push('História: ' + p.notes);
-      if (!p.restricted && !p.birth && !p.birthPlace && !p.notes) out.push('Ainda faltam informações sobre esta pessoa. Se você sabe algo, conte.');
-      out.push('Mais abaixo ficam a família, as fotos e as lembranças. Toque nos alto-falantes para ouvir cada parte.');
-      return out.join(' ');
+      const out = [[`Esta é a ficha de ${p.name}.`, $('#slip h3.person')]];
+      if (nickOf(p)) out.push([`Conhecido como ${nickOf(p)}.`, $('#slip h3.person')]);
+      if (isSelfP(p)) out.push(['Esta pessoa é você.', $('#slip .mine')]);
+      if (p.restricted) out.push([p.private ? 'Esta pessoa pediu para ocultar os dados dela.' : 'Esta pessoa é menor de idade, e os dados ficam ocultos.', $('#slip .hint')]);
+      if (p.birth || p.birthPlace) out.push([`Nasceu${p.birth ? ' em ' + p.birth : ''}${p.birthPlace ? ', em ' + p.birthPlace : ''}.`, slipRow(p.birth ? 'Nascimento' : 'Local', p.birth ? 'Local' : '')]);
+      const sp = P(p.spouseId); if (p.marriage || p.marriagePlace) out.push([`Casou${sp ? ' com ' + sp.name : ''}${p.marriage ? ' em ' + p.marriage : ''}${p.marriagePlace ? ', em ' + p.marriagePlace : ''}.`, slipRow('Casamento')]);
+      if (p.death || p.deathPlace) out.push([`Faleceu${p.death ? ' em ' + p.death : ''}${p.deathPlace ? ', em ' + p.deathPlace : ''}.`, p.death ? slipRow('Falecimento', 'Local') : null]);
+      else if (isDead(p)) out.push(['Já faleceu.', $('#slip h3.person')]);
+      if (p.descendants) out.push([DESC[p.descendants] + '.', slipRow('Descendentes')]);
+      if (p.notes) out.push(['História: ' + p.notes, slipRow('Histórias')]);
+      if (!p.restricted && !p.birth && !p.birthPlace && !p.notes) out.push(['Ainda faltam informações sobre esta pessoa. Se você sabe algo, conte.', [...document.querySelectorAll('#slip p.none')][0]]);
+      out.push(['Mais abaixo ficam a família, as fotos e as lembranças. Toque nos alto-falantes para ouvir cada parte.', null]);
+      return out;
     },
-    'kin:pais': () => lists.list?.length ? `Os pais de ${nm} são: ${names(lists.list)}.` : `Os pais de ${nm} ainda não estão na árvore.`,
-    'kin:conjuge': () => lists.list?.length ? `${lists.list.length > 1 ? 'Os cônjuges' : 'O cônjuge, o marido ou a esposa,'} de ${nm}: ${names(lists.list)}.` : `O marido ou a esposa de ${nm} ainda não está na árvore.`,
-    'kin:cop': () => `${nm} teve filhos com: ${names(lists.list)}.`,
+    'kin:pais': () => lists.list?.length ? peopleSegs(`Os pais de ${nm} são:`, lists.list, box, head) : `Os pais de ${nm} ainda não estão na árvore.`,
+    'kin:conjuge': () => lists.list?.length ? peopleSegs(`${lists.list.length > 1 ? 'Os cônjuges' : 'O cônjuge, o marido ou a esposa,'} de ${nm}:`, lists.list, box, head) : `O marido ou a esposa de ${nm} ainda não está na árvore.`,
+    'kin:cop': () => peopleSegs(`${nm} teve filhos com:`, lists.list, box, head),
     'kin:filhos': () => !lists.list?.length ? (p.descendants ? DESC[p.descendants] + '.' : `Nenhum filho de ${nm} está na árvore ainda.`)
-      : `${nm} tem ${lists.list.length} ${lists.list.length > 1 ? 'filhos' : 'filho'} na árvore. ` + (lists.groups ? lists.groups.map(g => `${g.label || 'Com pai ou mãe não informado'}: ${names([...g.list].sort(byName))}.`).join(' ') : names([...lists.list].sort(byName)) + '.'),
+      : [[`${nm} tem ${lists.list.length} ${lists.list.length > 1 ? 'filhos' : 'filho'} na árvore.`, head],
+        ...(lists.groups ? lists.groups.flatMap(g => { const t = g.label || 'Com pai ou mãe não informado'; const lab = box.find(n => n.classList.contains('klabel') && (g.label ? n.textContent === g.label : !n.textContent.startsWith('Com '))); return [[t + ':', lab], ...[...g.list].sort(byName).map(q => nameSeg(q, box))]; })
+          : [...lists.list].sort(byName).map(q => nameSeg(q, box)))],
     'kin:irmaos': () => {
-      const out = []; if (lists.list?.length) out.push(`Os irmãos de ${nm}: ${names([...lists.list].sort(byName))}.`);
-      if (lists.f?.length) out.push(`Por parte de pai: ${names([...lists.f].sort(byName))}.`);
-      if (lists.m?.length) out.push(`Por parte de mãe: ${names([...lists.m].sort(byName))}.`);
-      return out.join(' ') || `Nenhum irmão de ${nm} está na árvore ainda.`;
+      const lab = t => box.find(n => n.classList.contains('klabel') && n.textContent === t);
+      const out = [];
+      if (lists.list?.length) out.push(...peopleSegs(`Os irmãos de ${nm}:`, lists.list, box, head));
+      if (lists.f?.length) out.push(['Por parte de pai:', lab('Por parte de pai')], ...[...lists.f].sort(byName).map(q => nameSeg(q, box)));
+      if (lists.m?.length) out.push(['Por parte de mãe:', lab('Por parte de mãe')], ...[...lists.m].sort(byName).map(q => nameSeg(q, box)));
+      return out.length ? out : `Nenhum irmão de ${nm} está na árvore ainda.`;
     },
     'sec:fotos': () => { const n = files.filter(f => f.personId === p.id && !f.profile && !/^audio\//.test(f.mime)).length; return `Aqui ficam as fotos e os documentos de ${nm}. ${n ? 'Tem ' + n + '. Toque numa foto para ver maior.' : 'Ainda não tem nenhum.'}`; },
-    'sec:videos': () => { const l = media.filter(m => m.personId === p.id); return `Aqui ficam vídeos e links sobre ${nm}. ${l.length ? 'Tem ' + l.length + ': ' + l.map(m => m.title || 'um link').join('; ') + '. Toque para abrir.' : 'Ainda não tem nenhum.'}`; },
+    'sec:videos': () => { const l = media.filter(m => m.personId === p.id), lis = box.flatMap(n => [...n.querySelectorAll('li')]); return l.length ? [[`Aqui ficam vídeos e links sobre ${nm}. Tem ${l.length}:`, head], ...l.map((m, i) => [(m.title || 'um link') + '.', lis[i]]), ['Toque para abrir.', null]] : `Aqui ficam vídeos e links sobre ${nm}. Ainda não tem nenhum.`; },
     'sec:audios': () => `Aqui ficam conversas gravadas sobre ${nm}. Toque no botão de tocar, o triângulo, para ouvir.`,
-    'sec:memorias': () => { const l = pn.filter(n => n.kind === 'memory'); return l.length ? `Lembranças de ${nm}. ${noteTexts(l)}` : `Ainda não tem lembranças de ${nm}. Toque em Deixar uma lembrança${canWrite() && canRecord() ? ', ou em Contar falando,' : ''} para deixar a sua.`; },
-    'sec:info': () => { const l = pn.filter(n => n.kind !== 'memory'); return l.length ? `Informações sobre ${nm}. ${noteTexts(l)}` : `Ainda não tem informações da família sobre ${nm}.`; },
+    'sec:memorias': () => { const l = pn.filter(n => n.kind === 'memory'); return l.length ? noteSegs(`Lembranças de ${nm}.`, l, box, head) : `Ainda não tem lembranças de ${nm}. Toque em Deixar uma lembrança${canWrite() && canRecord() ? ', ou em Contar falando,' : ''} para deixar a sua.`; },
+    'sec:info': () => { const l = pn.filter(n => n.kind !== 'memory'); return l.length ? noteSegs(`Informações sobre ${nm}.`, l, box, head) : `Ainda não tem informações da família sobre ${nm}.`; },
     'sec:relatos': () => `Aqui ficam as conversas de família que falam de ${nm}. Toque numa delas para ler.`,
     'dlg:form': () => `${$('#formTitle').textContent}. Aqui você cadastra ou corrige uma pessoa. Escreva o nome completo. As datas e os lugares, só se souber. Depois toque em Salvar.`,
     'dlg:note': () => `${$('#nTitle').textContent}. ${$('#nHelp').textContent} Se não quiser escrever, toque no microfone do teclado do celular e fale.${canWrite() && canRecord() ? ' Ou toque em Gravar falando.' : ''} Depois toque em Salvar.`,
@@ -1176,14 +1204,14 @@ function sayText(key) {
     'dlg:voice': () => 'Aqui você conta falando. Toque no botão Gravar e fale o que você lembra: nomes, apelidos, lugares, datas e histórias. Quando terminar, toque em Parar. Depois toque em Enviar. A gravação vai para o administrador da árvore, que coloca na árvore.'
   };
   // Tios e primos (seções recolhíveis): o nome da seção e quem está nela.
-  if (!T[key] && lists.label) return lists.list.length ? `${lists.label} de ${nm}: ${names([...lists.list].sort(byName))}.` : `Nenhum ${lists.label.split(' ')[0].toLowerCase().replace(/s$/, '')} do lado ${/pat|pai/.test(key + lists.label) ? 'do pai' : 'da mãe'} está na árvore ainda.`;
+  if (!T[key] && lists.label) return lists.list.length ? peopleSegs(`${lists.label} de ${nm}:`, lists.list, box, head) : `Nenhum ${lists.label.split(' ')[0].toLowerCase().replace(/s$/, '')} do lado ${/pat|pai/.test(key + lists.label) ? 'do pai' : 'da mãe'} está na árvore ainda.`;
   return (T[key] || (() => ''))();
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('.say'); if (!b) return;
   e.preventDefault(); e.stopPropagation(); // dentro de um "summary", não abre nem fecha a seção
   if (sayingBtn === b) { stopSay(); return; }
-  say(sayText(b.dataset.say), b);
+  say(sayText(b.dataset.say, b), b);
 }, true);
 
 /* ---------- contar falando: gravar uma conversa em áudio ---------- */

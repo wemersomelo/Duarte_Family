@@ -404,7 +404,6 @@ ul.audios small{display:block;color:var(--mute)}
 .voicetip{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
 .voicetip p{margin:0}
 #audList tr.muted{opacity:.6}
-/* Legenda do "ouvir": a frase que está sendo lida, em negrito, embaixo da tela */
-#saycap{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;width:min(640px,92vw);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 16px;box-shadow:0 8px 30px #0006;text-align:center;pointer-events:none}
-#saycap small{display:block;font-size:13px;opacity:.8;margin-bottom:2px;text-transform:uppercase;letter-spacing:.04em}
-#saycap b{display:block;font-size:19px;line-height:1.35}
+/* Marcador do "ouvir": o pedaço que está sendo lido fica marcado, como com caneta marca-texto */
+.lendo{background:#FFE58A!important;color:#3C3A2F!important;box-shadow:0 0 0 4px #FFE58A;border-radius:4px;transition:background .2s}
+.lendo *{color:#3C3A2F!important}
