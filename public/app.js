@@ -1093,18 +1093,31 @@ let sayLists = {}, sayingBtn = null, ptVoice = null;
 const sayBtn = key => `<button type="button" class="say" data-say="${esc(key)}" aria-label="Ouvir"></button>`;
 function pickVoice() { const v = speechSynthesis.getVoices(); ptVoice = v.find(x => /^pt[-_]BR/i.test(x.lang)) || v.find(x => /^pt/i.test(x.lang)) || null; }
 if (canSay) { pickVoice(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', pickVoice); }
+// Legenda: enquanto o celular fala, a frase aparece em negrito embaixo da tela, com o nome
+// da parte que está sendo lida em cima. Fica dentro da janela aberta, se houver uma (senão a janela a cobriria).
+const sayCap = document.createElement('div'); sayCap.id = 'saycap'; sayCap.hidden = true;
+sayCap.innerHTML = '<small></small><b></b>';
+function capShow(where, t) {
+  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+  if (sayCap.parentNode !== host) host.appendChild(sayCap);
+  sayCap.firstChild.textContent = where; sayCap.firstChild.hidden = !where; sayCap.lastChild.textContent = t; sayCap.hidden = false;
+}
+// Nome da parte: o título ao lado do alto-falante, sem a contagem entre parênteses.
+const sayWhere = btn => { const h = btn && btn.closest('h2,h3,h4,summary,.hbrand,.top,.sayrow'); if (!h) return ''; if (h.matches('.hbrand')) return 'Sobre o site'; if (h.matches('.top')) return 'Procurar'; if (h.matches('.sayrow')) return 'Entrada'; return h.textContent.replace(/\(\d+\)/g, '').replace(/[✝★]\uFE0E?/g, '').replace(/\s+/g, ' ').trim(); };
 function stopSay() {
   if (sayingBtn) sayingBtn.classList.remove('saying');
-  sayingBtn = null; if (canSay) speechSynthesis.cancel();
+  sayingBtn = null; sayCap.hidden = true; if (canSay) speechSynthesis.cancel();
 }
 function say(text, btn) {
   stopSay(); text = spoken(text); if (!canSay || !text) return;
   // Frases curtas, uma depois da outra: alguns celulares cortam uma fala comprida no meio.
   const parts = (text.match(/[^.!?;]+[.!?;]*/g) || [text]).flatMap(t => t.length > 220 ? t.match(/[^,]+,?/g) : [t]).map(t => t.trim()).filter(Boolean);
   sayingBtn = btn || null; if (btn) btn.classList.add('saying');
+  const where = sayWhere(btn), run = Symbol(); say.run = run;
   parts.forEach((t, i) => {
     const u = new SpeechSynthesisUtterance(t); u.lang = ptVoice ? ptVoice.lang : 'pt-BR'; if (ptVoice) u.voice = ptVoice; u.rate = 0.9;
-    if (i === parts.length - 1) u.onend = () => { if (btn && sayingBtn === btn) { btn.classList.remove('saying'); sayingBtn = null; } };
+    u.onstart = () => { if (say.run === run) capShow(where, t); };
+    if (i === parts.length - 1) u.onend = () => { if (say.run !== run) return; sayCap.hidden = true; if (btn && sayingBtn === btn) { btn.classList.remove('saying'); sayingBtn = null; } };
     speechSynthesis.speak(u);
   });
 }
