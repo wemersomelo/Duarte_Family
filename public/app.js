@@ -486,7 +486,15 @@ const q = $('#q'), res = $('#results');
 function search() {
   const t = norm(q.value.trim()); if (!t) { res.style.display = 'none'; return; }
   const hits = Object.values(people).filter(p => norm([p.name, p.nick, p.birthPlace, p.deathPlace, p.origin, COLOR[p.color], p.notes].join(' ')).includes(t)).sort(byName).slice(0, 30);
-  res.innerHTML = hits.length ? hits.map(p => `<button type="button" data-hit="${esc(p.id)}">${esc(dn(p))}<small>${esc([nickOf(p), yr(p), p.birthPlace].filter(Boolean).join(' · '))}</small></button>`).join('') : '<p class="none" style="padding:12px 14px;margin:0">Ninguém encontrado. Você pode adicionar essa pessoa.</p>';
+  // Nomes parecidos pelo som (Vilza = Wilsa, Luiz = Luis, Helena = Elena): quem fala no
+  // microfone do teclado ou escreve de outro jeito também acha a pessoa (public/som.js).
+  const seen = new Set(hits.map(p => p.id));
+  const sim = window.Som ? Object.values(people).filter(p => !seen.has(p.id)).map(p => [p, Math.min(Som.parecido(q.value, p.name), Som.parecido(q.value, p.nick || ''))])
+    .filter(x => x[1] < Infinity).sort((a, b) => a[1] - b[1] || byName(a[0], b[0])).slice(0, 10).map(x => x[0]) : [];
+  const btn = p => `<button type="button" data-hit="${esc(p.id)}">${esc(dn(p))}<small>${esc([nickOf(p), yr(p), p.birthPlace].filter(Boolean).join(' · '))}</small></button>`;
+  const head = hits.length ? 'Nomes parecidos, escritos de outro jeito:' : `Não achei “${q.value.trim()}” escrito assim. Será uma destas pessoas?`;
+  res.innerHTML = hits.map(btn).join('') + (sim.length ? `<p class="simhead">${esc(head)}</p>` + sim.map(btn).join('') : '')
+    || '<p class="none" style="padding:12px 14px;margin:0">Ninguém encontrado. Você pode adicionar essa pessoa.</p>';
   res.style.display = 'block';
 }
 q.addEventListener('input', search); q.addEventListener('focus', search);
@@ -1149,7 +1157,7 @@ function sayText(key, btn) {
   const T = {
     auth: () => `Esta é a entrada do site da ${fam}. ${$('#authSub').textContent} Escreva o seu e-mail e a sua senha, e toque em ${$('#authBtn').textContent}. Se precisar, peça ajuda a alguém da família.`,
     site: () => `Este é o livro da ${fam}, a árvore da família. Em cima, você procura uma pessoa pelo nome. Logo abaixo fica a árvore, e depois a ficha da pessoa escolhida. Toque no nome de uma pessoa para ver a ficha dela. Em cada parte tem um alto-falante como este: toque nele para ouvir o que está ali.${canWrite() && canRecord() ? ' Para contar uma história falando, abra a ficha da pessoa e toque em Contar falando.' : ''}`,
-    search: () => 'Aqui você procura uma pessoa da família. Toque no espaço de escrever e digite o nome ou o apelido. Se não quiser escrever, toque no microfone do teclado do celular e fale o nome. Depois toque no nome que aparecer.',
+    search: () => 'Aqui você procura uma pessoa da família. Toque no espaço de escrever e digite o nome ou o apelido. Se não quiser escrever, toque no microfone do teclado do celular e fale o nome. Se o nome sair escrito diferente, aparecem também os nomes parecidos. Depois toque no nome certo.',
     chart: () => {
       if (!p) return 'Aqui fica a árvore. Escolha uma pessoa para ver os pais, os avós e os bisavós dela.';
       const fb = id => document.querySelector(`#fig [data-id="${CSS.escape(id)}"]`);

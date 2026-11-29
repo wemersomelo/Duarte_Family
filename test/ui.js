@@ -27,10 +27,11 @@ async function setupData() {
   const leo = await post('/api/people', { name: 'Leo Teste' });
   const pai = await post('/api/people', { name: 'Pai Teste' });
   const avo = await post('/api/people', { name: 'Avô Teste' });
+  const wilsa = await post('/api/people', { name: 'Maria Wilsa Teste' });
   await fetch(base + '/api/people/' + leo.id, { method: 'PUT', headers, body: JSON.stringify({ fatherId: pai.id }) });
   await fetch(base + '/api/people/' + pai.id, { method: 'PUT', headers, body: JSON.stringify({ fatherId: avo.id }) });
   await fetch(base + '/api/people/' + pai.id, { method: 'PUT', headers, body: JSON.stringify({ birth: '21/12/1940', birthPlace: 'Ubá, MG' }) });
-  return { sid, ids: { leo: leo.id, pai: pai.id, avo: avo.id } };
+  return { sid, ids: { leo: leo.id, pai: pai.id, avo: avo.id, wilsa: wilsa.id } };
 }
 
 (async () => {
@@ -127,6 +128,18 @@ async function setupData() {
   assert.match(await said('[data-say="site"]'), /árvore da família/);
   assert.match(await said('[data-say="search"]'), /microfone do teclado/);
   assert.match(await said('[data-say="chart"]'), /Esta é a árvore de Pai/);
+  // Busca pelo som: o microfone do teclado escreveu "Vilza", mas na árvore é "Wilsa".
+  await page.fill('#q', 'Maria Vilza');
+  await page.waitForSelector('#results .simhead');
+  assert.match(await page.locator('#results .simhead').textContent(), /Não achei “Maria Vilza” escrito assim/);
+  assert.deepEqual(await page.locator('#results [data-hit]').evaluateAll(bs => bs.map(b => b.dataset.hit)), [ids.wilsa], 'só a Maria Wilsa, não as outras pessoas');
+  await page.fill('#q', 'Teste');
+  await page.waitForFunction(() => document.querySelectorAll('#results [data-hit]').length >= 4);
+  await page.fill('#q', 'Maria Vilza');
+  await page.locator('#results [data-hit]').first().click();
+  await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Maria Wilsa');
+  await page.goto(base + '/#' + encodeURIComponent(ids.pai));
+  await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Pai Teste');
   assert.ok(await page.locator('#slip .say').first().evaluate(b => b.getBoundingClientRect().width >= 30), 'alto-falante com tamanho para o dedo');
 
   // Contar falando: grava pelo microfone, ouve, envia. Vai para o administrador, que guarda na ficha.
@@ -209,7 +222,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, contar falando (gravar áudio), página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som, contar falando (gravar áudio), página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);
