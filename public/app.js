@@ -92,7 +92,8 @@ function showAuth(mode, info = {}) {
   f.elements.password.closest('label').hidden = mode === 'code' || mode === 'forgot'; f.elements.password.required = mode !== 'code' && mode !== 'forgot';
   if (mode !== 'code') codeSent = false;
   $('#fCode').hidden = !(mode === 'code' && codeSent); f.elements.code.required = mode === 'code' && codeSent;
-  $('#codeSwitch').hidden = !(codeLogin && ['login', 'code', 'forgot'].includes(mode));
+  $('#codeSwitch').hidden = !(codeLogin && ['login', 'code'].includes(mode));
+  $('#forgotSwitch').hidden = !['login', 'code', 'forgot'].includes(mode);
   $('#forgotBtn').textContent = mode === 'forgot' ? 'Voltar para entrar com senha' : 'Esqueci a senha';
   $('#codeBtn').textContent = mode === 'code' ? 'Entrar com e-mail e senha' : 'Entrar com um código por e-mail, sem senha';
   $('#bookCodeForm').hidden = isBook || mode !== 'login';
@@ -104,10 +105,10 @@ function showAuth(mode, info = {}) {
   $('#fTerms').hidden = !(mode === 'invite' || mode === 'setup'); $('#fAdult').hidden = $('#fTerms').hidden; $('#authForm').elements.adult.required = !$('#fAdult').hidden; $('#authForm').elements.terms.required = mode === 'invite' || mode === 'setup';
   f.elements.name.required = !['login', 'reset', 'code', 'forgot'].includes(mode);
   f.elements.password.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
-  $('#authBtn').textContent = mode === 'forgot' ? 'Mandar o link' : mode === 'code' ? (codeSent ? 'Entrar' : 'Mandar o código') : mode === 'login' ? 'Entrar' : mode === 'reset' ? 'Salvar nova senha' : 'Criar conta';
+  $('#authBtn').textContent = mode === 'forgot' ? (codeLogin ? 'Mandar o link' : 'Pedir senha nova') : mode === 'code' ? (codeSent ? 'Entrar' : 'Mandar o código') : mode === 'login' ? 'Entrar' : mode === 'reset' ? 'Salvar nova senha' : 'Criar conta';
   $('#authSub').textContent = mode === 'reset' ? `Olá, ${info.name || ''}. Escolha uma senha nova (mínimo 8 caracteres).` : mode === 'setup' ? 'Primeira vez: crie a conta do administrador.' :
     mode === 'invite' ? (info.personName ? `Olá! Você já está na árvore como ${info.personName}. Só falta criar uma senha para ${info.role === 'viewer' ? 'ver' : 'ver e completar'} a árvore da família.` : `Você foi convidado${info.label ? ' (' + info.label + ')' : ''}. Crie sua conta para ${info.role === 'viewer' ? 'ver' : 'ver e completar'} a árvore da família.`) :
-    mode === 'forgot' ? 'Escreva o seu e-mail. Mandamos um link para você criar uma senha nova (vale 1 hora).' :
+    mode === 'forgot' ? (codeLogin ? 'Escreva o seu e-mail. Mandamos um link para você criar uma senha nova (vale 1 hora).' : 'Escreva o e-mail da sua conta. O administrador da árvore recebe o pedido e manda para você um link de senha nova (por WhatsApp, por exemplo).') :
     mode === 'code' ? (codeSent ? 'Se o e-mail tiver conta aqui, o código chegou nele (olhe também no spam). Ele vale 10 minutos.' : 'Escreva o seu e-mail. Mandamos um código de 6 números para você entrar.') :
     'Entre com seu e-mail e senha.';
   $('#authHelp').hidden = !['login', 'code'].includes(mode);
@@ -119,7 +120,7 @@ $('#authForm').addEventListener('submit', async e => {
   const f = e.target, body = { name: f.elements.name.value, email: f.elements.email.value, password: f.elements.password.value, setupKey: f.elements.setupKey.value, family: f.elements.family.value, terms: f.elements.terms.checked, adult: f.elements.adult.checked, emailUpdates: f.elements.emailUpdates.checked };
   $('#authErr').textContent = '';
   try {
-    if (authMode === 'forgot') { await api('/api/forgot', { method: 'POST', body: { email: body.email } }); $('#authSub').textContent = 'Se o e-mail tiver conta aqui, o link chegou nele. Olhe também no spam.'; return; }
+    if (authMode === 'forgot') { await api('/api/forgot', { method: 'POST', body: { email: body.email } }); $('#authSub').textContent = codeLogin ? 'Se o e-mail tiver conta aqui, o link chegou nele. Olhe também no spam.' : 'Pedido enviado. Se o e-mail tiver conta aqui, o administrador vai mandar um link de senha nova para você.'; return; }
     if (authMode === 'code' && !codeSent) { await api('/api/login/code', { method: 'POST', body: { email: body.email } }); codeSent = true; showAuth('code'); f.elements.code.focus(); return; }
     if (authMode === 'code') await api('/api/login/code/verify', { method: 'POST', body: { email: body.email, code: f.elements.code.value } });
     else if (authMode === 'login') await api('/api/login', { method: 'POST', body });
