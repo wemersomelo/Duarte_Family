@@ -489,12 +489,22 @@ app.post('/api/password', needUser, (req, res) => {
 app.post('/api/forgot', (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'E-mail inválido.' });
-  if (!mail.configured()) return res.status(400).json({ error: 'O envio de e-mail não está configurado. Peça ao administrador um link de nova senha.' });
   const key = 'forgot|' + (req.ip || '') + '|' + email;
   if (tooMany(key) || tooManyIp(req.ip || '')) return res.status(429).json({ error: 'Muitos pedidos. Espere 15 minutos.' });
   noteAttempt(key); noteAttempt('ip|' + (req.ip || ''));
   const u = db.prepare('SELECT id,name FROM users WHERE email=? AND active=1').get(email);
-  if (u) {
+  // Sem e-mail configurado: o pedido vira um aviso para os administradores, que criam o
+  // "link de nova senha" em Administrar > Contas e mandam para a pessoa (WhatsApp, por exemplo).
+  // No máximo um aviso por conta a cada 6 horas, para não encher a caixa do administrador.
+  if (u && !mail.configured()) {
+    const text = `${u.name} (${email}) esqueceu a senha e pediu uma nova. Em Administrar, na lista de contas, use "link de nova senha" e mande o link só para essa pessoa.`;
+    const since = new Date(Date.now() - 6 * 3600e3).toISOString();
+    if (!db.prepare('SELECT 1 FROM notifications WHERE text=? AND created_at>=?').get(text, since)) {
+      const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
+      for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1 AND id<>?").all(u.id)) ins.run(a.id, null, text, null, now());
+    }
+    log(req, 'pediu senha nova', 'usuário ' + u.id);
+  } else if (u) {
     const token = crypto.randomBytes(24).toString('hex');
     db.prepare('INSERT INTO resets(token,user_id,expires) VALUES(?,?,?)').run(token, u.id, Date.now() + 3600e3);
     mail.send(email, `${BRAND.name}: criar uma senha nova`, `Olá, ${u.name}!\n\nAlguém pediu uma senha nova para a sua conta no ${BRAND.name} da ${familyName()}. Se foi você, abra o link abaixo e escolha a senha nova. Ele vale 1 hora:\n${baseUrl(req)}/senha/${token}\n\nSe não foi você, ignore este e-mail: a sua senha continua a mesma.\n\nVocê também pode entrar sem senha, com um código por e-mail, na tela de entrada.`);

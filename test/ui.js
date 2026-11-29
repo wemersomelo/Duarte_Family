@@ -196,6 +196,13 @@ async function setupData() {
   await fp.waitForSelector('body.landing .lpcard');
   await fp.locator('.lphead a.lpenter').click();
   await fp.waitForSelector('#auth:not([hidden]) #authForm');
+  // "Esqueci a senha" aparece na tela de entrar, esconde a senha e volta
+  assert.ok(await fp.locator('#forgotBtn').isVisible(), '"Esqueci a senha" aparece no login');
+  await fp.locator('#forgotBtn').click();
+  assert.ok(!(await fp.locator('#authForm [name=password]').isVisible()), 'pedir senha nova não pede a senha');
+  assert.equal((await fp.locator('#authBtn').textContent()).trim(), 'Mandar o link');
+  await fp.locator('#forgotBtn').click();
+  assert.ok(await fp.locator('#authForm [name=password]').isVisible(), 'voltou para entrar com senha');
   await fp.fill('#authForm [name=email]', 'leo@ex.com');
   await fp.fill('#authForm [name=password]', 'senha-forte-1');
   await fp.locator('#authBtn').click();
@@ -206,6 +213,20 @@ async function setupData() {
   await fp.locator('#logoutBtn').click();
   await fp.waitForSelector('body.landing .lpcard');
   await fresh.close();
+
+  // Site sem e-mail configurado: "Esqueci a senha" continua lá e o pedido vai para o administrador
+  const nomail = await browser.newContext();
+  const np = await nomail.newPage();
+  np.on('pageerror', e => errors.push('sem e-mail: ' + e.message));
+  await np.route('**/api/status', async route => { const r = await route.fetch(); const j = await r.json(); j.codeLogin = false; await route.fulfill({ response: r, json: j }); });
+  await np.goto(base + '/entrar');
+  await np.waitForSelector('#auth:not([hidden]) #authForm');
+  assert.ok(!(await np.locator('#codeBtn').isVisible()), 'sem e-mail não oferece código por e-mail');
+  assert.ok(await np.locator('#forgotBtn').isVisible(), 'sem e-mail ainda mostra "Esqueci a senha"');
+  await np.locator('#forgotBtn').click();
+  assert.equal((await np.locator('#authBtn').textContent()).trim(), 'Pedir senha nova');
+  assert.match(await np.locator('#authSub').textContent(), /administrador/);
+  await nomail.close();
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 

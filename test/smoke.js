@@ -311,6 +311,21 @@ function client() {
     for (const k of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS']) delete process.env[k];
     assert.equal((await tia('PUT', '/api/people/' + outro, { birth: '1951' })).status, 200, 'quem cadastrou volta a editar'); }
 
+  // esqueci a senha sem e-mail configurado: o pedido vira aviso para o administrador
+  { const mail = require('../src/mail'); assert.ok(!mail.configured(), 'aqui o e-mail não está configurado');
+    const nobody = client(), tiaSemSenha = client();
+    const before = (await admin('GET', '/api/notifications')).data.notifications.length;
+    assert.equal((await nobody('POST', '/api/forgot', { email: 'ninguem-aqui@ex.com' })).status, 200, 'mesma resposta para e-mail sem conta');
+    assert.equal((await admin('GET', '/api/notifications')).data.notifications.length, before, 'e-mail sem conta não gera aviso');
+    const tiaMail = 'tia@ex.com';
+    assert.equal((await tiaSemSenha('POST', '/api/forgot', { email: tiaMail.toUpperCase() })).status, 200);
+    const avisos = (await admin('GET', '/api/notifications')).data.notifications.filter(n => /esqueceu a senha/.test(n.text));
+    assert.equal(avisos.length, 1, 'admin recebe o pedido de senha nova');
+    assert.match(avisos[0].text, /link de nova senha/);
+    await tiaSemSenha('POST', '/api/forgot', { email: tiaMail });
+    assert.equal((await admin('GET', '/api/notifications')).data.notifications.filter(n => /esqueceu a senha/.test(n.text)).length, 1, 'não repete o aviso logo em seguida');
+    assert.equal((await tia('GET', '/api/notifications')).data.notifications.filter(n => /esqueceu a senha/.test(n.text)).length, 0, 'só o admin vê o pedido'); }
+
   // parentes diretos corrigem a ficha de quem já faleceu
   { const bis = (await admin('POST', '/api/people', { name: 'Bisavo Kin', death: '1960', sex: 'm' })).data.id;
     const av = (await admin('POST', '/api/people', { name: 'Avo Kin', death: '1990', fatherId: bis, sex: 'm' })).data.id;
