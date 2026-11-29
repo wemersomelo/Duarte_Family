@@ -72,6 +72,11 @@ async function setupData() {
   await page.locator('#pdlg .closeDlg').click();
   await page.waitForFunction(() => document.querySelector('#pdlg').open === false);
 
+  // Texto ao lado do logo (nome, linha e família) centralizado, um embaixo do outro.
+  const centro = await page.evaluate(() => ['#title', '.hline', '#hsub'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return Math.round(r.left + r.width / 2); }));
+  assert.ok(Math.max(...centro) - Math.min(...centro) <= 3, 'texto do logo centralizado: ' + centro);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#hsub')).textAlign), 'center');
+
   // "Enviar conversa": o passo a passo abre, "Copiar prompt" põe o prompt inteiro na área de
   // transferência, e o texto colado de volta abre a prévia em Administrar (para o administrador).
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });

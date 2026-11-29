@@ -239,9 +239,10 @@ label.check input[type=checkbox]{width:20px;height:20px;min-height:0;flex:0 0 20
 
 /* marca */
 .hbrand{display:flex;align-items:center;gap:12px}
+.hbrand>div{text-align:center} /* texto ao lado do logo: centralizado */
 .hlogo{width:clamp(64px,11vw,92px);height:auto;flex:none}
 .hbrand h1{font-size:clamp(26px,4.5vw,40px);letter-spacing:-.01em;color:var(--ink)}
-.hline{display:flex;align-items:center;gap:8px;margin:4px 0 0;color:var(--green-text);font:600 11px/1.2 var(--sans);letter-spacing:.32em;text-transform:uppercase}
+.hline{display:flex;align-items:center;justify-content:center;gap:8px;margin:4px 0 0;color:var(--green-text);font:600 11px/1.2 var(--sans);letter-spacing:.32em;text-transform:uppercase}
 .hline::before,.hline::after{content:"";width:22px;height:2px;background:var(--accent);flex:none}
 .hsub{margin:4px 0 0;font:500 13px/1.3 var(--sans);color:var(--mute)}
 .brandmark{text-align:center;margin-bottom:10px}
@@ -300,6 +301,7 @@ body.landing{background:var(--bg)}
 .lphead{border-bottom:1px solid var(--line)}
 .lpheadrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0}
 .lpbrand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none}
+.lpbrand>span{text-align:center}
 .lpbrandlogo{width:44px;height:44px;object-fit:contain}
 .lpbrand b{display:block;font:700 22px/1 var(--serif)}
 .lpbrand small{display:block;font:600 11px var(--sans);letter-spacing:.25em;text-transform:uppercase;color:var(--green-text);margin-top:3px}
