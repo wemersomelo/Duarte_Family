@@ -55,6 +55,11 @@ async function setupData() {
 
   await page.goto(base + '/');
   await page.waitForSelector('#fig button[data-id]');
+  // O logo do cabeçalho tem o mesmo formato (círculo creme) nos três temas.
+  const logoForma = [];
+  for (const t of ['light', 'dark', 'green']) logoForma.push(await page.evaluate(t => { document.documentElement.dataset.theme = t; const c = getComputedStyle(document.querySelector('.hlogo')); return [c.borderRadius, c.width, c.backgroundColor].join(' '); }, t));
+  assert.ok(logoForma.every(x => x === logoForma[0]), 'logo igual em todos os temas: ' + logoForma.join(' | '));
+  await page.evaluate(() => document.documentElement.dataset.theme = 'light');
 
   // Clicar numa pessoa na árvore atualiza a ficha logo abaixo, na mesma página.
   const nome1 = await page.locator('#slip h3.person').textContent();
@@ -211,12 +216,25 @@ async function setupData() {
   const lp = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   lp.on('pageerror', e => errors.push('comecar: ' + e.message));
   await lp.goto(base + '/comecar');
+  assert.match(await lp.locator('.lplead').textContent(), /Ocê é fi dequem\?/, 'texto de entrada escolhido pelo Leo');
+  assert.match(await lp.locator('.lpquotecredit').textContent(), /Inspirado em provérbios africanos/, 'crédito das frases');
+  assert.match(await lp.locator('.lpquote').textContent(), /Rio que esquece a nascente[\s\S]*Somos feitos uns dos outros/, 'frase do rio abaixo dos cartões');
   assert.equal(await lp.locator('.lphead a.lpenter').getAttribute('href'), '/entrar');
   assert.equal(await lp.locator('.lpcard').count(), 3, 'três cartões');
   assert.ok(await lp.locator('#historia h2').isVisible(), 'seção da história aparece');
   assert.ok(await lp.locator('.lpfooter').isVisible(), 'rodapé aparece');
   const tops = await lp.locator('.lpcard').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
   assert.equal(new Set(tops).size, 1, 'no computador os cartões ficam na mesma linha: ' + tops);
+  // No computador comum (1366x768, zoom 100%), a página de entrada mostra até o crédito das frases sem rolar,
+  // e a página de entrar cabe inteira numa tela.
+  await lp.setViewportSize({ width: 1366, height: 768 });
+  assert.ok(await lp.locator('.lpquotecredit').evaluate(e => e.getBoundingClientRect().bottom <= innerHeight), 'até "Inspirado em" cabe na primeira tela');
+  await lp.goto(base + '/entrar');
+  await lp.waitForSelector('#authForm');
+  const entrarH = await lp.evaluate(() => document.documentElement.scrollHeight);
+  if (process.env.SHOT) await lp.screenshot({ path: process.env.SHOT });
+  assert.ok(entrarH <= 769, 'página de entrar cabe numa tela: ' + entrarH);
+  await lp.goto(base + '/comecar');
   await lp.setViewportSize({ width: 360, height: 800 });
   const lefts = await lp.locator('.lpcard').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
   const tops2 = await lp.locator('.lpcard').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
