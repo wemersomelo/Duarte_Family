@@ -253,7 +253,8 @@ label.check input[type=checkbox]{width:20px;height:20px;min-height:0;flex:0 0 20
 /* marca */
 .hbrand{display:flex;align-items:center;gap:12px}
 .hbrand>div{text-align:center} /* texto ao lado do logo: centralizado */
-.hlogo{width:clamp(64px,11vw,92px);height:auto;flex:none}
+/* logo do cabeçalho: o mesmo círculo creme em todos os temas (claro, escuro e verde) */
+.hlogo{flex:none;background:#F8EFE6;border-radius:50%;padding:8px;box-sizing:content-box;width:clamp(52px,9vw,72px);height:auto;aspect-ratio:1;object-fit:contain;box-shadow:0 0 0 1px #0000001a}
 .hbrand h1{font-size:clamp(26px,4.5vw,40px);letter-spacing:-.01em;color:var(--ink)}
 .hline{display:flex;align-items:center;justify-content:center;gap:8px;margin:4px 0 0;color:var(--green-text);font:600 11px/1.2 var(--sans);letter-spacing:.32em;text-transform:uppercase}
 .hline::before,.hline::after{content:"";width:22px;height:2px;background:var(--accent);flex:none}
@@ -273,7 +274,6 @@ label.check input[type=checkbox]{width:20px;height:20px;min-height:0;flex:0 0 20
 [data-theme="dark"] header.head h1{color:#F8EFE6}
 [data-theme="dark"] .hsub{color:#e9dccd}
 [data-theme="dark"] .hline{color:#E5A26F}
-[data-theme="dark"] .hlogo{background:#F8EFE6;border-radius:50%;padding:8px;box-sizing:content-box;width:clamp(52px,9vw,72px);aspect-ratio:1;object-fit:contain}
 [data-theme="dark"] header button,[data-theme="dark"] header button.ghost{background:transparent;color:#F8EFE6;border-color:#ffffff44}
 [data-theme="dark"] header button.ghost:hover{border-color:#E5A26F;color:#E5A26F}
 [data-theme="dark"] #notifBtn.hot{background:#C45E3A;color:#fff;border-color:#C45E3A}
@@ -295,7 +295,6 @@ label.check input[type=checkbox]{width:20px;height:20px;min-height:0;flex:0 0 20
 [data-theme="green"] header.head h1{color:#F8EFE6}
 [data-theme="green"] .hsub{color:#F8EFE6}
 [data-theme="green"] .hline{color:#F8EFE6}
-[data-theme="green"] .hlogo{background:#F8EFE6;border-radius:18px;padding:6px 8px;box-sizing:content-box;width:clamp(56px,9vw,76px);box-shadow:0 2px 6px #0003}
 [data-theme="green"] header button,[data-theme="green"] header button.ghost{background:transparent;color:#F8EFE6;border-color:#ffffff55}
 [data-theme="green"] header button.ghost:hover{border-color:#F8EFE6;color:#fff}
 [data-theme="green"] #notifBtn.hot{background:#C45E3A;color:#fff;border-color:#C45E3A}
@@ -330,6 +329,8 @@ body.landing{background:var(--bg)}
 .lpcta{background:light-dark(#B4522F,#E5A26F);color:light-dark(#fff,#2b2a22);border:0}
 .lpsecond{border-color:var(--green);color:var(--green-text)}
 .lpnote{font-size:14px;color:var(--mute);margin:14px 0 0}
+.lpquote{font:italic 400 22px/1.5 var(--serif);color:var(--mute);text-align:center;margin:8px auto 32px;max-width:36rem;padding:0 8px}
+.lpquotecredit{display:block;font:400 14px var(--sans);margin-top:10px}
 .lpcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 28px}
 .lpcard{background:var(--paper);border:1px solid var(--line);border-top:3px solid var(--green);border-radius:0 0 12px 12px;padding:20px}
 .lpcard h2{font-size:20px;margin:0 0 8px}
@@ -420,3 +421,32 @@ ul.audios small{display:block;color:var(--mute)}
 /* Marcador do "ouvir": o pedaço que está sendo lido fica marcado, como com caneta marca-texto */
 .lendo{background:#FFE58A!important;color:#3C3A2F!important;box-shadow:0 0 0 4px #FFE58A;border-radius:4px;transition:background .2s}
 .lendo *{color:#3C3A2F!important}
+
+/* ---------- tela cheia no computador (zoom 100%) ----------
+   Página de entrada: do topo até o crédito das frases cabe numa tela, sem rolar.
+   Página de entrar: a marca fica à esquerda e o formulário à direita, tudo numa tela.
+   No celular continua como antes (rolando). Tamanhos seguem a altura da tela (vh). */
+@media (min-width:60rem){
+  /* hero, cartões e frases enchem a primeira tela (descontado o cabeçalho) */
+  .lpfirst{min-height:calc(100vh - 70px);display:flex;flex-direction:column;justify-content:space-evenly}
+  .lphero{padding:clamp(8px,2.5vh,40px) 0 clamp(8px,2vh,28px)}
+  .lphero .brandlogo{width:auto;height:clamp(56px,12vh,140px)}
+  .lpq{font-size:clamp(17px,2.6vh,22px);margin:2px 0 clamp(4px,1vh,14px)}
+  .lphero h1{font-size:clamp(30px,5.6vh,56px)}
+  .lplead{font-size:clamp(15px,2.1vh,17px);margin:clamp(8px,1.6vh,18px) auto clamp(10px,2vh,22px)}
+  .lpnote{margin-top:clamp(6px,1.2vh,14px)}
+  .lpcards{margin-bottom:clamp(10px,2vh,28px)}
+  .lpcard{padding:clamp(12px,2vh,20px) 20px}
+  .lpcard h2{font-size:clamp(17px,2.4vh,20px);margin-bottom:4px}
+  .lpcard p{font-size:clamp(14px,1.9vh,16px)}
+  .lpquote{font-size:clamp(16px,2.4vh,22px);line-height:1.4;margin:0 auto clamp(16px,3vh,32px)}
+  .lpquotecredit{font-size:clamp(12px,1.6vh,14px);margin-top:clamp(4px,.8vh,10px)}
+
+  .auth{padding:clamp(10px,2vh,20px) 20px}
+  .authcard{width:min(880px,100%);display:grid;grid-template-columns:1fr 1fr;column-gap:36px;padding:clamp(18px,3vh,28px) 32px;align-items:start}
+  .authcard>.brandmark{grid-column:1;grid-row:1/span 30;align-self:center;margin:0}
+  .authcard>:not(.brandmark){grid-column:2}
+  .authcard>p.note,.auththeme{margin:clamp(4px,.8vh,10px) 0 0}
+  .bookcode{margin-top:clamp(8px,1.4vh,14px);padding-top:clamp(8px,1.4vh,12px)}
+  .authcard .sayrow{margin-bottom:clamp(4px,1vh,12px)}
+}
