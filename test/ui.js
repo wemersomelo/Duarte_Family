@@ -184,6 +184,15 @@ async function setupData() {
   await page.waitForSelector('#audList >> text=já está na ficha');
   await page.locator('#audList [data-auddone]').click();
   await page.waitForFunction(() => document.querySelector('#audCount').textContent === '');
+  // Pesquisa genealógica: o avô não tem pai nem mãe; abre as fontes e marca uma como encontrada.
+  await page.locator('.asec[data-sec="pesquisa"] summary').click();
+  await page.locator(`#pesqList [data-pesqopen="${ids.avo}"]`).click();
+  await page.waitForSelector('#pesqdlg[open] [data-fonte="familysearch"]');
+  assert.ok(await page.locator('#pesqTitle').evaluate(h => h.getBoundingClientRect().left - h.closest('dialog').getBoundingClientRect().left >= 12), 'janela da pesquisa tem margem, o texto não encosta na borda');
+  assert.match(await page.locator('#pesqdlg [data-fonte="familysearch"] a').getAttribute('href'), /familysearch\.org\/search\/record\/results\?q\.givenName=Av/);
+  await page.locator('#pesqdlg [data-pesqstatus="familysearch"]').selectOption('encontrado');
+  await page.waitForSelector('#pesqList >> text=1 fonte(s) com resultado');
+  await page.locator('#pesqdlg .closeDlg').click();
   await page.locator('#adlg .closeDlg').first().click();
   await page.waitForSelector('#slip ul.audios audio');
   // Na anotação: quem prefere falar acha o botão ali mesmo.
