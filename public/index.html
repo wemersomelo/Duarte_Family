@@ -222,8 +222,18 @@
 
 <!-- Relato -->
 <dialog id="reldlg" class="wide">
+  <div class="admin">
   <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 id="relTitle" style="margin:0">Relato</h2><button type="button" class="closeDlg">Fechar</button></div>
   <div id="relBody"></div>
+  </div>
+</dialog>
+
+<!-- Pesquisa genealógica: fontes externas para uma ponta aberta -->
+<dialog id="pesqdlg" class="wide">
+  <div class="admin">
+  <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 id="pesqTitle" style="margin:0">Pesquisa</h2><button type="button" class="closeDlg">Fechar</button></div>
+  <div id="pesqBody"></div>
+  </div>
 </dialog>
 
 <!-- Senha -->
@@ -456,6 +466,10 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
     <details class="asec" data-sec="sugestoes"><summary>Ligações sugeridas pelas notas <span id="sugCount" class="note"></span></summary>
     <p class="note">O site lê as notas das fichas ("Irmã do Aristeu", "casada com tio Joaquim", "filho da Joana") e sugere a ligação. Nada muda até você tocar em Ligar.</p>
     <div id="sugList"></div>
+    </details>
+    <details class="asec" data-sec="pesquisa"><summary>Pesquisa genealógica <span id="pesqCount" class="note"></span></summary>
+    <p class="note">Gente na árvore sem pai ou sem mãe conhecidos: as pontas abertas da pesquisa. Toque numa pessoa para ver as fontes prontas para procurar (FamilySearch, Hemeroteca Digital, Arquivo Público Mineiro, Matricula Online, Museu da Imigração, Arquivo Distrital de Portugal). O site não busca nada por conta própria, só monta o link certo; você confere no site de verdade e cola aqui o que achou.</p>
+    <div id="pesqList"></div>
     </details>
     <details class="asec" data-sec="duplicados"><summary>Possíveis duplicados na árvore</summary>
       <p class="note">Procura pessoas com nomes parecidos em toda a árvore. Nada é juntado: você decide caso a caso.</p>

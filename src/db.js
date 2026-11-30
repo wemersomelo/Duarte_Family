@@ -188,6 +188,27 @@ function openDb(file) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, stored TEXT NOT NULL, mime TEXT, size INTEGER, seconds INTEGER DEFAULT 0,
       person_id TEXT DEFAULT '', note TEXT DEFAULT '', created_by INTEGER, created_at TEXT, done INTEGER DEFAULT 0, file_id TEXT DEFAULT ''
     );
+    -- Pesquisa genealógica: pessoa sem pai ou sem mãe na árvore é uma "ponta aberta" (calculado,
+    -- não guardado). Esta tabela só guarda o status quando o administrador toca em algo; sem
+    -- linha, a ponta está "aberta" por padrão.
+    CREATE TABLE IF NOT EXISTS research_leads (
+      person_id TEXT PRIMARY KEY,
+      status TEXT NOT NULL DEFAULT 'aberta',   -- aberta | em_andamento | arquivada
+      note TEXT DEFAULT '',
+      updated_by INTEGER, updated_at TEXT NOT NULL
+    );
+    -- Para cada ponta aberta, o que já foi verificado em cada fonte externa (FamilySearch,
+    -- Hemeroteca, Matricula Online, Museu da Imigração, Arquivo Distrital...).
+    CREATE TABLE IF NOT EXISTS research_checks (
+      person_id TEXT NOT NULL,
+      source TEXT NOT NULL,                    -- chave fixa, ver src/pesquisa.js
+      status TEXT NOT NULL DEFAULT 'pendente',  -- pendente | buscando | encontrado | sem_resultado
+      note TEXT DEFAULT '',
+      url TEXT DEFAULT '',
+      district TEXT DEFAULT '',                -- só para digitarq: distrito escolhido
+      updated_by INTEGER, updated_at TEXT NOT NULL,
+      PRIMARY KEY (person_id, source)
+    );
     CREATE INDEX IF NOT EXISTS relato_people_person ON relato_people(person_id);
     CREATE INDEX IF NOT EXISTS notes_person ON notes(person_id);
     CREATE INDEX IF NOT EXISTS files_person ON files(person_id);

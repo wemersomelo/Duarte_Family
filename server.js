@@ -18,6 +18,7 @@ const BRAND = require('./src/brand');
 const { runLote, norm } = require('./src/lote');
 const relatos = require('./src/relatos');
 const sugestoes = require('./src/sugestoes');
+const pesquisa = require('./src/pesquisa');
 
 // PORT pode ser um número ou, nos livros por código, o caminho de um socket local.
 const PORT = process.env.PORT && isNaN(process.env.PORT) ? process.env.PORT : Number(process.env.PORT || 3000);
@@ -1609,6 +1610,55 @@ app.post('/api/admin/suggestions/apply', needAdmin, (req, res) => {
   res.json({ ok: true, applied: list.length, aligned: extra });
 });
 app.post('/api/admin/suggestions/dismiss', needAdmin, (req, res) => { setSetting('nosug:' + String(req.body.key || '').slice(0, 40), '1'); res.json({ ok: true }); });
+// ---------- pesquisa genealógica: pontas abertas (gente sem pai ou mãe) e fontes externas ----------
+// Não busca nada sozinho: só acha quem falta pesquisar e monta o link certo em cada fonte.
+app.get('/api/admin/pesquisa', needAdmin, (req, res) => {
+  res.json({
+    pontas: pesquisa.pontasAbertas(db, effectiveParents),
+    fontes: pesquisa.FONTES.map(f => ({ key: f.key, label: f.label, descricao: f.descricao, dica: f.dica, distritos: f.distritos || null }))
+  });
+});
+app.get('/api/admin/pesquisa/:id', needAdmin, (req, res) => {
+  const p = db.prepare('SELECT * FROM people WHERE id=?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+  const lead = db.prepare('SELECT * FROM research_leads WHERE person_id=?').get(p.id);
+  res.json({
+    person: { id: p.id, name: p.name, birth: p.birth, birthPlace: p.birth_place, death: p.death, deathPlace: p.death_place },
+    status: lead ? lead.status : 'aberta', note: lead ? lead.note : '',
+    checks: pesquisa.buildChecks(db, p)
+  });
+});
+const LEAD_STATUS = new Set(['aberta', 'em_andamento', 'arquivada']);
+app.post('/api/admin/pesquisa/:id/status', needAdmin, (req, res) => {
+  const p = db.prepare('SELECT id FROM people WHERE id=?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+  const status = String(req.body.status || 'aberta');
+  if (!LEAD_STATUS.has(status)) return res.status(400).json({ error: 'Status inválido.' });
+  const note = String(req.body.note || '').slice(0, 2000);
+  db.prepare(`INSERT INTO research_leads(person_id,status,note,updated_by,updated_at) VALUES(?,?,?,?,?)
+    ON CONFLICT(person_id) DO UPDATE SET status=excluded.status, note=excluded.note, updated_by=excluded.updated_by, updated_at=excluded.updated_at`)
+    .run(p.id, status, note, req.user.id, now());
+  log(req, 'marcou pesquisa', p.id, { status, note });
+  res.json({ ok: true });
+});
+const CHECK_STATUS = new Set(['pendente', 'buscando', 'encontrado', 'sem_resultado']);
+app.post('/api/admin/pesquisa/:id/fonte/:source', needAdmin, (req, res) => {
+  const p = db.prepare('SELECT * FROM people WHERE id=?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+  const fonte = pesquisa.BY_KEY[req.params.source];
+  if (!fonte) return res.status(404).json({ error: 'Fonte não encontrada.' });
+  const status = String(req.body.status || 'pendente');
+  if (!CHECK_STATUS.has(status)) return res.status(400).json({ error: 'Status inválido.' });
+  const note = String(req.body.note || '').slice(0, 2000);
+  // só endereço http(s): o link vira um botão "Abrir" na tela
+  const url = /^https?:\/\//i.test(String(req.body.url || '')) ? String(req.body.url).slice(0, 2000) : '';
+  const district = fonte.distritos && fonte.distritos.some(d => d.code === req.body.district) ? req.body.district : '';
+  db.prepare(`INSERT INTO research_checks(person_id,source,status,note,url,district,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?)
+    ON CONFLICT(person_id,source) DO UPDATE SET status=excluded.status, note=excluded.note, url=excluded.url, district=excluded.district, updated_by=excluded.updated_by, updated_at=excluded.updated_at`)
+    .run(p.id, fonte.key, status, note, url, district, req.user.id, now());
+  log(req, 'marcou fonte de pesquisa', p.id, { fonte: fonte.key, status });
+  res.json({ ok: true, checks: pesquisa.buildChecks(db, p) });
+});
 // Juntar duas fichas da mesma pessoa (só o administrador, com confirmação).
 // Fica a ficha "keep"; a outra é apagada depois de passar tudo para ela. Nada se perde:
 // campos vazios são completados, valores diferentes viram nota, o nome da outra vira nome alternativo.
@@ -1643,6 +1693,11 @@ app.post('/api/admin/merge', needAdmin, (req, res) => {
     db.prepare('INSERT OR IGNORE INTO relato_people(relato_id,person_id,hidden) SELECT relato_id,?,hidden FROM relato_people WHERE person_id=?').run(keep.id, gone.id);
     db.prepare('DELETE FROM relato_people WHERE person_id=?').run(gone.id);
     db.prepare('UPDATE person_aliases SET person_id=? WHERE person_id=?').run(keep.id, gone.id);
+    // pesquisa genealógica: o que foi anotado na ficha apagada passa para a que fica (sem sobrescrever)
+    db.prepare('INSERT OR IGNORE INTO research_leads(person_id,status,note,updated_by,updated_at) SELECT ?,status,note,updated_by,updated_at FROM research_leads WHERE person_id=?').run(keep.id, gone.id);
+    db.prepare('INSERT OR IGNORE INTO research_checks(person_id,source,status,note,url,district,updated_by,updated_at) SELECT ?,source,status,note,url,district,updated_by,updated_at FROM research_checks WHERE person_id=?').run(keep.id, gone.id);
+    db.prepare('DELETE FROM research_leads WHERE person_id=?').run(gone.id);
+    db.prepare('DELETE FROM research_checks WHERE person_id=?').run(gone.id);
     const al = norm(gone.name); if (al && al !== norm(keep.name)) db.prepare('INSERT OR REPLACE INTO person_aliases(alias,person_id,created_at) VALUES(?,?,?)').run(al, keep.id, now());
     if (!db.prepare('SELECT 1 FROM users WHERE person_id=?').get(keep.id)) db.prepare('UPDATE users SET person_id=? WHERE person_id=?').run(keep.id, gone.id); else db.prepare("UPDATE users SET person_id='' WHERE person_id=?").run(gone.id);
     db.prepare('DELETE FROM not_duplicates WHERE a=? OR b=?').run(gone.id, gone.id);

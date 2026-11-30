@@ -52,6 +52,7 @@ Backup diário: `scripts/backup.sh`, que guarda 30 dias em /root/backups-arvore 
 - `src/mail.js`: envio; sem SMTP configurado, o site funciona sem e-mail.
 - `src/lote.js`, `src/relatos.js`: importação dos relatos de família (lote.csv / pastas de relato) e busca de duplicados.
 - `src/sugestoes.js`: sugestões de ligações para o administrador. `src/gedcom.js`: exportação GEDCOM.
+- `src/pesquisa.js`: assistente de pesquisa genealógica (seção "Pesquisa genealógica" em Administrar). Acha quem na árvore não tem pai ou mãe (`pontasAbertas`, calculado, não guardado) e monta o link pronto para cada pessoa em cada fonte externa (FamilySearch, Hemeroteca Digital Brasileira, Matricula Online, Museu da Imigração, Arquivo Público Mineiro, Arquivo Distrital de Portugal/DigitArq). Não busca nada sozinho: nenhum desses sites deixa robô raspando. Guarda só o que o administrador marcou (`research_leads`, `research_checks`).
 - `public/comecar.html/.js`: página pública para pedir um livro. `public/termos.html`: termos e privacidade (GDPR + LGPD), versão `TERMS_VERSION`.
 - `scripts/novo-livro.sh`: método antigo, um site por subdomínio. Ainda funciona, mas o normal agora é o livro por código.
 

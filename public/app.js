@@ -842,6 +842,7 @@ async function loadAdmin() {
   loadRelatos().catch(err => $('#aErr').textContent = err.message);
   await loadAudios().catch(err => $('#aErr').textContent = err.message);
   loadSuggestions().catch(err => $('#aErr').textContent = err.message);
+  loadPesquisa().catch(err => $('#aErr').textContent = err.message);
   $('#idents').innerHTML = (d.idents || []).length ? `<p class="note"><b>Identificações dos últimos 30 dias:</b></p><ul class="notes">${d.idents.map(x => `<li>${esc(x.name)} ${x.action === 'se identificou na árvore' ? 'disse que é' : 'disse que não é'} <button type="button" class="link" data-go="${esc(x.personId)}">${esc(P(x.personId)?.name || x.personId)}</button>${x.undone ? ` · ${x.undone} alteração(ões) desfeita(s)` : ''}<small>${esc(fmtDate(x.at))}</small></li>`).join('')}</ul>` : '';
   $('#users').innerHTML = `<table class="tbl"><thead><tr><th>Nome</th><th>E-mail</th><th>Acesso</th><th>Na árvore</th><th></th></tr></thead><tbody>${d.users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${u.id === me.id ? ROLE[u.role] : `<select id="role-${u.id}" data-role="${u.id}">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === u.role ? ' selected' : ''}>${v}</option>`).join('')}</select>`}</td><td><select id="person-${u.id}" data-person="${u.id}"><option value="">—</option>${Object.values(people).sort(byName).map(p => `<option value="${esc(p.id)}"${p.id === u.personId ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>${u.personId && !u.personOk ? `<br><span class="note">ela mesma se identificou; ainda não administra a ficha</span> <button type="button" class="link" data-personok="${u.id}" data-pid="${esc(u.personId)}">confirmar</button>` : ''}</td><td>${u.id === me.id ? 'você' : `<button type="button" class="link" data-reset="${u.id}">link de nova senha</button> <button type="button" class="link" data-active="${u.id}" data-to="${u.active ? 0 : 1}">${u.active ? 'bloquear' : 'desbloquear'}</button> <button type="button" class="link danger" data-deluser="${u.id}">eliminar conta</button>`}</td></tr>`).join('')}</tbody></table>`;
   const open = d.invites.filter(i => !i.usedBy && i.expires > Date.now());
@@ -1010,6 +1011,61 @@ async function loadSuggestions() {
     + (d.suggestions.length > 1 ? `<div class="actions"><button type="button" id="sugAll" data-keys="${esc(d.suggestions.map(x => x.key).join(','))}">Ligar todas (${d.suggestions.length})</button></div>` : '')
     : '<p class="none">Nenhuma sugestão: as notas já batem com as ligações da árvore.</p>';
 }
+
+/* ---------- pesquisa genealógica ---------- */
+const LEAD_STATUS = { aberta: 'aberta', em_andamento: 'em andamento', arquivada: 'arquivada' };
+const PESQ_STATUS = { pendente: 'pendente', buscando: 'buscando', encontrado: 'encontrado', sem_resultado: 'sem resultado' };
+async function loadPesquisa() {
+  const d = await api('/api/admin/pesquisa');
+  pesqPontas = d.pontas;
+  const abertas = d.pontas.filter(x => x.status !== 'arquivada');
+  $('#pesqCount').textContent = abertas.length ? `(${abertas.length})` : '';
+  $('#pesqList').innerHTML = d.pontas.length ? `<table class="tbl"><tbody>${d.pontas.map(x => `<tr><td><button type="button" class="link" data-pesqopen="${esc(x.id)}">${esc(x.name)}</button><br><span class="note">falta ${x.missing.join(' e ')}${x.birthPlace ? ' · ' + esc(x.birthPlace) : ''}</span></td><td class="note">${LEAD_STATUS[x.status]}${x.checks.encontrado ? `<br>${x.checks.encontrado} fonte(s) com resultado` : ''}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="none">Nenhuma ponta aberta: todo mundo na árvore tem pai e mãe conhecidos.</p>';
+}
+let pesqPontas = [], pesqPid = null;
+const pesqRow = c => `<div class="alert" data-fonte="${esc(c.source)}">
+  <p><b>${esc(c.label)}</b>${c.auto ? '' : ' <span class="tag">só a porta de entrada</span>'}<br><span class="note">${esc(c.descricao)}</span></p>
+  ${c.distritos ? `<label class="f">Distrito<select data-pesqdist="${esc(c.source)}"><option value="">— escolha —</option>${c.distritos.map(dd => `<option value="${esc(dd.code)}"${dd.code === c.district ? ' selected' : ''}>${esc(dd.label)}</option>`).join('')}</select></label>` : ''}
+  <div class="actions small">
+    <a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener">Abrir</a>
+    <select data-pesqstatus="${esc(c.source)}">${Object.entries(PESQ_STATUS).map(([k, v]) => `<option value="${k}"${k === c.status ? ' selected' : ''}>${v}</option>`).join('')}</select>
+  </div>
+  <p class="note">${esc(c.dica)}</p>
+  <textarea data-pesqnote="${esc(c.source)}" rows="2" placeholder="O que achou (ou por que não achou)">${esc(c.note)}</textarea>
+  <div class="actions small"><button type="button" class="link" data-pesqsave="${esc(c.source)}">Salvar nota</button></div>
+</div>`;
+async function openPesquisa(id) {
+  pesqPid = id;
+  const d = await api('/api/admin/pesquisa/' + encodeURIComponent(id));
+  $('#pesqTitle').textContent = d.person.name;
+  $('#pesqBody').innerHTML = `<p class="note">${esc([d.person.birth, d.person.birthPlace].filter(Boolean).join(' · ') || 'sem data de nascimento na ficha')}</p>
+    <label class="f">Status da pesquisa<select id="pesqLeadStatus">${Object.entries(LEAD_STATUS).map(([k, v]) => `<option value="${k}"${k === d.status ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+    <textarea id="pesqLeadNote" rows="2" placeholder="Nota geral sobre esta pessoa (ex.: onde já procurou, o que falta)">${esc(d.note)}</textarea>
+    <div class="actions small"><button type="button" class="link" id="pesqLeadSave">Salvar</button></div>
+    <h4>Fontes para procurar</h4>
+    ${d.checks.map(pesqRow).join('')}`;
+  $('#pesqdlg').showModal();
+}
+async function pesqSaveLead() {
+  await api(`/api/admin/pesquisa/${encodeURIComponent(pesqPid)}/status`, { method: 'POST', body: { status: $('#pesqLeadStatus').value, note: $('#pesqLeadNote').value } }).catch(err => alertStatus(err));
+  await loadPesquisa();
+}
+async function pesqSaveFonte(source, extra) {
+  const row = $(`[data-fonte="${source}"]`);
+  const body = { status: row.querySelector('[data-pesqstatus]').value, note: row.querySelector('[data-pesqnote]').value, ...extra };
+  const dist = row.querySelector('[data-pesqdist]'); if (dist) body.district = dist.value;
+  const r = await api(`/api/admin/pesquisa/${encodeURIComponent(pesqPid)}/fonte/${encodeURIComponent(source)}`, { method: 'POST', body }).catch(err => { alertStatus(err); return null; });
+  if (r) { row.outerHTML = pesqRow(r.checks.find(c => c.source === source)); await loadPesquisa(); }
+}
+$('#pesqdlg').addEventListener('change', e => {
+  if (e.target.closest('[data-pesqstatus]')) pesqSaveFonte(e.target.closest('[data-pesqstatus]').dataset.pesqstatus);
+  else if (e.target.closest('[data-pesqdist]')) pesqSaveFonte(e.target.closest('[data-pesqdist]').dataset.pesqdist);
+});
+$('#pesqdlg').addEventListener('click', e => {
+  const s = e.target.closest('[data-pesqsave]'); if (s) pesqSaveFonte(s.dataset.pesqsave);
+  if (e.target.closest('#pesqLeadSave')) pesqSaveLead();
+});
 const cand = c => `<div class="cand"><b>${esc(c.name)}</b>${c.nick ? ` (${esc(c.nick)})` : ''}${c.why ? ` <span class="tag">${esc(c.why)}</span>` : ''}
   <div class="note">${[c.birth && '★\uFE0E ' + c.birth, c.death && '✝\uFE0E ' + c.death, c.father && 'pai: ' + c.father, c.mother && 'mãe: ' + c.mother, c.spouse && 'cônjuge: ' + c.spouse, c.relatos && c.relatos.length && 'relatos: ' + c.relatos.join(', ')].filter(Boolean).map(esc).join(' · ') || 'sem outros dados'}</div>`;
 // Atalhos para muitos alertas iguais: pessoas que o relato diz serem novas, ou citadas e ainda ausentes.
@@ -1087,6 +1143,7 @@ $('#adlg').addEventListener('click', async e => {
   const sn = e.target.closest('[data-sugno]'); if (sn) { await api('/api/admin/suggestions/dismiss', { method: 'POST', body: { key: sn.dataset.sugno } }); loadSuggestions(); return; }
   const sa = e.target.closest('#sugAll'); if (sa) { if (!(await confirmBtn(sa))) return; try { await api('/api/admin/suggestions/apply', { method: 'POST', body: { keys: sa.dataset.keys.split(',') } }); await load(); loadSuggestions(); } catch (err) { $('#aErr').textContent = err.message; } return; }
   const pc = e.target.closest('[data-pendclose]'); if (pc) { await api(`/api/admin/pending/${pc.dataset.pendclose}/close`, { method: 'POST' }); loadRelatos(); return; }
+  const po = e.target.closest('[data-pesqopen]'); if (po) { openPesquisa(po.dataset.pesqopen).catch(err => $('#aErr').textContent = err.message); return; }
   if (e.target.closest('#dupBtn')) {
     $('#dupList').innerHTML = '<p class="note">Procurando…</p>';
     const d = await api('/api/admin/duplicates');
