@@ -219,6 +219,14 @@ async function setupData() {
   const vp = page.viewportSize();
   await page.setViewportSize({ width: 1280, height: vp.height });
   assert.ok(await ladoALado(), 'no computador, pergunta ao lado das instruções');
+  // Topo: o menu inteiro à vista, nada empurra a página para o lado, e os botões extras ocupam pouco.
+  const topo = () => page.evaluate(() => ({ larg: document.documentElement.scrollWidth - innerWidth, menu: [...document.querySelectorAll('.menu > :not([hidden])')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), extra: document.querySelector('#extraBtns').getBoundingClientRect().height }));
+  for (const w of [1366, 1024, 390]) {
+    await page.setViewportSize({ width: w, height: vp.height });
+    const t = await topo();
+    assert.ok(t.larg <= 0 && t.menu, `menu inteiro e sem rolar para o lado (${w}px): ` + JSON.stringify(t));
+    assert.ok(t.extra <= (w < 500 ? 90 : 44), `botões extras compactos (${w}px): ${t.extra}px`);
+  }
   await page.setViewportSize({ width: 390, height: vp.height });
   assert.ok(!(await ladoALado()) && await page.evaluate(() => document.querySelector('#pergunta').getBoundingClientRect().top >= document.querySelector('#how').getBoundingClientRect().bottom), 'no celular, pergunta embaixo das instruções');
   await page.setViewportSize(vp);
