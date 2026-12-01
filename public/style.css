@@ -16,6 +16,7 @@
 --serif:Merriweather,Georgia,"Times New Roman",serif;--sans:Montserrat,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+#main.abrindo{visibility:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
 .band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
 .band.nopad{padding-top:0}
@@ -60,6 +61,15 @@ button.danger{color:var(--danger)}
 #results .simhead{margin:0;padding:10px 14px 6px;font-size:.9em;font-weight:700;color:var(--mute);border-bottom:1px solid var(--line)}
 .status{font-size:14px;margin-top:12px;opacity:.85}
 .how{background:var(--soft);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:14px;max-width:72ch}
+/* "Como usar o site": fechado, ocupa uma linha só; assim a árvore aparece logo no celular. */
+.howrow{display:flex;margin-top:12px;align-items:flex-start;gap:8px;max-width:calc(72ch + 52px)}
+.howrow .how{margin-top:0;flex:1;padding:0 14px}
+.how>summary{cursor:pointer;list-style:none;font-weight:600;color:var(--accent);min-height:44px;display:flex;align-items:center;gap:8px}
+.how>summary::-webkit-details-marker{display:none}
+.how>summary::before{content:"▸";display:inline-block;transition:transform .15s}
+.how[open]>summary::before{transform:rotate(90deg)}
+.how>p{margin:0 0 12px}
+.howrow>.say{margin-top:4px}
 .chartbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
 .chartbar label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute)}
 .chartbar select{width:auto;min-height:40px;padding:6px 10px}
@@ -400,7 +410,7 @@ html.nosay .say,html.nosay .sayrow{display:none!important}
 h2 .say,h3 .say{font-size:16px}
 h4 .say{width:32px;height:32px;min-height:32px}
 h4 .say::before{width:18px;height:18px}
-.kfold summary .say{width:30px;height:30px;min-height:30px}
+.kfoldbox{position:relative}.kfoldbox>.say{position:absolute;right:0;top:6px;width:36px;height:36px;min-height:36px}.kfoldbox>.kfold>summary{padding-right:44px;min-height:44px}
 .hbrand .say{align-self:center;margin-left:8px}
 header button.say{background:var(--paper);color:var(--accent)}
 .sayrow{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;color:var(--mute)}
@@ -449,4 +459,24 @@ ul.audios small{display:block;color:var(--mute)}
   .authcard>p.note,.auththeme{margin:clamp(4px,.8vh,10px) 0 0}
   .bookcode{margin-top:clamp(8px,1.4vh,14px);padding-top:clamp(8px,1.4vh,12px)}
   .authcard .sayrow{margin-bottom:clamp(4px,1vh,12px)}
+}
+/* Letra maior para quem enxerga pouco (auditoria de 1/12/2026): nomes, datas e rótulos.
+   As fontes e as cores são as mesmas; só o tamanho mudou. */
+.card .meta{font-size:14px}
+.card.td .fn{font-size:14px;line-height:17px}
+.card.td.main .fn{font-size:16px;line-height:20px}
+.card.td.empty{font-size:16px}
+.card.v .nm{font-size:15px;line-height:18px}
+.card.v .meta{font-size:13px;line-height:15px}
+.card.v.empty{font-size:15px}
+dt{font-size:15px}
+.note,.by,.notes small,.index button span{font-size:14px}
+.doc small,.doc .link{font-size:14px}
+.kin h4,.slip h4,.kfold>summary{font-size:15px}
+.klabel{font-size:14px}
+.gen{font-size:14px}
+@media(max-width:699px){
+  .card.td:not(.main) .nm{font-size:15px;line-height:18px}
+  .card.td .fn{font-size:13px;line-height:15px}
+  .card.td:not(.main) .meta{font-size:13px;line-height:15px;letter-spacing:0;white-space:normal}
 }

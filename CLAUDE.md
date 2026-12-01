@@ -25,7 +25,7 @@ O propósito, que está nos termos, é ter conversas de família, juntar as pros
 ```
 npm install
 npx playwright install chromium   # só na primeira vez
-npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, som, ui: tudo precisa passar
+npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, som, pesquisa, fotos, ui: tudo precisa passar
 DATA_DIR=/tmp/x PORT=3000 node server.js
 ```
 Os testes usam pasta temporária e `SMTP_HOST=test` (os e-mails ficam em `mail.sent`). Toda funcionalidade nova ganha teste em `test/`. Mudança de tela (HTML/CSS/app.js) ganha teste em `test/ui.js`
@@ -95,6 +95,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 **Documentos e fotos**
 - Documentos (`files.doc=1`), como certidões e carteira de trabalho, só o administrador vê. Os outros veem só os dados que entraram na ficha.
 - A foto de perfil (`files.profile=1`) não se repete na galeria.
+- Fotos leves: bolinhas e miniaturas pedem `/api/files/ID?mini=1` (`miniUrl()` no app.js), uma cópia de até 480 px feita na primeira vez e guardada em `uploads/mini`. A original fica inteira e abre ao tocar. Teste em `test/fotos.js`.
 
 **Proteções dos termos**
 - Contas só para maiores de 18 anos.
@@ -126,6 +127,11 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 - "Contar falando" (`#voicedlg`): o membro grava áudio no celular; vai para a tabela `audios` (arquivos em `uploads/audios`), só o administrador ouve em Administrar > Relatos de entrevista. Ele pode guardar o áudio na ficha (vira um arquivo `audio/*` da pessoa). Nada é apagado.
 - Busca pelo som (`public/som.js`): se o nome sai escrito de outro jeito (microfone do teclado, "Vilza" em vez de "Wilsa"), a busca mostra "Nomes parecidos" (W/V, S/Z, ss/ç, h mudo, letras dobradas, Luiz/Luis). A lista sai em ordem de proximidade (`Som.ordenar`): nome igual, começa com essas palavras, tem as palavras, soa igual, começa assim, contém, soa quase igual, parte do nome (3+ palavras), e por último quem só tem o texto no lugar ou nas anotações. Teste em `test/som.js`.
 - Microfone da busca (`#qMic`): o site escuta o nome em pt-BR (SpeechRecognition do navegador, até 5 palpites), busca com todos e lê em voz alta quem achou. Cada nome na lista tem foto ou iniciais e alto-falante (`data-say="hit:ID"`). Some quando o navegador não tem reconhecimento de voz.
+
+**Para quem enxerga pouco e celular simples**
+- A árvore e a ficha aparecem só depois de desenhadas e com as letras carregadas (`#main.abrindo`), para nada pular de lugar.
+- "Como usar o site" fica fechado (`#how`), para a árvore aparecer logo no celular.
+- Letra mínima: nomes na árvore 15 px, datas 13 px no celular. Nada clicável dentro de `<summary>` (o alto-falante de Tios/Primos fica em `.kfoldbox`). A árvore fica dentro de `<main>`.
 
 **Segurança**
 - CSP sem script inline.
