@@ -600,9 +600,22 @@ const FIELDS = ['name', 'given', 'nick', 'nicks', 'sex', 'birth', 'birthPlace', 
 const DESC = { nao_teve: 'Não teve descendentes', nao_deixou: 'Não deixou descendentes' };
 const COLOR = { branca: 'Branca', preta: 'Preta', parda: 'Parda', amarela: 'Amarela', indigena: 'Indígena' };
 const dlg = $('#dlg'), form = $('#form');
-function fillSelect(sel, val, excl, addNew) {
-  const opts = Object.values(people).filter(p => p.id !== excl).sort(byName);
-  sel.innerHTML = '<option value="">Não informado</option>' + opts.map(p => `<option value="${esc(p.id)}">${esc(dn(p))}${yr(p) !== '—' ? ' (' + esc(yr(p)) + ')' : ''}</option>`).join('') + (addNew ? '<option value="__new__">+ Pessoa nova…</option>' : '');
+// Pai, mãe e cônjuge: a lista mostra só quem faz sentido. Para pai e mãe: o sexo certo (ou não informado),
+// ninguém da própria descendência e, quando os dois anos são conhecidos, pelo menos 10 anos mais velho.
+// Quem já está escolhido continua na lista. "+ Adicionar pessoa nova" fica logo no começo.
+function descendentesDe(id) { const out = new Set(), fila = [id]; while (fila.length) for (const k of childrenOf(fila.shift())) if (!out.has(k.id)) { out.add(k.id); fila.push(k.id); } return out; }
+function fillSelect(sel, val, excl, addNew, role) {
+  const desc = excl ? descendentesDe(excl) : new Set(), ano = anoCampo('birth');
+  const ok = p => {
+    if (p.id === val) return true;
+    if (p.id === excl || desc.has(p.id)) return false;
+    if (role === 'father' && p.sex === 'f') return false;
+    if (role === 'mother' && p.sex === 'm') return false;
+    if ((role === 'father' || role === 'mother') && ano && anoDe(p) && anoDe(p) > ano - 10) return false;
+    return true;
+  };
+  const opts = Object.values(people).filter(ok).sort(byName);
+  sel.innerHTML = '<option value="">Não informado</option>' + (addNew ? '<option value="__new__">+ Adicionar pessoa nova</option>' : '') + opts.map(p => `<option value="${esc(p.id)}">${esc(dn(p))}${yr(p) !== '—' ? ' (' + esc(yr(p)) + ')' : ''}</option>`).join('');
   sel.value = val || '';
 }
 /* ---------- datas: dia, mês e ano em listas (no celular abrem como rolagem) ---------- */
@@ -666,6 +679,7 @@ function limitesDatas() {
 }
 form.elements.fatherId.addEventListener('change', limitesDatas); form.elements.motherId.addEventListener('change', limitesDatas);
 for (const n of ['birth', 'death']) form.elements[n].closest('.datef').addEventListener('change', limitesDatas);
+form.elements.birth.closest('.datef').addEventListener('change', () => { for (const [f, r] of [['fatherId', 'father'], ['motherId', 'mother']]) fillSelect(form.elements[f], form.elements[f].value, editing, !!editing, r); });
 function openForm(id, c = {}) {
   const p = id ? P(id) : {}; if (id ? !canEdit(p) : !canWrite()) return; if (c.confirmDel && !ownsP(p)) return;
   editing = id; ctx = c;
@@ -673,7 +687,7 @@ function openForm(id, c = {}) {
   for (const f of FIELDS) { const el = form.elements[f]; if (el.tagName !== 'SELECT' || f === 'sex' || f === 'color' || f === 'descendants' || f === 'relation') el.value = p[f] || ''; }
   document.querySelectorAll('.datef').forEach(b => b.load());
   form.elements.minorConsent.checked = false; formRules();
-  fillSelect(form.elements.fatherId, p.fatherId, id, !!id); fillSelect(form.elements.motherId, p.motherId, id, !!id); fillSelect(form.elements.spouseId, p.spouseId, id, !!id);
+  fillSelect(form.elements.fatherId, p.fatherId, id, !!id, 'father'); fillSelect(form.elements.motherId, p.motherId, id, !!id, 'mother'); fillSelect(form.elements.spouseId, p.spouseId, id, !!id, 'spouse');
   $('#parentHint').hidden = !c.childOf;
   // Só preenche o outro pai/mãe quando a pessoa tem um único cônjuge ou companheiro conhecido.
   if (c.childOf) { const par = P(c.childOf), sp = [...new Set([...spousesOf(par.id), ...childrenOf(par.id).map(k => k.fatherId === par.id ? k.motherId : k.fatherId).filter(x => x && P(x))])]; form.elements[par.sex === 'f' ? 'motherId' : 'fatherId'].value = par.id; if (sp.length === 1) form.elements[par.sex === 'f' ? 'fatherId' : 'motherId'].value = sp[0]; }
