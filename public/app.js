@@ -1640,6 +1640,59 @@ function renderAll() {
   if (!P(focus)) { const h = decodeURIComponent(location.hash.slice(1)); focus = P(h) ? h : rootPerson() || (Object.values(people).find(p => p.createdBy === me?.id)?.id || Object.keys(people)[0] || null); }
   drawChart(); renderRecord(); renderIndex(); maybeOnboard();
 }
+// ---------- sugestões de lugares ----------
+// Ao escrever um lugar, aparece uma lista para escolher: primeiro os lugares que já estão na árvore,
+// depois as 5.570 cidades do Brasil (lista do IBGE, em /cidades-br.json, baixada uma vez só).
+// Não depende de serviço de fora. A pessoa pode escrever qualquer outro lugar (outro país, distrito, fazenda).
+let cidadesBR = null;
+const loadCidades = () => cidadesBR || (cidadesBR = fetch('/cidades-br.json').then(r => r.ok ? r.json() : []).catch(() => { cidadesBR = null; return []; }));
+const lugarKey = s => norm(s).replace(/[^a-z0-9]+/g, ' ').trim();
+function lugaresDaArvore() {
+  const n = new Map();
+  for (const p of Object.values(people)) for (const l of [p.birthPlace, p.deathPlace, p.marriagePlace]) {
+    const v = String(l || '').trim(); if (!v) continue;
+    const k = lugarKey(v); const cur = n.get(k); n.set(k, { name: cur ? cur.name : v, count: (cur ? cur.count : 0) + 1 });
+  }
+  return [...n.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt'));
+}
+function sugerirLugares(q, cidades) {
+  const k = lugarKey(q); if (k.length < 2) return [];
+  const ws = k.split(' ');
+  // nota: 0 começa igual, 1 alguma palavra começa assim, 2 tem as palavras em qualquer ordem
+  const nota = nome => { const c = lugarKey(nome); if (c.startsWith(k)) return 0; if ((' ' + c).includes(' ' + k)) return 1; return ws.every(w => (' ' + c).includes(' ' + w)) ? 2 : -1; };
+  const seen = new Set(), out = [];
+  const add = (list, tree) => { const hits = []; for (const it of list) { const name = tree ? it.name : it; const s = nota(name); if (s >= 0 && !seen.has(lugarKey(name))) hits.push({ name, s, tree, count: tree ? it.count : 0 }); } hits.sort((a, b) => a.s - b.s); for (const h of hits) { if (out.length >= 8) break; if (seen.has(lugarKey(h.name))) continue; seen.add(lugarKey(h.name)); out.push(h); } };
+  add(lugaresDaArvore(), true);
+  add(cidades || [], false);
+  return out;
+}
+let lugarBox = null, lugarInput = null, lugarSel = -1, lugarT = null;
+function fecharLugares() { if (lugarBox) lugarBox.remove(); if (lugarInput) lugarInput.setAttribute('aria-expanded', 'false'); lugarBox = null; lugarSel = -1; }
+async function abrirLugares(inp) {
+  const cidades = await loadCidades();
+  if (document.activeElement !== inp) return;
+  const list = sugerirLugares(inp.value, cidades);
+  if (!list.length || (list.length === 1 && lugarKey(list[0].name) === lugarKey(inp.value))) { fecharLugares(); return; }
+  if (!lugarBox || lugarInput !== inp) { fecharLugares(); lugarBox = document.createElement('ul'); lugarBox.className = 'lugares'; lugarBox.id = 'lugaresLista'; lugarBox.setAttribute('role', 'listbox'); inp.insertAdjacentElement('afterend', lugarBox); }
+  lugarInput = inp; lugarSel = -1;
+  inp.setAttribute('aria-expanded', 'true'); inp.setAttribute('aria-controls', 'lugaresLista');
+  lugarBox.innerHTML = list.map((x, i) => `<li role="option" id="lugar${i}" data-lugar="${esc(x.name)}">${esc(x.name)}${x.tree ? `<small>já na árvore${x.count > 1 ? ` (${x.count})` : ''}</small>` : ''}</li>`).join('');
+}
+function escolherLugar(name) { if (!lugarInput) return; lugarInput.value = name; lugarInput.dispatchEvent(new Event('input', { bubbles: true })); fecharLugares(); }
+const ehLugar = el => el && el.matches && (el.matches('input[data-lugares]') || (el.name === 'value' && el.form === verform && /_place$/.test(verform.elements.field.value)));
+document.addEventListener('input', e => { if (!ehLugar(e.target) || !e.isTrusted) return; const inp = e.target; clearTimeout(lugarT); lugarT = setTimeout(() => abrirLugares(inp), 120); });
+document.addEventListener('focusin', e => { if (ehLugar(e.target)) loadCidades(); });
+document.addEventListener('focusout', e => { if (e.target === lugarInput) setTimeout(() => { if (document.activeElement !== lugarInput) fecharLugares(); }, 150); });
+document.addEventListener('keydown', e => {
+  if (!lugarBox || e.target !== lugarInput) return;
+  const items = [...lugarBox.children];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); lugarSel = (lugarSel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items.forEach((li, i) => li.classList.toggle('on', i === lugarSel)); lugarInput.setAttribute('aria-activedescendant', 'lugar' + lugarSel); }
+  else if (e.key === 'Enter' && lugarSel >= 0) { e.preventDefault(); escolherLugar(items[lugarSel].dataset.lugar); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fecharLugares(); }
+}, true);
+// pointerdown para escolher antes de o campo perder o foco (no celular e no computador)
+document.addEventListener('pointerdown', e => { const li = e.target.closest && e.target.closest('.lugares [data-lugar]'); if (li) { e.preventDefault(); escolherLugar(li.dataset.lugar); } });
+
 addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (P(h) && h !== focus) setFocus(h); });
 
 start().catch(() => { $('#auth').hidden = false; $('#authErr').textContent = 'Não foi possível conectar ao servidor.'; });

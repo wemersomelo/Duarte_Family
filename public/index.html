@@ -133,9 +133,9 @@
       <label class="f">Outros apelidos (um por linha)<textarea name="nicks" maxlength="600" rows="2" placeholder="ex.: Fi de Zé da Venda" autocomplete="off"></textarea></label>
       <label class="f">Sexo<select name="sex" autocomplete="off"><option value="">Não informado</option><option value="m">Masculino</option><option value="f">Feminino</option></select></label>
       <div class="f datef"><span>Nascimento</span><input name="birth" maxlength="60" placeholder="ex.: 01/01/1950, 1950, c. 1950" autocomplete="off"></div>
-      <label class="f">Local de nascimento<input name="birthPlace" maxlength="200" placeholder="Cidade, UF" autocomplete="off"></label>
+      <label class="f">Local de nascimento<input name="birthPlace" data-lugares role="combobox" aria-autocomplete="list" aria-expanded="false" maxlength="200" placeholder="Cidade, UF" autocomplete="off"></label>
       <div class="f datef"><span>Falecimento</span><input name="death" maxlength="60" placeholder="ex.: 01/01/2010, 2010, falecido" autocomplete="off"></div>
-      <label class="f">Local de falecimento<input name="deathPlace" maxlength="200" autocomplete="off"></label>
+      <label class="f">Local de falecimento<input name="deathPlace" data-lugares role="combobox" aria-autocomplete="list" aria-expanded="false" maxlength="200" placeholder="Cidade, UF" autocomplete="off"></label>
       <p class="hint" id="sensHint" hidden>Cor/raça e origem/etnia de pessoas vivas são dados sensíveis: só a própria pessoa preenche, na ficha dela.</p>
       <label class="f">Cor/raça (IBGE)<select name="color" autocomplete="off"><option value="">Não informado</option><option value="branca">Branca</option><option value="preta">Preta</option><option value="parda">Parda</option><option value="amarela">Amarela</option><option value="indigena">Indígena</option></select></label>
       <label class="f">Origem/etnia (ex.: Krenak, africana, portuguesa)<input name="origin" maxlength="200" autocomplete="off"></label>
@@ -146,7 +146,7 @@
     <label class="f">Cônjuge<select name="spouseId" autocomplete="off"></select></label>
     <div class="grid2">
       <div class="f datef"><span>Data do casamento</span><input name="marriage" maxlength="60" placeholder="ex.: 01/01/1980" autocomplete="off"></div>
-      <label class="f">Local do casamento<input name="marriagePlace" maxlength="200" placeholder="Cidade, UF" autocomplete="off"></label>
+      <label class="f">Local do casamento<input name="marriagePlace" data-lugares role="combobox" aria-autocomplete="list" aria-expanded="false" maxlength="200" placeholder="Cidade, UF" autocomplete="off"></label>
     </div>
     <label class="f">Descendentes<select name="descendants" autocomplete="off"><option value="">Não informado (ou teve filhos)</option><option value="nao_teve">Não teve descendentes (não teve filhos)</option><option value="nao_deixou">Não deixou descendentes (teve filhos, mas nenhum deixou família)</option></select></label>
     <p class="note">Por que duas opções: <b>"Não teve"</b> é quem nunca teve filhos; ali a linha da família termina e não há filhos para procurar. <b>"Não deixou"</b> é quem teve filhos, mas eles morreram sem ter filhos (por exemplo, o único filho morreu criança); esses filhos devem ser cadastrados, com nascimento e óbito, mas não adianta procurar netos. Se a pessoa teve filhos com família, deixe "Não informado".</p>
