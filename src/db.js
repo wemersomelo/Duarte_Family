@@ -259,6 +259,40 @@ function openDb(file) {
   // aparecer em outro livro, se um dia descobrirem parentesco. people.ascend_public: liberou que
   // os descendentes dela, no outro livro, vejam a subida de pais e avós. As duas começam fechadas.
   for (const c of ['photo_public', 'ascend_public']) if (!cols('people').includes(c)) db.exec(`ALTER TABLE people ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  // people.nicks: outros apelidos, um por linha ("Gabiru", "Fi de Zé da Venda"). O principal continua em nick.
+  if (!cols('people').includes('nicks')) db.exec(`ALTER TABLE people ADD COLUMN nicks TEXT DEFAULT ''`);
+  // people.relation: como era a relação com quem está em spouse_id ('' = casados, 'amigados', 'companheiros',
+  // 'filhos' = só tiveram filhos juntos) ou 'solteiro'. Quem teve mais de uma família: cada outro cônjuge aponta para a pessoa
+  // e guarda na própria ficha o tipo, a data e o lugar daquela união.
+  if (!cols('people').includes('relation')) db.exec(`ALTER TABLE people ADD COLUMN relation TEXT DEFAULT ''`);
+  db.exec(`
+    -- Versões da família: quando os parentes contam diferente ("segundo tia Dilma, nasceu em Catuji;
+    -- segundo Sebastião, em Itaipé"), cada versão fica guardada com quem contou. Nada é descartado.
+    CREATE TABLE IF NOT EXISTS versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, person_id TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL,
+      teller TEXT DEFAULT '', created_by INTEGER, created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS versions_person ON versions(person_id);
+    -- "Quem é esse na foto?": respostas da família para uma foto sem nome (files.person_id = '').
+    CREATE TABLE IF NOT EXISTS photo_answers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, file_id TEXT NOT NULL, text TEXT NOT NULL, person_id TEXT DEFAULT '',
+      created_by INTEGER, created_at TEXT NOT NULL
+    );
+    -- Cozinha e ditados: receitas, ditados e músicas, cada um ligado a quem ensinou.
+    CREATE TABLE IF NOT EXISTS cozinha (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, title TEXT NOT NULL, text TEXT DEFAULT '',
+      person_id TEXT DEFAULT '', photo TEXT DEFAULT '', photo_mime TEXT DEFAULT '',
+      created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT
+    );
+    -- Mapa: posição de cada lugar (cidade) citado nas fichas. status: ok | nao_achou | manual
+    CREATE TABLE IF NOT EXISTS places (
+      key TEXT PRIMARY KEY, name TEXT NOT NULL, lat REAL, lon REAL, status TEXT NOT NULL, updated_at TEXT
+    );
+    -- Livro impresso: cada QR toca um áudio guardado numa ficha, por um endereço com código secreto.
+    CREATE TABLE IF NOT EXISTS listen_tokens (
+      token TEXT PRIMARY KEY, file_id TEXT NOT NULL UNIQUE, created_by INTEGER, created_at TEXT NOT NULL
+    );
+  `);
   db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
   return db;
 }

@@ -9,8 +9,8 @@ const assert = require('assert');
 const { chromium } = require('playwright');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-ui-'));
-Object.assign(process.env, { DATA_DIR: dir, SMTP_HOST: 'test', SMTP_USER: 'site@ex.com', SMTP_PASS: 'x' });
-const { app } = require('../server');
+Object.assign(process.env, { DATA_DIR: dir, SMTP_HOST: 'test', SMTP_USER: 'site@ex.com', SMTP_PASS: 'x', GEOCODER: 'off' });
+const { app, db } = require('../server');
 const server = app.listen(0);
 const port = server.address().port;
 const base = `http://127.0.0.1:${port}`;
@@ -174,6 +174,7 @@ async function setupData() {
   // Contar falando: grava pelo microfone, ouve, envia. Vai para o administrador, que guarda na ficha.
   await page.locator('#slip [data-act="voice"]').click();
   await page.waitForSelector('#voicedlg[open]');
+  assert.ok(await page.evaluate(() => ['#voicedlg', '#envdlg'].every(q => parseFloat(getComputedStyle(document.querySelector(q)).paddingLeft) >= 16)), 'Contar falando e Enviar conversa com margem');
   assert.equal(await page.locator('#vcPerson').inputValue(), ids.pai, 'já vem com a pessoa da ficha');
   assert.match(await said('#voicedlg [data-say="dlg:voice"]'), /Toque no botão Gravar/);
   await page.locator('#vcRec').click();
@@ -210,6 +211,246 @@ async function setupData() {
   await page.waitForSelector('#voicedlg[open]');
   assert.equal(await page.locator('#ndlg').evaluate(d => d.open), false, 'só um diálogo aberto por vez');
   await page.locator('#voicedlg .closeDlg').click();
+
+  // Subtítulos da ficha com alto-falante (Pais, Cônjuge, Filhos, Irmãos, Tios, Primos) em letra maior, para enxergar melhor.
+  const subt = await page.evaluate(() => [...document.querySelectorAll('#kin h4, #kin .kfold > summary')].filter(h => h.querySelector('.say')).map(h => [h.textContent.trim().split(/\s/)[0], parseFloat(getComputedStyle(h).fontSize)]));
+  assert.ok(subt.length >= 4 && subt.every(([, px]) => px >= 16), 'subtítulos com alto-falante em letra maior: ' + JSON.stringify(subt));
+  // Botões da ficha no mesmo padrão dos botões do topo (Mapa, Fotos, Cozinha).
+  const padrao = await page.evaluate(() => { const f = b => { const c = getComputedStyle(b); return [c.height, c.fontSize, c.borderRadius].join(' '); }; return { topo: f(document.querySelector('#mapBtn')), ficha: [...document.querySelectorAll('#slip .actions > button:not(.link):not(.say)')].map(f) }; });
+  assert.ok(padrao.ficha.length && padrao.ficha.every(x => x === padrao.topo), 'botões da ficha iguais aos do topo: ' + JSON.stringify(padrao));
+  // Em cada tema, o quadro da pergunta tem as mesmas cores do quadro de instruções (no verde ficava ilegível).
+  for (const t of ['light', 'dark', 'green']) {
+    const cores = await page.evaluate(t => { document.documentElement.dataset.theme = t; const f = q => { const c = getComputedStyle(document.querySelector(q)); return [c.backgroundColor, c.color, c.borderLeftColor].join(' '); }; return [f('#how > .how'), f('#pergunta')]; }, t);
+    assert.equal(cores[1], cores[0], 'pergunta com as cores das instruções no tema ' + t);
+  }
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  // Pergunta da semana: aparece no topo; "Eu sei, vou contar" abre a anotação da pessoa, já com a pergunta.
+  await page.waitForSelector('#pergunta:not([hidden])');
+  // Fica depois das instruções de navegar; no computador, lado a lado; no celular, uma embaixo da outra.
+  assert.ok(await page.evaluate(() => !!(document.querySelector('#how').compareDocumentPosition(document.querySelector('#pergunta')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'pergunta depois das instruções');
+  const ladoALado = async () => page.evaluate(() => { const a = document.querySelector('#how').getBoundingClientRect(), b = document.querySelector('#pergunta').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && b.left > a.right; });
+  const vp = page.viewportSize();
+  await page.setViewportSize({ width: 1280, height: vp.height });
+  assert.ok(await ladoALado(), 'no computador, pergunta ao lado das instruções');
+  // Topo: o menu inteiro à vista, nada empurra a página para o lado, e os botões extras ocupam pouco.
+  const topo = () => page.evaluate(() => ({ larg: document.documentElement.scrollWidth - innerWidth, menu: [...document.querySelectorAll('.menu > :not([hidden])')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), extra: document.querySelector('#extraBtns').getBoundingClientRect().height }));
+  for (const w of [1366, 1024, 390]) {
+    await page.setViewportSize({ width: w, height: vp.height });
+    const t = await topo();
+    assert.ok(t.larg <= 0 && t.menu, `menu inteiro e sem rolar para o lado (${w}px): ` + JSON.stringify(t));
+    assert.ok(t.extra <= (w < 500 ? 90 : 44), `botões extras compactos (${w}px): ${t.extra}px`);
+  }
+  await page.setViewportSize({ width: 390, height: vp.height });
+  assert.ok(!(await ladoALado()) && await page.evaluate(() => document.querySelector('#pergunta').getBoundingClientRect().top >= document.querySelector('#how').getBoundingClientRect().bottom), 'no celular, pergunta embaixo das instruções');
+  await page.setViewportSize(vp);
+  assert.equal(await page.locator('#pgText').textContent(), 'Quem era a mãe de Pai Teste?');
+  assert.match(await said('[data-say="pergunta"]'), /Pergunta da semana\. Quem era a mãe de Pai Teste\?/);
+  await page.locator('#pgAnswer').click();
+  await page.waitForSelector('#ndlg[open]');
+  assert.match(await page.locator('#nform [name=text]').inputValue(), /^Quem era a mãe de Pai Teste\? /);
+  await page.locator('#ndlg .closeDlg').click();
+
+  // Versões da família: guarda a outra versão com quem contou; "usar esta na ficha" troca, e a de antes continua lá.
+  await page.locator('#slip [data-act="versao"]').click();
+  await page.waitForSelector('#verdlg[open]');
+  await page.selectOption('#verform [name=field]', 'birth_place');
+  await page.fill('#verform [name=value]', 'Cataguases, MG');
+  await page.fill('#verform [name=teller]', 'tia Dilma');
+  await page.locator('#verform button[type=submit]').click();
+  await page.waitForSelector('#slip .versoes');
+  assert.match(await page.locator('#slip .versoes').textContent(), /Local de nascimento\s*Na ficha: Ubá, MG\s*Cataguases, MG \(segundo tia Dilma\)/);
+  assert.match(await said('#slip [data-say="sec:versoes"]'), /Local de nascimento: Cataguases, MG, segundo tia Dilma/);
+  await page.locator('#slip [data-veruse]').click(); await page.locator('#slip [data-veruse]').click();
+  await page.waitForFunction(() => /Na ficha: Cataguases, MG \(segundo tia Dilma\)\s*Ubá, MG/.test(document.querySelector('#slip .versoes')?.textContent || ''));
+
+  // Outros apelidos: no formulário, um por linha; aparecem na ficha e a busca acha por qualquer um.
+  await page.locator('#slip [data-act="edit"]').click();
+  await page.waitForSelector('#dlg[open]');
+  await page.fill('#form [name=nicks]', 'Gabiru\nFi de Zé da Venda');
+  // Lugares: ao escrever, aparece a lista. Primeiro os lugares da árvore, depois as cidades do Brasil, sem acento tanto faz.
+  await page.locator('#form [name=deathPlace]').pressSequentially('catagua');
+  await page.waitForSelector('#form .lugares li');
+  assert.match(await page.locator('#form .lugares li').first().textContent(), /^Cataguases, MGjá na árvore/);
+  await page.fill('#form [name=deathPlace]', 'teofilo ot');
+  await page.waitForFunction(() => /Teófilo Otoni, MG/.test(document.querySelector('#form .lugares')?.textContent || ''));
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+  assert.equal(await page.inputValue('#form [name=deathPlace]'), 'Teófilo Otoni, MG', 'Enter escolhe a cidade, não salva o formulário');
+  assert.equal(await page.locator('#form .lugares').count(), 0);
+  assert.ok(await page.evaluate(() => document.querySelector('#dlg').open), 'o formulário continua aberto');
+  await page.fill('#form [name=deathPlace]', 'itaipe');
+  await page.locator('#form .lugares li', { hasText: 'Itaipé, MG' }).click();
+  assert.equal(await page.inputValue('#form [name=deathPlace]'), 'Itaipé, MG', 'tocar na cidade escolhe');
+  await page.fill('#form [name=deathPlace]', '');
+  await page.locator('#saveBtn').click();
+  await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  await page.waitForFunction(() => /Outros apelidos\s*Gabiru, Fi de Zé da Venda/.test(document.querySelector('#slip dl').textContent));
+  // Datas: o pai nasceu pelo menos 10 anos antes do filho, e o filho pelo menos 10 anos depois do pai. A lista de anos já começa no limite.
+  const putLeo = await fetch(base + '/api/people/' + ids.leo, { method: 'PUT', headers: { 'content-type': 'application/json', cookie: 'sid=' + sid }, body: JSON.stringify({ birth: '1975' }) }); assert.equal(putLeo.status, 200);
+  await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
+  await page.evaluate(id => { location.hash = id; }, ids.pai); await page.waitForFunction(() => /Pai Teste/.test(document.querySelector('#slip .phead')?.textContent || ''));
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  let anos = await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number));
+  assert.equal(Math.max(...anos.filter(y => y !== 1940)), 1965, 'pai: anos até 10 antes do filho nascer');
+  assert.ok(anos.includes(1940) && await page.inputValue('#birth-y') === '1940', 'o ano já salvo continua');
+  // Data e local lado a lado (nascimento e falecimento)
+  const lado = await page.evaluate(() => ['birth', 'death'].map(n => { const a = document.querySelector(`#form [name=${n}]`).closest('.datef').getBoundingClientRect(), b = document.querySelector(`#form [name=${n}Place]`).closest('label').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && b.left > a.right - 1; }));
+  assert.deepEqual(lado, [true, true], 'data e local na mesma linha');
+  const pares = await page.evaluate(() => [['color', 'origin'], ['fatherId', 'motherId']].map(([x, y]) => { const a = document.querySelector(`#form [name=${x}]`).closest('label').getBoundingClientRect(), b = document.querySelector(`#form [name=${y}]`).closest('label').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && b.left > a.right - 1; }));
+  assert.deepEqual(pares, [true, true], 'cor e origem lado a lado; pai e mãe lado a lado');
+  if (await page.locator('#sensHint').isVisible()) assert.ok(await page.evaluate(() => { const h = document.querySelector('#sensHint').getBoundingClientRect(), o = document.querySelector('#form [name=origin]').getBoundingClientRect(), c = document.querySelector('#form [name=color]').getBoundingClientRect(); return h.top >= o.bottom && h.left <= c.left + 1 && h.right >= o.right - 1; }), 'a nota dos dados sensíveis fica embaixo dos dois');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  await page.evaluate(id => { location.hash = id; }, ids.leo); await page.waitForFunction(() => /Leo Teste/.test(document.querySelector('#slip .phead')?.textContent || ''));
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  anos = await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number));
+  assert.equal(Math.min(...anos), 1950, 'filho: anos de 10 depois do pai em diante');
+  // Falecimento não pode ser antes do nascimento (1975)
+  assert.equal(Math.min(...await page.$$eval('#death-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1975, 'falecimento a partir do ano de nascimento');
+  await page.selectOption('#birth-y', '1980');
+  assert.equal(Math.min(...await page.$$eval('#death-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1980, 'muda junto com o nascimento');
+  assert.equal(await page.$eval('#death-y option:nth-child(2)', o => o.value), '1980', 'a lista de falecimento começa no ano de nascimento e vai subindo');
+  await page.selectOption('#death-y', '1990');
+  assert.equal(Math.max(...await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1990, 'e o nascimento não passa do falecimento');
+  await page.selectOption('#death-y', ''); await page.selectOption('#birth-y', '1975');
+  await page.selectOption('#form [name=fatherId]', '');
+  assert.equal(Math.min(...await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1700, 'sem pai escolhido, a lista volta a ser completa');
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  await page.evaluate(id => { location.hash = id; }, ids.pai); await page.waitForFunction(() => /Pai Teste/.test(document.querySelector('#slip .phead')?.textContent || ''));
+  // Relações: mais de uma família, cada uma com o seu tipo; solteiro esconde o cônjuge.
+  const H = { 'content-type': 'application/json', cookie: 'sid=' + sid };
+  for (const b of [{ name: 'Esposa Um', sex: 'f', spouseId: ids.pai, marriage: '1962', marriagePlace: 'Ubá, MG' }, { name: 'Companheira Dois', sex: 'f', spouseId: ids.pai, relation: 'amigados', marriage: '1980' }])
+    assert.equal((await fetch(base + '/api/people', { method: 'POST', headers: H, body: JSON.stringify(b) })).status, 200);
+  await page.reload(); await page.waitForFunction(() => /Pai Teste/.test(document.querySelector('#slip .phead')?.textContent || ''));
+  const kinTxt = await page.locator('#kin').textContent();
+  assert.match(kinTxt, /Cônjuges e companheiros/);
+  assert.match(kinTxt, /Casados · 1962 · Ubá, MG\s*Esposa Um/);
+  assert.match(kinTxt, /Amigados · 1980\s*Companheira Dois/);
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  await page.selectOption('#form [name=relation]', 'amigados');
+  assert.equal(await page.locator('#unionDateLbl').textContent(), 'Desde quando');
+  await page.selectOption('#form [name=relation]', 'solteiro');
+  assert.ok(await page.locator('#spouseWrap').isHidden() && await page.locator('#unionWrap').isHidden(), 'solteiro: sem cônjuge');
+  await page.selectOption('#form [name=relation]', '');
+  assert.ok(await page.locator('#spouseWrap').isVisible());
+  // Pai e mãe: "+ Adicionar pessoa nova" logo no começo; fora da lista quem não pode ser (descendente, sexo, idade).
+  const opcoes = async n => page.$$eval(`#form [name=${n}] option`, o => o.map(x => x.textContent));
+  let op = await opcoes('fatherId');
+  assert.equal(op[1], '+ Adicionar pessoa nova');
+  assert.ok(op.some(t => /Avô Teste/.test(t)), 'o pai de verdade aparece');
+  assert.ok(!op.some(t => /Leo Teste|Esposa Um|Companheira Dois/.test(t)), 'nem filho nem mulher na lista de pai: ' + op.join(' | '));
+  await page.selectOption('#birth-y', '1700'); await page.selectOption('#birth-y', '1940');
+  op = await opcoes('motherId');
+  assert.ok(!op.some(t => /Leo Teste|Pai Teste/.test(t)), 'nem o filho nem a própria pessoa na lista de mãe');
+  assert.equal(await page.locator('#unionDateLbl').textContent(), 'Data do casamento');
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  // Sem data, o ano é estimado pela família: neto de quem nasceu em 1927 não pode ser pai de quem nasceu em 1933.
+  const novo = async b => (await fetch(base + '/api/people', { method: 'POST', headers: H, body: JSON.stringify(b) })).json();
+  const flor = await novo({ name: 'Floripes Estimativa', sex: 'f', birth: '1927' });
+  const filhoF = await novo({ name: 'Filho Estimativa', sex: 'm', motherId: flor.id });
+  await novo({ name: 'Neto Junior Estimativa', sex: 'm', fatherId: filhoF.id });
+  const jb = await novo({ name: 'Joao Batista Estimativa', sex: 'm' });
+  await novo({ name: 'Filha de JB Estimativa', sex: 'f', fatherId: jb.id, birth: '1933' });
+  await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
+  await page.evaluate(id => { location.hash = id; }, jb.id); await page.waitForFunction(() => /Joao Batista Estimativa/.test(document.querySelector('#slip .phead')?.textContent || ''));
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  op = await opcoes('fatherId');
+  assert.ok(!op.some(t => /Neto Junior|Filho Estimativa/.test(t)), 'nascidos depois de 1937 não podem ser pai de quem tem filha de 1933: ' + op.join(' | '));
+  assert.ok(op.some(t => /Avô Teste/.test(t)), 'quem não tem nada contra continua na lista');
+  assert.equal(Math.max(...await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1923, 'e o próprio ano dele vai até 10 antes da filha');
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  // Salvar sempre à vista (preso no fim da janela) e rascunho guardado no aparelho até salvar.
+  const vp0 = page.viewportSize(); await page.setViewportSize({ width: 390, height: 700 });
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  const salvarVisivel = () => page.evaluate(() => { const r = document.querySelector('#saveBtn').getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0 && r.height > 0; });
+  assert.ok(await salvarVisivel(), 'Salvar à vista logo ao abrir');
+  await page.locator('#form [name=notes]').scrollIntoViewIfNeeded();
+  assert.ok(await salvarVisivel(), 'Salvar à vista no meio da ficha');
+  assert.ok(await page.locator('#rascHint').isHidden(), 'sem rascunho, sem aviso');
+  await page.fill('#form [name=notes]', 'Contava que veio a pé de Catuji.');
+  await page.waitForFunction(() => /Rascunho guardado/.test(document.querySelector('#rascStatus').textContent));
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  assert.equal(await page.inputValue('#form [name=notes]'), 'Contava que veio a pé de Catuji.', 'o rascunho volta depois de fechar e recarregar');
+  assert.ok(await page.locator('#rascHint').isVisible());
+  await page.locator('#rascDescartar').click(); await page.waitForSelector('#dlg[open]');
+  assert.equal(await page.inputValue('#form [name=notes]'), '', 'descartar volta ao que estava salvo');
+  await page.fill('#form [name=notes]', 'Veio a pé de Catuji.');
+  await page.locator('#saveBtn').click(); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  assert.equal(await page.evaluate(id => Object.keys(localStorage).filter(k => k.startsWith('rascunho') && k.endsWith(':' + id)).length, jb.id), 0, 'depois de salvar, o rascunho some');
+  await page.setViewportSize(vp0);
+  await page.fill('#q', 'Fi de Zé da Venda');
+  await page.waitForFunction(id => document.querySelector('#results [data-hit]')?.dataset.hit === id, ids.pai);
+  await page.fill('#q', ''); await page.keyboard.press('Escape');
+
+  // Quem é esse na foto? Põe uma foto sem nome, alguém responde, o administrador põe na ficha.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.locator('#fotosBtn').click();
+  await page.waitForSelector('#fotosdlg[open]');
+  await page.locator('#fotoAddBox summary').click();
+  await page.setInputFiles('#fotoform [name=files]', { name: 'festa.png', mimeType: 'image/png', buffer: png });
+  await page.fill('#fotoform [name=caption]', 'Festa em Ubá');
+  await page.locator('#fotoform button[type=submit]').click();
+  await page.waitForSelector('#fotoList .foto img');
+  assert.equal(await page.locator('#fotosBtn').textContent(), 'Quem é esse na foto? (1)');
+  await page.locator('#fotoList [data-fotoans] [name=personId]').selectOption(ids.avo);
+  await page.fill('#fotoList [data-fotoans] [name=text]', 'É o vô, na festa da igreja');
+  await page.locator('#fotoList [data-fotoans] button[type=submit]').click();
+  await page.waitForSelector('#fotoList >> text=É o vô, na festa da igreja');
+  assert.equal(await page.locator('#fotoList [data-fotolink] [name=personId]').inputValue(), ids.avo, 'o administrador já vê a resposta escolhida');
+  await page.locator('#fotoList [data-fotolink] button[type=submit]').click();
+  await page.waitForSelector('#fotoList >> text=Nenhuma foto sem nome por enquanto.');
+  await page.locator('#fotosdlg .closeDlg').click();
+
+  // Cozinha e ditados: acrescenta uma receita ensinada pela pessoa da ficha; aparece na ficha dela.
+  await page.goto(base + '/#' + encodeURIComponent(ids.avo));
+  await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Avô Teste');
+  assert.equal(await page.locator('#slip .docs .doc').count(), 1, 'a foto que era sem nome está na ficha do avô');
+  await page.locator('#cozBtn').click();
+  await page.waitForSelector('#cozdlg[open]');
+  await page.locator('#cozNew').click();
+  await page.fill('#cozform [name=title]', 'Frango da vó Floripes');
+  await page.locator('#cozform [name=personId]').selectOption(ids.avo);
+  await page.fill('#cozform [name=text]', 'Frango, açafrão e muito alho.');
+  await page.locator('#cozform button[type=submit]').click();
+  await page.waitForSelector('#cozList .cozi >> text=Frango da vó Floripes');
+  await page.locator('#cozdlg .closeDlg').click();
+  await page.waitForSelector('#slip [data-coz]');
+  await page.locator('#slip [data-coz]').click();
+  await page.waitForSelector('#cozdlg[open] .cozi.alvo');
+
+  // Mapa dos lugares: cada cidade das fichas vira um ponto; o caminho mostra de onde veio a família.
+  await page.locator('#cozdlg .closeDlg').click();
+  const placeIns = db.prepare("INSERT OR REPLACE INTO places(key,name,lat,lon,status,updated_at) VALUES(?,?,?,?,'ok',?)");
+  placeIns.run('cataguases mg', 'Cataguases, MG', -21.39, -42.69, new Date().toISOString());
+  const putAvo = await fetch(base + '/api/people/' + ids.avo, { method: 'PUT', headers: { 'content-type': 'application/json', cookie: 'sid=' + sid }, body: JSON.stringify({ birthPlace: 'Itaipé, MG' }) }); assert.equal(putAvo.status, 200, await putAvo.text());
+  placeIns.run('itaipe mg', 'Itaipé, MG', -17.40, -41.67, new Date().toISOString());
+  await page.goto(base + '/#' + encodeURIComponent(ids.pai)); await page.reload(); // só o # mudou: recarrega para pegar o lugar novo
+  await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Pai Teste');
+  await page.locator('#mapBtn').click();
+  await page.waitForSelector('#mapdlg[open] .leaflet-container');
+  await page.waitForFunction(() => document.querySelectorAll('#mapa path.leaflet-interactive').length >= 3, null, { timeout: 8000 }); // 2 cidades e a linha do caminho
+  // Sem dizer de que site vem, o OpenStreetMap responde 403 às imagens do mapa.
+  await page.waitForSelector('#mapa img.leaflet-tile', { state: 'attached' });
+  assert.equal(await page.getAttribute('#mapa img.leaflet-tile', 'referrerpolicy'), 'strict-origin-when-cross-origin', 'imagens do mapa mandam o endereço do site');
+  assert.match(await page.locator('#mapInfo').textContent(), /2 lugares da família no mapa/);
+  assert.match(await page.locator('#mapRouteText').textContent(), /Pais: Itaipé, MG.*Pai: Cataguases, MG/s);
+  await page.locator('#mapa path.leaflet-interactive[fill-opacity="0.55"]').first().dispatchEvent('click');
+  await page.waitForSelector('#mapa .leaflet-popup [data-go]');
+  await page.locator('#mapa .leaflet-popup [data-go]').first().click();
+  await page.waitForFunction(() => document.querySelector('#mapdlg').open === false);
+
+  // Livro para imprimir: o administrador abre pelo Administrar.
+  await page.locator('#adminBtn').click();
+  assert.equal(await page.locator('#livroLink').getAttribute('href'), '/livro');
+  await page.locator('#adlg .closeDlg').first().click();
+  const lv = await context.newPage();
+  lv.on('pageerror', e => errors.push('livro: ' + e.message));
+  await lv.goto(base + '/livro');
+  await lv.waitForSelector('#lvPrint');
+  assert.match(await lv.locator('.lvcover h1').textContent(), /.+/);
+  assert.ok(await lv.locator('.lvp h2:has-text("Pai Teste")').count(), 'a ficha está no livro');
+  await lv.close();
 
   // Página de entrada (/comecar): cabeçalho com Entrar, chamada, três cartões e rodapé.
   // No computador os cartões ficam lado a lado; no celular, empilhados, sem rolagem para o lado.
@@ -320,8 +561,14 @@ async function setupData() {
   assert.equal(new URL(fp.url()).pathname, '/', 'depois de entrar o endereço é o principal');
   await fp.goto(base + '/');
   await fp.waitForSelector('#main:not([hidden])');
+  // Ao sair, os rascunhos desta conta somem do aparelho.
+  await fp.locator('#slip [data-act="edit"]').click(); await fp.waitForSelector('#dlg[open]');
+  await fp.fill('#form [name=notes]', 'rascunho que não pode ficar no celular emprestado');
+  await fp.keyboard.press('Escape'); await fp.waitForFunction(() => document.querySelector('#dlg').open === false);
+  assert.ok(await fp.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('rascunho'))), 'rascunho guardado');
   await fp.locator('#logoutBtn').click();
   await fp.waitForSelector('body.landing .lpcard');
+  assert.equal(await fp.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('rascunho')).length), 0, 'sair apaga os rascunhos');
   await fresh.close();
 
   // Site sem e-mail configurado: "Esqueci a senha" continua lá e o pedido vai para o administrador
@@ -340,7 +587,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), pergunta da semana, versões da família, outros apelidos, quem é esse na foto, cozinha e ditados, mapa dos lugares, livro para imprimir, página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);
