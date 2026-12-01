@@ -25,7 +25,7 @@ O propósito, que está nos termos, é ter conversas de família, juntar as pros
 ```
 npm install
 npx playwright install chromium   # só na primeira vez
-npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, som, ui: tudo precisa passar
+npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, som, pesquisa, familia, ui: tudo precisa passar
 DATA_DIR=/tmp/x PORT=3000 node server.js
 ```
 Os testes usam pasta temporária e `SMTP_HOST=test` (os e-mails ficam em `mail.sent`). Toda funcionalidade nova ganha teste em `test/`. Mudança de tela (HTML/CSS/app.js) ganha teste em `test/ui.js`
@@ -53,6 +53,8 @@ Backup diário: `scripts/backup.sh`, que guarda 30 dias em /root/backups-arvore 
 - `src/lote.js`, `src/relatos.js`: importação dos relatos de família (lote.csv / pastas de relato) e busca de duplicados.
 - `src/sugestoes.js`: sugestões de ligações para o administrador. `src/gedcom.js`: exportação GEDCOM.
 - `src/pesquisa.js`: assistente de pesquisa genealógica (seção "Pesquisa genealógica" em Administrar). Acha quem na árvore não tem pai ou mãe (`pontasAbertas`, calculado, não guardado) e monta o link pronto para cada pessoa em cada fonte externa (FamilySearch, Hemeroteca Digital Brasileira, Matricula Online, Museu da Imigração, Arquivo Público Mineiro, Arquivo Distrital de Portugal/DigitArq). Não busca nada sozinho: nenhum desses sites deixa robô raspando. Guarda só o que o administrador marcou (`research_leads`, `research_checks`).
+- `src/mapa.js`: mapa dos lugares. Procura a posição de cada cidade das fichas no Nominatim (OpenStreetMap), 1 por segundo, só o nome do lugar; guarda na tabela `places`. `GEOCODER=off` desliga (os testes usam). O mapa na tela usa Leaflet, servido de `node_modules/leaflet/dist` em `/vendor/leaflet`; as imagens do mapa vêm de `tile.openstreetmap.org` (liberado no CSP só para imagens).
+- `src/livro.js`: livro para imprimir (`/livro`, só o administrador), uma página por pessoa, mais antigos primeiro. Cada áudio guardado numa ficha ganha um QR para `/ouvir/CÓDIGO` (tabela `listen_tokens`), que toca sem conta.
 - `public/comecar.html/.js`: página pública para pedir um livro. `public/termos.html`: termos e privacidade (GDPR + LGPD), versão `TERMS_VERSION`.
 - `scripts/novo-livro.sh`: método antigo, um site por subdomínio. Ainda funciona, mas o normal agora é o livro por código.
 
@@ -120,6 +122,14 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 - Senha, código de 6 números por e-mail (10 min, 5 tentativas) ou "esqueci a senha" (link de 1 hora).
 - "Esqueci a senha" aparece sempre. Sem e-mail configurado, o pedido vira aviso para os administradores, que mandam o "link de nova senha" (Administrar, lista de contas). Se o próprio administrador esquecer: `docker compose exec arvore node scripts/link-senha.js email [CODIGO]` no servidor.
 - As respostas nunca revelam se o e-mail tem conta.
+
+**Ideias da família (dezembro de 2026)**
+- Versões da família (tabela `versions`): quando os parentes contam diferente, cada versão fica com quem contou e aparece na ficha ("Na ficha: Catuji / Itaipé, segundo Sebastião"). "Usar esta na ficha" troca, e a de antes vira versão. As notas antigas "Outra versão de..." e "Versão anterior de..." dos relatos aparecem no mesmo lugar (o `app.js` lê o texto da nota).
+- Vários apelidos: `people.nicks`, um por linha. A busca faz um item por apelido.
+- Pergunta da semana: quem não tem pai ou mãe na árvore (falecidos e mais antigos primeiro) vira pergunta no topo do site; os parentes diretos recebem um aviso. O administrador pode trocar.
+- "Quem é esse na foto?": foto sem dono (`files.person_id = ''`), respostas em `photo_answers`; o administrador põe na ficha. Visitante do link não vê.
+- Cozinha e ditados (tabela `cozinha`): receitas, ditados e músicas, com quem ensinou e foto.
+- Sem DNA: o site não coleta DNA (frase na página de entrada e nos termos).
 
 **Para quem não lê (ouvir e contar falando)**
 - Cada parte tem um botão de alto-falante (`.say`, `data-say="chave"`): o celular lê em voz alta pela voz do próprio aparelho (Web Speech API). Os textos ficam em `sayText()` no `app.js`; parte nova ganha o seu.

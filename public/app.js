@@ -5,7 +5,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const kinOpen = new Set(); // seções de tios/primos que a pessoa deixou abertas
-let me = null, people = {}, notes = [], files = [], media = [], relatoLinks = [], crossLinks = {}, userNames = {}, focus = null, editing = null, ctx = {};
+let me = null, people = {}, notes = [], files = [], media = [], versions = [], cozinha = [], relatoLinks = [], crossLinks = {}, userNames = {}, focus = null, editing = null, ctx = {};
 const P = id => (id && people[id]) ? people[id] : null;
 const canWrite = () => !!me && (me.role === 'member' || me.role === 'admin');
 const isGuest = () => !!me && me.role === 'guest';
@@ -39,6 +39,9 @@ function nickOf(p) {
   const rest = n.slice(m[0].length); return norm(rest) === norm(firstName(p)) ? '' : rest;
 }
 const callName = p => nickOf(p) || firstName(p);
+// Todos os apelidos: o principal e os outros (um por linha). Sem apelido: [''].
+const outrosApelidos = p => String(p.nicks || '').split('\n').map(x => x.trim()).filter(Boolean);
+const apelidos = p => { const l = [p.nick, ...outrosApelidos(p)].map(x => String(x || '').trim()).filter(Boolean); return l.length ? l : ['']; };
 const byName = (a, b) => norm(a.name).localeCompare(norm(b.name));
 const childrenOf = id => Object.values(people).filter(p => p.fatherId === id || p.motherId === id);
 const spousesOf = id => {
@@ -184,14 +187,17 @@ async function start() {
   { const n = (st.pendingRequests || 0) + (st.inboxNew || 0) + (st.suggestions || 0) + (st.bookRequests || 0) + (st.crossLinks || 0) + (st.reports || 0); $('#adminBtn').textContent = n ? `Administrar (${n})` : 'Administrar'; }
   $('#how').hidden = isGuest();
   $('#addBtn').hidden = !canWrite();
+  $('#extraBtns').hidden = isGuest();
+  $('#livroLink').href = BASE + '/livro';
   await load();
+  loadPergunta(); loadFotos();
 }
 
 async function load() {
   try {
     const d = await api('/api/tree');
     people = Object.fromEntries(d.people.map(p => [p.id, p]));
-    notes = d.notes; files = d.files; media = d.media || []; relatoLinks = d.relatoLinks || []; crossLinks = d.crossLinks || {};
+    notes = d.notes; files = d.files; media = d.media || []; versions = d.versions || []; cozinha = d.cozinha || []; relatoLinks = d.relatoLinks || []; crossLinks = d.crossLinks || {};
     userNames = Object.fromEntries(d.users.map(u => [u.id, u.name]));
     me = d.me;
     const n = d.people.length;
@@ -314,6 +320,35 @@ document.addEventListener('click', async e => {
   try { const r = await api(`/api/cross-link/${encodeURIComponent(b.dataset.xlascend)}/ascendancy`); box.innerHTML = `<ul class="notes">${ascendHtml(r.ascendancy)}</ul>`; }
   catch (err) { box.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
 });
+// Versões da família: as guardadas na tabela e as antigas que vieram dos relatos em nota
+// ("Outra versão de nascimento: 1947 (fonte). Mantido "1946"."). Nada é descartado.
+const VFIELD = { birth: 'Nascimento', birth_place: 'Local de nascimento', death: 'Falecimento', death_place: 'Local de falecimento', marriage: 'Casamento', marriage_place: 'Local do casamento', father: 'Pai', mother: 'Mãe', name: 'Nome', outro: 'Outra coisa' };
+const VKEY = Object.fromEntries(Object.entries(VFIELD).map(([k, v]) => [norm(v), k]));
+const NOTA_OUTRA = /^Outra versão de (.+?): ([\s\S]*?)(?: \(([^()]*)\))?\. Mantido "([\s\S]*)"\.$/;
+const NOTA_ANTES = /^Versão anterior de (.+?): ([\s\S]*)\. Trocado por "([\s\S]*)" no lote(?: \(([^()]*)\))?\.$/;
+const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+function versoesDe(p) {
+  const list = versions.filter(v => v.personId === p.id).map(v => ({ ...v, label: VFIELD[v.field] || v.field })), fromNotes = new Set();
+  for (const n of notes.filter(n => n.personId === p.id && n.kind !== 'memory')) {
+    const a = n.text.match(NOTA_OUTRA), b = !a && n.text.match(NOTA_ANTES), m = a || b; if (!m) continue;
+    const key = VKEY[norm(m[1])];
+    list.push({ note: n.id, field: key || 'n:' + norm(m[1]), label: key ? VFIELD[key] : cap(m[1]), value: m[2], teller: a ? (m[3] || '') : 'estava na ficha antes', createdBy: n.createdBy, createdAt: n.createdAt });
+    fromNotes.add(n.id);
+  }
+  return { list, fromNotes };
+}
+const fieldNow = (p, f) => ({ birth: p.birth, birth_place: p.birthPlace, death: p.death, death_place: p.deathPlace, marriage: p.marriage, marriage_place: p.marriagePlace, name: p.name, father: P(p.fatherId)?.name, mother: P(p.motherId)?.name })[f] || '';
+// Quem contou o valor que está na ficha: a linha das Fontes ("• Local de nascimento: relato da tia Dilma").
+const fonteDe = (p, label) => { const l = String(p.sources || '').split('\n').filter(x => norm(x).startsWith('• ' + norm(label))).pop(); return l ? l.replace(/^•\s*[^:]*:\s*/, '') : ''; };
+function versoesHtml(p, vs, ed) {
+  if (!vs.length) return '';
+  const groups = new Map(); for (const v of vs) groups.set(v.field, [...(groups.get(v.field) || []), v]);
+  const canRm = v => !!me && !isGuest() && v.id && (me.role === 'admin' || (canWrite() && v.createdBy === me.id) || (!!p.managedBy && p.managedBy === me.id));
+  return `<h4>Versões da família (${vs.length}) ${sayBtn('sec:versoes')}</h4><ul class="versoes">${[...groups].map(([f, list]) => {
+    const cur = fieldNow(p, f), src = cur ? fonteDe(p, list[0].label) : '';
+    return `<li><span class="vf">${esc(list[0].label)}</span><ul>${cur ? `<li class="vmain">Na ficha: ${esc(cur)}${src ? ` <small>(segundo ${esc(src)})</small>` : ''}</li>` : ''}${list.map(v => `<li>${esc(v.value)}${v.teller ? ` <small>(segundo ${esc(v.teller)})</small>` : ''}${v.id && ed && !['father', 'mother', 'outro'].includes(v.field) ? ` · <button type="button" class="link" data-veruse="${v.id}">usar esta na ficha</button>` : ''}${canRm(v) ? ` · <button type="button" class="link" data-verrm="${v.id}">remover</button>` : ''}</li>`).join('')}</ul></li>`;
+  }).join('')}</ul>`;
+}
 function renderRecord() {
   const p = P(focus), slip = $('#slip'), kin = $('#kin');
   if (!p) { slip.innerHTML = '<p class="none">Procure ou escolha uma pessoa na lista abaixo.</p>'; kin.innerHTML = ''; return; }
@@ -329,7 +364,8 @@ function renderRecord() {
   const mD = p.marriage || back?.marriage || '', mP = p.marriagePlace || back?.marriagePlace || '';
   const marr = (mD || mP) ? [mD, mP].filter(Boolean).join(' · ') + (sp ? ' (com ' + sp.name + ')' : '') : '';
   const mine = x => !!me && !isGuest() && (me.role === 'admin' || (canWrite() && x.createdBy === me.id) || (!!p.managedBy && p.managedBy === me.id));
-  const info = pn.filter(n => n.kind !== 'memory'), mem = pn.filter(n => n.kind === 'memory');
+  const vers = versoesDe(p), info = pn.filter(n => n.kind !== 'memory' && !vers.fromNotes.has(n.id)), mem = pn.filter(n => n.kind === 'memory');
+  const pc = cozinha.filter(c => c.personId === p.id);
   const pm = media.filter(m => m.personId === p.id);
   const isImg = f => /^image\/(jpeg|png|webp)$/.test(f.mime);
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -343,7 +379,8 @@ function renderRecord() {
   const ascendToggle = ed ? `<p class="note">Pais e avós: ${p.ascendPublic ? '<b>visíveis para quem descer dela em outro livro</b>, se um dia ligarem os livros' : '<b>só para esta família</b>'} · <button type="button" class="link" data-act="ascendpub" data-to="${p.ascendPublic ? 0 : 1}">${p.ascendPublic ? 'tornar só desta família' : 'liberar para descendentes de outro livro'}</button></p>` : '';
   slip.innerHTML = `<div class="phead">${avatar}<div><h3 class="person">${esc(dn(p, nickOf(p) || p.name))} ${sayBtn('person')}</h3><p class="nick">${nickOf(p) ? esc(p.name) : '&nbsp;'}</p></div></div>
   ${photoToggle}${ascendToggle}
-  <dl>${row('Nascimento', p.birth)}${row('Local', p.birthPlace)}${row('Casamento', marr)}${row('Falecimento', p.death)}${row('Local', p.deathPlace)}${row('Descendentes', DESC[p.descendants])}${row('Cor/raça', COLOR[p.color])}${row('Origem/etnia', p.origin)}${row('Histórias', p.notes, 1)}${row('Fontes', p.sources, 1)}</dl>
+  <dl>${row('Outros apelidos', outrosApelidos(p).join(', '))}${row('Nascimento', p.birth)}${row('Local', p.birthPlace)}${row('Casamento', marr)}${row('Falecimento', p.death)}${row('Local', p.deathPlace)}${row('Descendentes', DESC[p.descendants])}${row('Cor/raça', COLOR[p.color])}${row('Origem/etnia', p.origin)}${row('Histórias', p.notes, 1)}${row('Fontes', p.sources, 1)}</dl>
+  ${p.restricted ? '' : versoesHtml(p, vers.list, ed)}
   ${me && !isGuest() ? (myPerson() === p.id ? '<p class="mine">Esta pessoa é você. Para corrigir as suas datas, toque em <b>Editar meus dados</b>. <button type="button" class="link" data-act="notme">não sou eu</button></p>' : !myPerson() ? '<div class="actions small"><button type="button" class="primary" data-act="isme">Esta pessoa sou eu</button></div>' : '') : ''}
   ${p.restricted ? `<p class="hint">${p.private ? 'Esta pessoa pediu para ocultar os dados dela.' : 'Esta pessoa é menor de idade.'} Você vê só o nome e as ligações de família.</p>` : ''}
   ${me && !isGuest() && (isSelfP(p) || me.role === 'admin') && !isDead(p) ? `<p class="note">${p.private ? '<b>Dados ocultos:</b> os outros membros veem só o nome e as ligações.' : 'Os membros da família veem os dados desta ficha.'} <button type="button" class="link" data-act="private" data-to="${p.private ? 0 : 1}">${p.private ? 'mostrar de novo' : (isSelfP(p) ? 'ocultar meus dados' : 'ocultar os dados')}</button></p>` : ''}
@@ -353,7 +390,7 @@ function renderRecord() {
   ${p.living ? '<p class="none">Dados de pessoas vivas (datas, lugares, fotos e lembranças) ficam visíveis só para quem tem convite.</p>' : ''}
   ${canContribute() ? `<div class="actions">${canWrite() ? '<button type="button" class="primary" data-act="note">+ Acrescentar informação</button>' : ''}<button type="button"${canWrite() ? '' : ' class="primary"'} data-act="memory">+ Deixar uma lembrança</button><button type="button" data-act="files">+ Fotos e documentos</button><button type="button" data-act="link">+ Vídeo ou link</button>${canWrite() && canRecord() ? '<button type="button" class="micbtn" data-act="voice">Contar falando</button>' : ''}</div>` : ''}
   ${!ed && isDead(p) && canContribute() && !isGuest() ? '<div class="actions small"><button type="button" data-act="kinask">Corrigir dados</button></div><div id="kinMsg"></div>' : ''}
-  ${canWrite() || ed ? `<div class="actions small">${ed ? `<button type="button"${isSelfP(p) ? ' class="primary"' : ''} data-act="edit">${isSelfP(p) ? 'Editar meus dados' : 'Editar'}</button>` : ''}${canWrite() ? (p.fatherId || p.motherId ? '<button type="button" data-act="sibling">+ Irmão ou irmã</button>' : '') + '<button type="button" data-act="child">+ Filho ou filha</button><button type="button" data-act="spouse">+ Cônjuge</button>' : ''}${canWrite() ? '<button type="button" data-act="crosslink">Esta pessoa está em outro livro?</button>' : ''}${ownsP(p) ? '<button type="button" class="danger" data-act="del">Excluir</button>' : ''}</div>` : ''}
+  ${canWrite() || ed ? `<div class="actions small">${ed ? `<button type="button"${isSelfP(p) ? ' class="primary"' : ''} data-act="edit">${isSelfP(p) ? 'Editar meus dados' : 'Editar'}</button>` : ''}${canWrite() ? (p.fatherId || p.motherId ? '<button type="button" data-act="sibling">+ Irmão ou irmã</button>' : '') + '<button type="button" data-act="child">+ Filho ou filha</button><button type="button" data-act="spouse">+ Cônjuge</button>' + (p.restricted ? '' : '<button type="button" data-act="versao">+ Outra versão</button>') : ''}${canWrite() ? '<button type="button" data-act="crosslink">Esta pessoa está em outro livro?</button>' : ''}${ownsP(p) ? '<button type="button" class="danger" data-act="del">Excluir</button>' : ''}</div>` : ''}
   ${p.living ? '' : `<h4>Fotos e documentos (${pf.length}) ${sayBtn('sec:fotos')}</h4>
   ${pf.length ? `<div class="docs">${pf.map(f => `<div class="doc${f.id === p.photoFileId ? ' main' : ''}"><button type="button" class="thumb${f.mime === 'application/pdf' ? ' pdf' : ''}" data-view="${esc(f.id)}" ${isImg(f) ? `style="background-image:url('${BASE}/api/files/${encodeURIComponent(f.id)}')"` : ''} aria-label="Abrir ${esc(f.name)}">${f.mime === 'application/pdf' ? 'PDF' : /hei[cf]/.test(f.mime) ? 'HEIC' : ''}</button><small title="${esc(f.caption || f.name)}">${esc(f.caption || f.name)}</small>${f.doc ? '<small class="docb" title="Só o administrador vê">documento · só você vê</small>' : ''}${f.id === p.photoFileId ? '<small class="star">foto principal</small>' : ed && isImg(f) && !f.doc ? `<button type="button" class="link" data-mainphoto="${esc(f.id)}">usar como foto principal</button>` : ''}${me.role === 'admin' && f.mime !== 'application/pdf' ? `<button type="button" class="link" data-docflag="${esc(f.id)}" data-to="${f.doc ? 0 : 1}">${f.doc ? 'liberar como foto' : 'marcar como documento'}</button>` : ''}${mine(f) ? `<button type="button" class="link" data-rmfile="${esc(f.id)}">remover</button>` : ''}${f.createdBy !== me?.id && me && !isGuest() ? `<button type="button" class="link" data-report="file" data-target="${esc(f.id)}">denunciar</button>` : ''}</div>`).join('')}</div>` : '<p class="none">Nenhum ainda.</p>'}
   <h4>Vídeos e links (${pm.length}) ${sayBtn('sec:videos')}</h4>
@@ -361,6 +398,7 @@ function renderRecord() {
   ${pa.length ? `<h4>Conversas gravadas (${pa.length}) ${sayBtn('sec:audios')}</h4><ul class="audios">${pa.map(f => `<li><audio controls preload="none" src="${BASE}/api/files/${encodeURIComponent(f.id)}"></audio><small>${esc(f.caption || 'Conversa gravada')} · ${esc(fmtDate(f.createdAt))}${mine(f) ? ` · <button type="button" class="link" data-rmfile="${esc(f.id)}">remover</button>` : ''}</small></li>`).join('')}</ul>` : ''}
   <h4>Lembranças da família (${mem.length}) ${sayBtn('sec:memorias')}</h4>
   ${mem.length ? noteList(mem) : '<p class="none">Nenhuma ainda. Conte uma história, uma lembrança ou algo que você aprendeu com esta pessoa.</p>'}
+  ${pc.length ? `<h4>Cozinha e ditados (${pc.length}) ${sayBtn('sec:cozinha')}</h4><ul class="mlinks">${pc.map(c => `<li><button type="button" class="link" data-coz="${c.id}">${esc(c.title)}</button><small>${esc({ receita: 'receita', ditado: 'ditado', musica: 'música' }[c.kind] || '')}</small></li>`).join('')}</ul>` : ''}
   <h4>Informações da família (${info.length}) ${sayBtn('sec:info')}</h4>
   ${info.length ? noteList(info) : '<p class="none">Nenhuma ainda.</p>'}`}
   ${me && !isGuest() ? `<p class="note">Algo falso, ofensivo ou exposto sem autorização nesta ficha? <button type="button" class="link" data-report="person" data-target="${esc(p.id)}">Denunciar ao administrador</button></p>` : ''}
@@ -405,6 +443,9 @@ document.addEventListener('click', async e => {
   const g = e.target.closest('[data-go]'); if (g) { closeAll(); go(g.dataset.go); return; }
   const v = e.target.closest('[data-view]'); if (v) { openViewer(v.dataset.view); return; }
   const rv = e.target.closest('[data-relato]'); if (rv) { openRelato(rv.dataset.relato); return; }
+  const vu = e.target.closest('[data-veruse]'); if (vu) { if (await confirmBtn(vu)) { await api(`/api/versions/${vu.dataset.veruse}/use`, { method: 'POST' }).catch(err => alertStatus(err)); load(); } return; }
+  const vr = e.target.closest('[data-verrm]'); if (vr) { if (await confirmBtn(vr)) { await api('/api/versions/' + vr.dataset.verrm, { method: 'DELETE' }).catch(err => alertStatus(err)); load(); } return; }
+  const cz = e.target.closest('[data-coz]'); if (cz) { openCozinha(Number(cz.dataset.coz)); return; }
   const rn = e.target.closest('[data-rmnote]'); if (rn) { if (await confirmBtn(rn)) { await api('/api/notes/' + rn.dataset.rmnote, { method: 'DELETE' }).catch(err => alertStatus(err)); load(); } return; }
   const rl = e.target.closest('[data-rmlink]'); if (rl) { if (await confirmBtn(rl)) { await api('/api/media-links/' + rl.dataset.rmlink, { method: 'DELETE' }).catch(err => alertStatus(err)); load(); } return; }
   const mp = e.target.closest('[data-mainphoto]'); if (mp) { await api(`/api/people/${encodeURIComponent(focus)}/photo`, { method: 'PUT', body: { fileId: mp.dataset.mainphoto } }).catch(err => alertStatus(err)); load(); return; }
@@ -428,6 +469,7 @@ document.addEventListener('click', async e => {
   if (a.dataset.act === 'link') openLink(p.id);
   if (a.dataset.act === 'files') openFiles(p.id);
   if (a.dataset.act === 'voice') openVoice(p.id);
+  if (a.dataset.act === 'versao') openVersao(p.id);
   if (a.dataset.act === 'private') { api(`/api/people/${encodeURIComponent(p.id)}/private`, { method: 'PUT', body: { on: a.dataset.to === '1' } }).then(load).catch(err => alertStatus(err)); return; }
   if (a.dataset.act === 'photopub') { api(`/api/people/${encodeURIComponent(p.id)}/public-settings`, { method: 'PUT', body: { photoPublic: a.dataset.to === '1' } }).then(load).catch(err => alertStatus(err)); return; }
   if (a.dataset.act === 'ascendpub') { api(`/api/people/${encodeURIComponent(p.id)}/public-settings`, { method: 'PUT', body: { ascendPublic: a.dataset.to === '1' } }).then(load).catch(err => alertStatus(err)); return; }
@@ -490,7 +532,10 @@ function search(alts, falar) {
   if (!terms.length) { res.style.display = 'none'; return; }
   // Ordem por proximidade (public/som.js): nome igual, depois começa assim, depois tem as palavras,
   // depois soa parecido (Vilza = Wilsa), por último quem só tem o texto no lugar ou nas anotações.
-  const r = Som.ordenar(terms, Object.values(people).map(p => ({ ...p, resto: [p.birthPlace, p.deathPlace, p.origin, COLOR[p.color], p.notes].join(' ') }))).slice(0, 30);
+  // Cada apelido conta: "Gabiru" e "Fi de Zé da Venda" acham a mesma pessoa (fica a melhor nota de cada um).
+  const seen = new Set();
+  const r = Som.ordenar(terms, Object.values(people).flatMap(p => { const resto = [p.birthPlace, p.deathPlace, p.origin, COLOR[p.color], p.notes].join(' '); return apelidos(p).map(nick => ({ ...p, nick, resto })); }))
+    .filter(x => !seen.has(x.p.id) && seen.add(x.p.id)).slice(0, 30);
   const soa = x => x.nota === 2.5 || (x.nota >= 5 && x.nota < 20);
   const nome = r.filter(x => x.nota < 20), lugar = r.filter(x => x.nota >= 20);
   // Cada nome com a foto (ou as iniciais) e um alto-falante que fala o nome: quem não lê ouve e toca no certo.
@@ -537,7 +582,7 @@ qMic.addEventListener('click', () => {
 });
 
 /* ---------- formulário de pessoa ---------- */
-const FIELDS = ['name', 'given', 'nick', 'sex', 'birth', 'birthPlace', 'death', 'deathPlace', 'fatherId', 'motherId', 'spouseId', 'marriage', 'marriagePlace', 'descendants', 'color', 'origin', 'notes', 'sources'];
+const FIELDS = ['name', 'given', 'nick', 'nicks', 'sex', 'birth', 'birthPlace', 'death', 'deathPlace', 'fatherId', 'motherId', 'spouseId', 'marriage', 'marriagePlace', 'descendants', 'color', 'origin', 'notes', 'sources'];
 const DESC = { nao_teve: 'Não teve descendentes', nao_deixou: 'Não deixou descendentes' };
 const COLOR = { branca: 'Branca', preta: 'Preta', parda: 'Parda', amarela: 'Amarela', indigena: 'Indígena' };
 const dlg = $('#dlg'), form = $('#form');
@@ -1300,6 +1345,13 @@ function sayText(key, btn) {
     'dlg:link': () => 'Aqui você guarda o link de um vídeo ou de uma página sobre esta pessoa, por exemplo do YouTube ou do WhatsApp. Cole o link e toque em Salvar.',
     'dlg:files': () => 'Aqui você manda fotos e documentos desta pessoa. Toque em escolher arquivos e escolha as fotos no celular. Documentos, como certidões e carteiras, só o administrador vê. Depois toque em Enviar.',
     'dlg:env': () => 'Aqui você coloca na árvore uma conversa com um parente. Se não quiser escrever, toque em Gravar falando e conte tudo falando.',
+    pergunta: () => pergunta ? `Pergunta da semana. ${pergunta.pergunta} ${pergunta.sobre || ''} Se você sabe, toque em Eu sei, vou contar${canWrite() && canRecord() ? ', ou em Contar falando' : ''}.` : '',
+    'sec:versoes': () => { const v = p ? versoesDe(p).list : []; return [[`Aqui ficam as versões diferentes que a família contou sobre ${nm}. Todas ficam guardadas.`, head], ...v.map(x => [`${x.label}: ${x.value}${x.teller ? ', segundo ' + x.teller : ''}.`, null])]; },
+    'sec:cozinha': () => { const l = p ? cozinha.filter(c => c.personId === p.id) : []; return `Receitas, ditados e músicas que ${nm} ensinou: ${l.map(c => c.title).join(', ')}. Toque num nome para ver.`; },
+    'dlg:versao': () => 'Aqui você guarda uma versão diferente do que está na ficha. Escolha o que é diferente, por exemplo o local de nascimento, escreva a outra versão e quem contou. Depois toque em Salvar. A versão da ficha continua guardada.',
+    'dlg:fotos': () => `Aqui ficam fotos antigas sem nome. ${fotos.length ? 'Tem ' + fotos.length + '.' : 'Ainda não tem nenhuma.'} Se você reconhece alguém, escolha a pessoa ou escreva quem é, e toque em Responder.${canWrite() && canRecord() ? ' Ou toque em Responder falando.' : ''} Para pôr uma foto, toque em Pôr uma foto sem nome.`,
+    'dlg:cozinha': () => `Aqui ficam as receitas, os ditados e as músicas da família. ${cozItems.length ? 'Tem ' + cozItems.length + ': ' + cozItems.map(c => c.title).join(', ') + '.' : 'Ainda não tem nada.'} Para acrescentar, toque em Acrescentar.`,
+    'dlg:mapa': () => `Este é o mapa dos lugares da família. Cada bolinha é uma cidade onde alguém nasceu, casou ou faleceu. Toque numa bolinha para ver quem. ${$('#mapRouteText').textContent ? $('#mapRouteText').textContent : ''}`,
     'dlg:voice': () => 'Aqui você conta falando. Toque no botão Gravar e fale o que você lembra: nomes, apelidos, lugares, datas e histórias. Quando terminar, toque em Parar. Depois toque em Enviar. A gravação vai para o administrador da árvore, que coloca na árvore.'
   };
   // Tios e primos (seções recolhíveis): o nome da seção e quem está nela.
@@ -1318,7 +1370,7 @@ document.addEventListener('click', e => {
 // Grava no próprio navegador (MediaRecorder) e manda para o administrador. Até 20 minutos por gravação.
 const canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 const MAX_REC = 20 * 60;
-let rec = null, recStream = null, recChunks = [], recBlob = null, recStartAt = 0, recSecs = 0, recTick = null;
+let voiceNote = '', rec = null, recStream = null, recChunks = [], recBlob = null, recStartAt = 0, recSecs = 0, recTick = null;
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function recReset() {
   if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); }
@@ -1328,8 +1380,9 @@ function recReset() {
   $('#vcDone').hidden = true; $('#vcRec').hidden = false; $('#vcRec').classList.remove('on'); $('#vcRecLabel').textContent = 'Gravar'; $('#vcTime').textContent = '0:00';
   $('#vcErr').textContent = ''; $('#vcSend').disabled = false;
 }
-function openVoice(pid) {
+function openVoice(pid, note) {
   if (!canWrite()) return;
+  voiceNote = note || ''; // ex.: "Pergunta da semana: ..." ou "Foto sem nome ...": vai junto para o administrador
   recReset(); $('#vcOk').hidden = true;
   $('#vcPerson').innerHTML = '<option value="">Ninguém em especial</option>' + Object.values(people).sort(byName).map(q => `<option value="${esc(q.id)}">${esc(q.name)}${nickOf(q) ? ' (' + esc(nickOf(q)) + ')' : ''}</option>`).join('');
   $('#vcPerson').value = P(pid) ? pid : '';
@@ -1362,7 +1415,7 @@ $('#vcAgain').addEventListener('click', recReset);
 $('#vcSend').addEventListener('click', async () => {
   if (!recBlob || !recBlob.size) { $('#vcErr').textContent = 'A gravação ficou vazia. Toque em Gravar de novo.'; return; }
   const ext = /mp4|aac/.test(recBlob.type) ? 'm4a' : /ogg/.test(recBlob.type) ? 'ogg' : 'webm';
-  const fd = new FormData(); fd.append('audio', recBlob, 'conversa.' + ext); fd.append('personId', $('#vcPerson').value); fd.append('seconds', String(recSecs));
+  const fd = new FormData(); fd.append('audio', recBlob, 'conversa.' + ext); fd.append('personId', $('#vcPerson').value); fd.append('seconds', String(recSecs)); if (voiceNote) fd.append('note', voiceNote);
   $('#vcSend').disabled = true; $('#vcErr').textContent = '';
   try {
     await api('/api/audios', { method: 'POST', body: fd });
@@ -1392,6 +1445,194 @@ $('#audList').addEventListener('click', async e => {
       await api(`/api/admin/audios/${f.dataset.audficha}/ficha`, { method: 'POST', body: { personId: pid } }); await loadAudios(); await load();
     }
   } catch (err) { $('#aErr').textContent = err.message; }
+});
+
+/* ---------- versões da família ---------- */
+const verdlg = $('#verdlg'), verform = $('#verform'); let verPerson = null;
+function openVersao(pid) {
+  if (!canWrite() || !P(pid)) return;
+  verPerson = pid; verform.reset(); $('#verErr').textContent = '';
+  $('#verTitle').textContent = 'Outra versão sobre ' + P(pid).name;
+  verdlg.showModal(); verform.elements.value.focus();
+}
+verform.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = verform.elements;
+  try { await api(`/api/people/${encodeURIComponent(verPerson)}/versions`, { method: 'POST', body: { field: f.field.value, value: f.value.value, teller: f.teller.value } }); verdlg.close(); await load(); }
+  catch (err) { $('#verErr').textContent = err.message; }
+});
+
+/* ---------- pergunta da semana ---------- */
+let pergunta = null;
+async function loadPergunta() {
+  pergunta = null; $('#pergunta').hidden = true;
+  if (!me || isGuest()) return;
+  try { pergunta = (await api('/api/pergunta')).pergunta; } catch { return; }
+  if (!pergunta || !P(pergunta.personId)) return;
+  $('#pgText').textContent = pergunta.pergunta; $('#pgSobre').textContent = pergunta.sobre || '';
+  $('#pgVoice').hidden = !(canWrite() && canRecord());
+  $('#pgOther').hidden = me.role !== 'admin';
+  $('#pergunta').hidden = false;
+}
+$('#pgSee').addEventListener('click', () => pergunta && go(pergunta.personId));
+$('#pgAnswer').addEventListener('click', () => {
+  if (!pergunta) return;
+  go(pergunta.personId); openNote(pergunta.personId, canWrite() ? 'info' : 'memory');
+  nform.elements.text.value = pergunta.pergunta + ' ';
+});
+$('#pgVoice').addEventListener('click', () => pergunta && openVoice(pergunta.personId, 'Pergunta da semana: ' + pergunta.pergunta));
+$('#pgOther').addEventListener('click', async () => { try { await api('/api/admin/pergunta/outra', { method: 'POST' }); await loadPergunta(); } catch (err) { alertStatus(err); } });
+
+/* ---------- quem é esse na foto? ---------- */
+let fotos = [];
+const personOpts = (sel, empty) => `<option value="">${esc(empty)}</option>` + Object.values(people).sort(byName).map(q => `<option value="${esc(q.id)}"${q.id === sel ? ' selected' : ''}>${esc(q.name)}${nickOf(q) ? ' (' + esc(nickOf(q)) + ')' : ''}</option>`).join('');
+async function loadFotos() {
+  if (!me || isGuest()) return;
+  try { fotos = (await api('/api/fotos-sem-nome')).fotos; } catch { fotos = []; }
+  $('#fotosBtn').textContent = 'Quem é esse na foto?' + (fotos.length ? ` (${fotos.length})` : '');
+  renderFotos();
+}
+function renderFotos() {
+  const adm = me && me.role === 'admin';
+  $('#fotoList').innerHTML = fotos.length ? `<div class="fotos">${fotos.map(f => `<div class="foto" data-foto="${esc(f.id)}">
+    <img src="${BASE}/api/files/${encodeURIComponent(f.id)}" alt="Foto sem nome${f.caption ? ': ' + esc(f.caption) : ''}" loading="lazy">
+    ${f.caption ? `<p>${esc(f.caption)}</p>` : ''}<p class="note">Enviada por ${esc(f.byName)}, ${esc(fmtDate(f.createdAt))}${f.createdBy === me.id || adm ? ` · <button type="button" class="link" data-rmfoto="${esc(f.id)}">remover</button>` : ''}</p>
+    ${f.answers.length ? `<ul class="notes">${f.answers.map(a => `<li>${P(a.personId) ? `<button type="button" class="link" data-go="${esc(a.personId)}">${esc(P(a.personId).name)}</button>${a.text ? ': ' : ''}` : ''}${esc(a.text)}<small>${esc(a.byName)}, ${esc(fmtDate(a.createdAt))}</small></li>`).join('')}</ul>` : '<p class="none">Ninguém respondeu ainda.</p>'}
+    <form data-fotoans="${esc(f.id)}"><select name="personId" aria-label="Quem é, na árvore">${personOpts('', 'Quem é? (se está na árvore)')}</select><input name="text" maxlength="1000" placeholder="O que você sabe (ex.: é a tia Dilma, no casamento dela)" autocomplete="off"><div class="actions small"><button type="submit" class="primary">Responder</button>${canWrite() && canRecord() ? `<button type="button" class="micbtn" data-fotovoz="${esc(f.id)}">Responder falando</button>` : ''}</div></form>
+    ${adm ? `<form data-fotolink="${esc(f.id)}"><select name="personId" aria-label="De quem é a ficha">${personOpts((f.answers.find(a => a.personId) || {}).personId, 'De quem é a ficha?')}</select><div class="actions small"><button type="submit">Pôr na ficha</button></div></form>` : ''}
+  </div>`).join('')}</div>` : '<p class="none">Nenhuma foto sem nome por enquanto.</p>';
+}
+$('#fotosBtn').addEventListener('click', async () => { closeAll(); $('#fotoErr').textContent = ''; $('#fotosdlg').showModal(); await loadFotos(); });
+$('#fotoform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fd = new FormData(e.target); $('#fotoErr').textContent = 'Enviando…';
+  try { await api('/api/fotos-sem-nome', { method: 'POST', body: fd }); e.target.reset(); $('#fotoErr').textContent = ''; $('#fotoAddBox').open = false; await loadFotos(); }
+  catch (err) { $('#fotoErr').textContent = err.message; }
+});
+$('#fotoList').addEventListener('submit', async e => {
+  const ans = e.target.closest('[data-fotoans]'), lk = e.target.closest('[data-fotolink]'); if (!ans && !lk) return;
+  e.preventDefault();
+  try {
+    if (ans) await api(`/api/fotos-sem-nome/${encodeURIComponent(ans.dataset.fotoans)}/respostas`, { method: 'POST', body: { personId: ans.elements.personId.value, text: ans.elements.text.value } });
+    if (lk) { if (!lk.elements.personId.value) throw new Error('Escolha de quem é a ficha.'); await api(`/api/fotos-sem-nome/${encodeURIComponent(lk.dataset.fotolink)}/ligar`, { method: 'POST', body: { personId: lk.elements.personId.value } }); await load(); }
+    await loadFotos();
+  } catch (err) { $('#fotoErr').textContent = err.message; }
+});
+$('#fotoList').addEventListener('click', async e => {
+  const v = e.target.closest('[data-fotovoz]'); if (v) { const f = fotos.find(x => x.id === v.dataset.fotovoz); openVoice('', 'Foto sem nome' + (f && f.caption ? ' (' + f.caption + ')' : '') + ' · ' + v.dataset.fotovoz); return; }
+  const r = e.target.closest('[data-rmfoto]'); if (r && await confirmBtn(r)) { await api('/api/files/' + encodeURIComponent(r.dataset.rmfoto), { method: 'DELETE' }).catch(err => { $('#fotoErr').textContent = err.message; }); await loadFotos(); }
+});
+
+/* ---------- cozinha e ditados ---------- */
+let cozItems = [], cozEditing = null;
+const COZK = { receita: 'Receitas', ditado: 'Ditados e expressões', musica: 'Músicas e cantigas' };
+async function openCozinha(alvo) {
+  closeAll(); $('#cozform').hidden = true; $('#cozErr').textContent = ''; $('#cozdlg').showModal();
+  try { cozItems = (await api('/api/cozinha')).items; } catch (err) { $('#cozList').innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
+  renderCozinha(alvo);
+}
+function renderCozinha(alvo) {
+  const own = c => me.role === 'admin' || c.createdBy === me.id;
+  $('#cozList').innerHTML = cozItems.length ? Object.keys(COZK).map(k => { const l = cozItems.filter(c => c.kind === k); return l.length ? `<h3 class="cozk">${COZK[k]} (${l.length})</h3>` + l.map(c => `<div class="cozi${c.id === alvo ? ' alvo' : ''}" id="coz-${c.id}"><h4>${esc(c.title)}</h4>${P(c.personId) ? `<p class="note">Ensinado por <button type="button" class="link" data-go="${esc(c.personId)}">${esc(P(c.personId).name)}</button></p>` : ''}${c.hasPhoto ? `<img src="${BASE}/api/cozinha/${c.id}/foto" alt="" loading="lazy">` : ''}${c.text ? `<p class="cozt">${esc(c.text)}</p>` : ''}<p class="note">${esc(who(c.createdBy))}, ${esc(fmtDate(c.createdAt))}${own(c) ? ` · <button type="button" class="link" data-cozedit="${c.id}">mudar</button> · <button type="button" class="link" data-cozrm="${c.id}">tirar</button>` : ''}</p></div>`).join('') : ''; }).join('') : '<p class="none">Nada ainda. Que tal a receita mais famosa da família?</p>';
+  if (alvo) { const el = $('#coz-' + alvo); if (el) el.scrollIntoView({ block: 'center' }); }
+}
+function cozForm(c) {
+  const f = $('#cozform'); f.reset(); cozEditing = c ? c.id : null; $('#cozErr').textContent = '';
+  $('#cozFormTitle').textContent = c ? 'Mudar' : 'Acrescentar';
+  f.elements.personId.innerHTML = personOpts(c ? c.personId : (P(focus) && isDead(P(focus)) ? focus : ''), 'Quem ensinou? (se quiser)');
+  if (c) { f.elements.kind.value = c.kind; f.elements.title.value = c.title; f.elements.text.value = c.text; }
+  f.hidden = false; f.elements.title.focus();
+}
+$('#cozBtn').addEventListener('click', () => openCozinha());
+$('#cozNew').addEventListener('click', () => cozForm(null));
+$('#cozCancel').addEventListener('click', () => { $('#cozform').hidden = true; });
+$('#cozform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fd = new FormData(e.target); if (!e.target.elements.foto.files.length) fd.delete('foto');
+  try {
+    await api(cozEditing ? '/api/cozinha/' + cozEditing : '/api/cozinha', { method: cozEditing ? 'PUT' : 'POST', body: fd });
+    e.target.hidden = true; cozItems = (await api('/api/cozinha')).items; renderCozinha(); load();
+  } catch (err) { $('#cozErr').textContent = err.message; }
+});
+$('#cozList').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-cozedit]'); if (ed) { cozForm(cozItems.find(c => c.id === Number(ed.dataset.cozedit))); $('#cozform').scrollIntoView({ block: 'start' }); return; }
+  const rm = e.target.closest('[data-cozrm]'); if (rm && await confirmBtn(rm)) { try { await api('/api/cozinha/' + rm.dataset.cozrm, { method: 'DELETE' }); cozItems = (await api('/api/cozinha')).items; renderCozinha(); load(); } catch (err) { $('#cozErr').textContent = err.message; } }
+});
+
+/* ---------- mapa dos lugares ---------- */
+// Leaflet (servido pelo próprio site) com o mapa do OpenStreetMap. Cada cidade das fichas vira um
+// ponto; o tamanho cresce com o número de pessoas. O caminho mostra, geração por geração, de onde
+// vieram os antepassados da pessoa da ficha até onde ela nasceu.
+const placeKey = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+let leaflet = null, mapObj = null, mapLayer = null, mapData = null, mapTimer = null;
+function loadLeaflet() {
+  if (leaflet) return leaflet;
+  leaflet = new Promise((ok, fail) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/vendor/leaflet/leaflet.css'; document.head.appendChild(css);
+    const js = document.createElement('script'); js.src = '/vendor/leaflet/leaflet.js'; js.onload = () => ok(window.L); js.onerror = () => { leaflet = null; fail(new Error('O mapa não carregou.')); }; document.head.appendChild(js);
+  });
+  return leaflet;
+}
+const GEN = ['', 'Pais', 'Avós', 'Bisavós', 'Trisavós', 'Tetravós'];
+async function openMapa() {
+  closeAll(); $('#mapdlg').showModal(); $('#mapInfo').textContent = 'Carregando o mapa…';
+  const p = P(focus); $('#mapRouteLabel').textContent = p ? `Mostrar o caminho da família de ${callName(p)}, geração por geração` : 'Mostrar o caminho da família';
+  try { await loadLeaflet(); mapData = await api('/api/mapa'); } catch (err) { $('#mapInfo').textContent = err.message; return; }
+  drawMapa();
+}
+function drawMapa() {
+  const L = window.L, pos = {}; for (const pl of mapData.places) if (pl.lat != null) pos[pl.key] = pl;
+  if (!mapObj) {
+    mapObj = L.map('mapa', { scrollWheelZoom: false }).setView([-15, -45], 4);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(mapObj);
+  }
+  setTimeout(() => mapObj.invalidateSize(), 0);
+  if (mapLayer) mapLayer.remove();
+  mapLayer = L.layerGroup().addTo(mapObj);
+  // Quem nasceu, casou ou faleceu em cada lugar
+  const at = {};
+  const add = (place, p, what) => { const k = placeKey(place); if (!k || !pos[k]) return; (at[k] ||= []).push([p, what]); };
+  for (const p of Object.values(people)) { add(p.birthPlace, p, 'nasceu'); add(p.marriagePlace, p, 'casou'); add(p.deathPlace, p, 'faleceu'); }
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#C45E3A';
+  const green = getComputedStyle(document.documentElement).getPropertyValue('--green').trim() || '#6E7B4A';
+  const pts = [];
+  for (const [k, list] of Object.entries(at)) {
+    const pl = pos[k], ll = [pl.lat, pl.lon]; pts.push(ll);
+    const html = `<b>${esc(pl.name)}</b><ul>${list.slice(0, 40).map(([p, w]) => `<li><button type="button" class="link" data-go="${esc(p.id)}">${esc(p.name)}</button> ${w}</li>`).join('')}</ul>${list.length > 40 ? `<p>e mais ${list.length - 40}</p>` : ''}`;
+    L.circleMarker(ll, { radius: 6 + Math.min(14, Math.sqrt(list.length) * 2.5), color, weight: 2, fillColor: color, fillOpacity: .55 }).bindPopup(html).bindTooltip(`${pl.name} (${list.length})`).addTo(mapLayer);
+  }
+  // Caminho: de cada antepassado (onde nasceu) até o filho (onde nasceu), por geração.
+  const p = P(focus), lines = [], byGen = [];
+  if (p && $('#mapRoute').checked) {
+    let gen = [p.id];
+    for (let g = 0; g < 6 && gen.length; g++) {
+      byGen[g] = gen.map(P).filter(Boolean);
+      const next = [];
+      for (const id of gen) { const c = P(id); for (const par of [c.fatherId, c.motherId].map(P).filter(Boolean)) { next.push(par.id); const a = pos[placeKey(par.birthPlace)], b = pos[placeKey(c.birthPlace)]; if (a && b && a !== b) lines.push([[a.lat, a.lon], [b.lat, b.lon]]); } }
+      gen = next;
+    }
+    for (const l of lines) L.polyline(l, { color: green, weight: 3, opacity: .8, dashArray: '6 6' }).addTo(mapLayer);
+  }
+  const route = byGen.map((list, g) => [g, list.filter(q => q.birthPlace)]).filter(([, l]) => l.length).reverse();
+  $('#mapRouteText').innerHTML = p && $('#mapRoute').checked && route.length > 1 ? `<h4>De onde veio a família de ${esc(callName(p))}</h4><ol>${route.map(([g, l]) => `<li><b>${g ? GEN[g] || g + 'ª geração' : esc(callName(p))}:</b> ${[...new Set(l.map(q => q.birthPlace))].map(esc).join(', ')}</li>`).join('')}</ol>` : '';
+  if (pts.length) mapObj.fitBounds(pts, { padding: [30, 30], maxZoom: 9 });
+  const semPos = mapData.places.filter(pl => pl.lat == null);
+  $('#mapInfo').textContent = pts.length ? `${pts.length} lugar${pts.length > 1 ? 'es' : ''} da família no mapa. Toque num ponto para ver quem nasceu, casou ou faleceu ali.` : 'Ainda não há lugares no mapa. Os lugares vêm das fichas (local de nascimento, casamento e falecimento).';
+  if (mapData.pending) $('#mapInfo').textContent += ` Procurando mais ${mapData.pending} lugar${mapData.pending > 1 ? 'es' : ''}…`;
+  if (!mapData.enabled && mapData.pending) $('#mapInfo').textContent += ' (a busca de lugares está desligada neste servidor)';
+  $('#mapFix').innerHTML = me.role === 'admin' && semPos.length ? `<h4>Lugares que o mapa não achou (${semPos.length})</h4><p class="note">Escreva de um jeito mais completo, com o estado e o país, e toque em Procurar.</p>${semPos.map(pl => `<form class="inline" data-mapfix="${esc(pl.name)}"><span>${esc(pl.name)}</span><input name="q" value="${esc(pl.name)}" maxlength="200" aria-label="Lugar"><button type="submit">Procurar</button></form>`).join('')}` : '';
+  clearTimeout(mapTimer);
+  if (mapData.pending && mapData.enabled && $('#mapdlg').open) mapTimer = setTimeout(async () => { try { mapData = await api('/api/mapa'); drawMapa(); } catch {} }, 8000);
+}
+$('#mapBtn').addEventListener('click', openMapa);
+$('#mapRoute').addEventListener('change', () => mapData && drawMapa());
+$('#mapdlg').addEventListener('close', () => clearTimeout(mapTimer));
+// Os balões do mapa param o clique antes de chegar na página: o nome da pessoa é tratado aqui.
+$('#mapa').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { e.stopPropagation(); closeAll(); go(g.dataset.go); } }, true);
+$('#mapFix').addEventListener('submit', async e => {
+  const f = e.target.closest('[data-mapfix]'); if (!f) return; e.preventDefault();
+  try { const r = await api('/api/admin/mapa/corrigir', { method: 'POST', body: { name: f.dataset.mapfix, query: f.elements.q.value } }); if (!r.found) throw new Error('Ainda não achei. Tente com a cidade, o estado e o país.'); mapData = await api('/api/mapa'); drawMapa(); }
+  catch (err) { $('#mapInfo').textContent = err.message; }
 });
 
 function renderAll() {

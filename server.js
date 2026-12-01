@@ -60,7 +60,7 @@ app.use((req, res, next) => {
     'X-Robots-Tag': 'noindex, nofollow',
     'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()', // microfone: gravar conversa falando
     'Cross-Origin-Opener-Policy': 'same-origin',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
   });
   if (COOKIE_SECURE) res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
@@ -166,7 +166,7 @@ function isMinor(p) {
 // O que os outros membros veem de quem é menor ou pediu para ocultar os dados: nome, apelido e ligações (e o ano, para o menor).
 function restrictedPerson(p, keepYear) {
   const y = (String(p.birth || '').match(/\d{4}/) || [''])[0];
-  return { id: p.id, name: p.name, given: p.given, nick: p.nick, sex: p.sex, fatherId: p.fatherId, motherId: p.motherId, spouseId: p.spouseId,
+  return { id: p.id, name: p.name, given: p.given, nick: p.nick, nicks: p.nicks, sex: p.sex, fatherId: p.fatherId, motherId: p.motherId, spouseId: p.spouseId,
     birth: keepYear ? y : '', restricted: true, private: p.private, photoFileId: '', createdBy: p.createdBy, managedBy: p.managedBy };
 }
 // Pode ver os detalhes desta pessoa? (mesma regra da árvore)
@@ -179,7 +179,7 @@ function canSeeDetails(req, row) {
 }
 function guestPerson(p) {
   if (isDeceased(p)) return { ...p, createdBy: null };
-  return { id: p.id, name: p.name, given: p.given, nick: p.nick, sex: p.sex, fatherId: p.fatherId, motherId: p.motherId, spouseId: p.spouseId, living: true, createdBy: null };
+  return { id: p.id, name: p.name, given: p.given, nick: p.nick, nicks: p.nicks, sex: p.sex, fatherId: p.fatherId, motherId: p.motherId, spouseId: p.spouseId, living: true, createdBy: null };
 }
 const needWriter = (req, res, next) => req.user && req.user.role !== 'viewer' ? next() : res.status(403).json({ error: 'Seu acesso é só de leitura.' });
 const needAdmin = (req, res, next) => req.user && req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Só o administrador pode fazer isso.' });
@@ -299,7 +299,7 @@ const NOTIFY = {
   'escolheu foto principal': 'trocou a foto de perfil', 'adicionou pessoa': 'cadastrou',
   'removeu informação': 'removeu uma informação', 'removeu link': 'removeu um link', 'removeu arquivo': 'removeu uma foto ou documento'
 };
-const FIELD_LBL = { name: 'nome', given: 'primeiro nome', nick: 'apelido', sex: 'sexo', birth: 'nascimento', birth_place: 'local de nascimento', death: 'falecimento', death_place: 'local de falecimento', father_id: 'pai', mother_id: 'mãe', spouse_id: 'cônjuge', marriage: 'casamento', marriage_place: 'local do casamento', descendants: 'descendentes', notes: 'histórias', sources: 'fontes', color: 'cor/raça', origin: 'origem/etnia' };
+const FIELD_LBL = { name: 'nome', given: 'primeiro nome', nick: 'apelido', nicks: 'outros apelidos', sex: 'sexo', birth: 'nascimento', birth_place: 'local de nascimento', death: 'falecimento', death_place: 'local de falecimento', father_id: 'pai', mother_id: 'mãe', spouse_id: 'cônjuge', marriage: 'casamento', marriage_place: 'local do casamento', descendants: 'descendentes', notes: 'histórias', sources: 'fontes', color: 'cor/raça', origin: 'origem/etnia' };
 function notifyKin(req, action, pid, detail) {
   const p = db.prepare('SELECT id,name FROM people WHERE id=?').get(pid); if (!p) return;
   const nm = id => { const q = id && db.prepare('SELECT name FROM people WHERE id=?').get(id); return q ? q.name : (id || 'vazio'); };
@@ -344,7 +344,7 @@ function sendDigest(nowMs = Date.now()) {
 }
 
 // ---------- utilidades ----------
-const FIELDS = ['name', 'given', 'nick', 'sex', 'birth', 'birth_place', 'death', 'death_place', 'father_id', 'mother_id', 'spouse_id', 'marriage', 'marriage_place', 'descendants', 'notes', 'sources', 'color', 'origin'];
+const FIELDS = ['name', 'given', 'nick', 'nicks', 'sex', 'birth', 'birth_place', 'death', 'death_place', 'father_id', 'mother_id', 'spouse_id', 'marriage', 'marriage_place', 'descendants', 'notes', 'sources', 'color', 'origin'];
 const COLORS = ['', 'branca', 'preta', 'parda', 'amarela', 'indigena'];
 const MAP = { birthPlace: 'birth_place', deathPlace: 'death_place', fatherId: 'father_id', motherId: 'mother_id', spouseId: 'spouse_id', marriagePlace: 'marriage_place' };
 function clean(body) {
@@ -352,7 +352,8 @@ function clean(body) {
   for (const [k, v] of Object.entries(body || {})) {
     const col = MAP[k] || k;
     if (!FIELDS.includes(col)) continue;
-    out[col] = String(v ?? '').trim().slice(0, col === 'notes' ? 5000 : col === 'sources' ? 2000 : 200);
+    out[col] = String(v ?? '').trim().slice(0, col === 'notes' ? 5000 : col === 'sources' ? 2000 : col === 'nicks' ? 600 : 200);
+    if (col === 'nicks') out[col] = out[col].split(/\n|;/).map(x => x.trim()).filter(Boolean).join('\n');
   }
   if ('sex' in out && !['', 'm', 'f'].includes(out.sex)) out.sex = '';
   if ('color' in out && !COLORS.includes(out.color)) out.color = '';
@@ -364,7 +365,7 @@ const newId = name => `${slug(name)}-${crypto.randomBytes(3).toString('hex')}`;
 const now = () => new Date().toISOString();
 function personOut(p) {
   return {
-    id: p.id, name: p.name, given: p.given || '', nick: p.nick, sex: p.sex, birth: p.birth, birthPlace: p.birth_place,
+    id: p.id, name: p.name, given: p.given || '', nick: p.nick, nicks: p.nicks || '', sex: p.sex, birth: p.birth, birthPlace: p.birth_place,
     death: p.death, deathPlace: p.death_place, fatherId: p.father_id, motherId: p.mother_id,
     spouseId: p.spouse_id, marriage: p.marriage || '', marriagePlace: p.marriage_place || '', descendants: p.descendants || '', private: !!p.private, minorOk: !!p.minor_ok, notes: p.notes, sources: p.sources, color: p.color || '', origin: p.origin || '', photoFileId: p.photo_file_id || '', photoPublic: !!p.photo_public, ascendPublic: !!p.ascend_public, createdBy: p.created_by,
     createdAt: p.created_at, updatedAt: p.updated_at
@@ -611,6 +612,9 @@ app.get('/api/me/export', needUser, (req, res) => {
     fotos_e_documentos: db.prepare('SELECT id,person_id,original_name,mime,size,caption,created_at FROM files WHERE created_by=?').all(u.id),
     links: db.prepare('SELECT id,person_id,url,title,created_at FROM media_links WHERE created_by=?').all(u.id),
     conversas_gravadas: db.prepare('SELECT id,person_id,mime,size,seconds,note,created_at FROM audios WHERE created_by=?').all(u.id),
+    versoes_da_familia: db.prepare('SELECT id,person_id,field,value,teller,created_at FROM versions WHERE created_by=?').all(u.id),
+    respostas_sobre_fotos: db.prepare('SELECT id,file_id,text,person_id,created_at FROM photo_answers WHERE created_by=?').all(u.id),
+    cozinha_e_ditados: db.prepare('SELECT id,kind,title,text,person_id,created_at FROM cozinha WHERE created_by=?').all(u.id),
     avisos: db.prepare('SELECT text,created_at FROM notifications WHERE user_id=?').all(u.id),
     historico: db.prepare('SELECT action,target,at FROM activity WHERE user_id=? ORDER BY id').all(u.id)
   };
@@ -772,7 +776,8 @@ app.get('/api/tree', needUserOrGuest, async (req, res) => {
     });
   }
   const files = db.prepare('SELECT id,person_id personId,original_name name,mime,size,caption,doc,profile,created_by createdBy,created_at createdAt FROM files ORDER BY created_at').all()
-    .filter(f => canSeeDoc(req, { doc: f.doc }) && (!hiddenIds.has(f.personId) || f.createdBy === req.user?.id)).map(f => ({ ...f, doc: !!f.doc, profile: !!f.profile }));
+    .filter(f => f.personId && canSeeDoc(req, { doc: f.doc }) && (!hiddenIds.has(f.personId) || f.createdBy === req.user?.id)).map(f => ({ ...f, doc: !!f.doc, profile: !!f.profile }));
+  const versions = db.prepare('SELECT id,person_id personId,field,value,teller,created_by createdBy,created_at createdAt FROM versions ORDER BY id').all();
   const users = db.prepare("SELECT id,name FROM users UNION ALL SELECT id, name || ' (conta removida)' FROM removed_users").all();
   // Relatos que citam cada pessoa (só para quem pode editar; os relatos são privados).
   const relatoLinks = req.user && req.user.role !== 'viewer' ? db.prepare(`SELECT rp.person_id personId, r.id relatoId, r.fonte, r.data, rp.hidden FROM relato_people rp JOIN relatos r ON r.id=rp.relato_id WHERE rp.hidden=0 OR (rp.hidden=1 AND ?) ORDER BY r.data`).all(req.user.role === 'admin' ? 1 : 0) : [];
@@ -786,6 +791,7 @@ app.get('/api/tree', needUserOrGuest, async (req, res) => {
       notes: notes.filter(n => dead.has(n.personId)).map(anon),
       files: files.filter(f => dead.has(f.personId)).map(f => ({ ...anon(f), name: f.caption || 'documento' })),
       media: media.filter(m => dead.has(m.personId)).map(anon),
+      versions: versions.filter(v => dead.has(v.personId)).map(anon),
       users: [],
       me: { id: null, name: 'Visitante', role: 'guest' }
     });
@@ -794,7 +800,8 @@ app.get('/api/tree', needUserOrGuest, async (req, res) => {
   // Selo de ligação com outro livro (se o hub não responder a tempo, a árvore carrega sem o selo).
   let crossLinks = {};
   try { const r = await callHub('GET', '/_hub/cross-link/book?code=' + encodeURIComponent(BOOK_CODE)); if (r.status === 200) crossLinks = r.body.links || {}; } catch { /* hub indisponível agora */ }
-  res.json({ people, notes: notes.filter(visible), files, media: media.filter(visible), users, relatoLinks, crossLinks, me: req.user });
+  const cozinha = db.prepare('SELECT id,kind,title,person_id personId FROM cozinha ORDER BY title').all().filter(c => !c.personId || !hiddenIds.has(c.personId));
+  res.json({ people, notes: notes.filter(visible), files, media: media.filter(visible), versions: versions.filter(visible), cozinha, users, relatoLinks, crossLinks, me: req.user });
 });
 
 // Cada conta pode dizer quem ela é na árvore.
@@ -825,6 +832,7 @@ function revertSelfChanges(uid, pid) {
     // o que a conta acrescentou na ficha depois de se identificar sai
     n += db.prepare('DELETE FROM notes WHERE person_id=? AND created_by=? AND created_at>=?').run(pid, uid, since).changes;
     n += db.prepare('DELETE FROM media_links WHERE person_id=? AND created_by=? AND created_at>=?').run(pid, uid, since).changes;
+    n += db.prepare('DELETE FROM versions WHERE person_id=? AND created_by=? AND created_at>=?').run(pid, uid, since).changes;
     for (const f of db.prepare('SELECT * FROM files WHERE person_id=? AND created_by=? AND created_at>=?').all(pid, uid, since)) {
       db.prepare('DELETE FROM files WHERE id=?').run(f.id); db.prepare("UPDATE people SET photo_file_id='' WHERE photo_file_id=?").run(f.id); n++;
       fs.mkdirSync(TRASH_DIR, { recursive: true });
@@ -1181,6 +1189,284 @@ app.delete('/api/files/:id', needUser, (req, res) => {
   fs.mkdirSync(TRASH_DIR, { recursive: true });
   try { fs.renameSync(path.join(UPLOAD_DIR, path.basename(f.stored_name)), path.join(TRASH_DIR, path.basename(f.stored_name))); } catch { /* arquivo já não existe */ }
   res.json({ ok: true });
+});
+
+// ---------- versões da família ----------
+// Quando os parentes contam diferente, cada versão fica guardada com quem contou e aparece na ficha:
+// "Segundo tia Dilma, nasceu em Catuji. Segundo Sebastião, em Itaipé." Nada é descartado.
+const VERSION_FIELDS = { birth: 'nascimento', birth_place: 'local de nascimento', death: 'falecimento', death_place: 'local de falecimento', marriage: 'casamento', marriage_place: 'local do casamento', father: 'pai', mother: 'mãe', name: 'nome', outro: 'outra coisa' };
+// Pode ver os dados desta pessoa? Visitante: só de quem já faleceu. Conta: a mesma regra da ficha.
+function canSeePerson(req, row) {
+  if (!row) return false;
+  if (req.guest && !req.user) return isDeceased(personOut(row));
+  return canSeeDetails(req, row);
+}
+app.post('/api/people/:id/versions', needWriter, (req, res) => {
+  const p = db.prepare('SELECT * FROM people WHERE id=?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+  if (!canSeeDetails(req, p)) return res.status(403).json({ error: 'Os dados desta pessoa estão ocultos.' });
+  const field = String(req.body.field || ''), value = String(req.body.value || '').trim().slice(0, 300);
+  const teller = String(req.body.teller || '').trim().slice(0, 120) || req.user.name;
+  if (!VERSION_FIELDS[field]) return res.status(400).json({ error: 'Escolha o que é diferente (nascimento, lugar...).' });
+  if (!value) return res.status(400).json({ error: 'Escreva a outra versão.' });
+  const id = db.prepare('INSERT INTO versions(person_id,field,value,teller,created_by,created_at) VALUES(?,?,?,?,?,?)').run(p.id, field, value, teller, req.user.id, now()).lastInsertRowid;
+  log(req, 'acrescentou informação', p.id, { text: `Outra versão de ${VERSION_FIELDS[field]}: ${value} (segundo ${teller})` });
+  res.json({ ok: true, id });
+});
+app.delete('/api/versions/:id', needUser, (req, res) => {
+  const v = db.prepare('SELECT * FROM versions WHERE id=?').get(Number(req.params.id));
+  if (!v) return res.status(404).json({ error: 'Não encontrada.' });
+  if (!canRemoveOn(req, v.created_by, v.person_id)) return res.status(403).json({ error: 'Só quem escreveu ou o administrador tira uma versão.' });
+  log(req, 'removeu versão', v.person_id, v); // fica a cópia no histórico
+  db.prepare('DELETE FROM versions WHERE id=?').run(v.id);
+  res.json({ ok: true });
+});
+// Usar esta versão na ficha: o valor que estava vira uma versão (não some) e esta passa a ser a principal.
+app.post('/api/versions/:id/use', needUser, (req, res) => {
+  const v = db.prepare('SELECT * FROM versions WHERE id=?').get(Number(req.params.id));
+  if (!v) return res.status(404).json({ error: 'Não encontrada.' });
+  const p = db.prepare('SELECT * FROM people WHERE id=?').get(v.person_id);
+  if (!p) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+  if (!canManagePerson(req, p) || (req.user.role === 'viewer' && !isSelf(req, p))) return res.status(403).json({ error: 'Só quem cuida desta ficha ou o administrador escolhe a versão principal.' });
+  if (!(v.field in p) || ['father', 'mother', 'outro'].includes(v.field)) return res.status(400).json({ error: 'Esta versão não tem um campo na ficha. Para trocar pai ou mãe, use Editar.' });
+  const old = p[v.field] || '', label = VERSION_FIELDS[v.field];
+  const src = String(p.sources || '').split('\n').filter(l => norm(l).startsWith('• ' + norm(label))).pop();
+  db.transaction(() => {
+    if (old) db.prepare('INSERT INTO versions(person_id,field,value,teller,created_by,created_at) VALUES(?,?,?,?,?,?)').run(p.id, v.field, old, src ? src.replace(/^•\s*[^:]*:\s*/, '') : 'o que estava na ficha', req.user.id, now());
+    const line = `• ${label[0].toUpperCase() + label.slice(1)}: ${v.teller || 'versão da família'}`;
+    db.prepare(`UPDATE people SET ${v.field}=?, sources=?, updated_at=?, updated_by=? WHERE id=?`).run(v.value, (p.sources ? p.sources + '\n' : '') + line, now(), req.user.id, p.id);
+    db.prepare('DELETE FROM versions WHERE id=?').run(v.id);
+  })();
+  log(req, 'editou pessoa', p.id, { antes: { [v.field]: old }, depois: { [v.field]: v.value } });
+  res.json({ ok: true });
+});
+
+// ---------- "Quem é esse na foto?": fotos antigas sem nome ----------
+// A foto fica sem dono (files.person_id = ''), aberta para o livro inteiro. Quem souber responde,
+// escrevendo ou falando; o administrador liga a foto à ficha certa. Visitante do link não vê.
+const noGuest = (req, res, next) => req.user ? next() : res.status(401).json({ error: 'Entre na sua conta.' });
+app.get('/api/fotos-sem-nome', noGuest, (req, res) => {
+  const fotos = db.prepare("SELECT id,caption,created_by createdBy,created_at createdAt FROM files WHERE person_id='' AND doc=0 AND mime LIKE 'image/%' ORDER BY created_at DESC").all();
+  const ans = db.prepare('SELECT a.id,a.file_id fileId,a.text,a.person_id personId,a.created_by createdBy,a.created_at createdAt,COALESCE(u.name,r.name,\'alguém da família\') byName FROM photo_answers a LEFT JOIN users u ON u.id=a.created_by LEFT JOIN removed_users r ON r.id=a.created_by ORDER BY a.id').all();
+  for (const f of fotos) { f.answers = ans.filter(a => a.fileId === f.id); f.byName = (db.prepare('SELECT name FROM users WHERE id=?').get(f.createdBy) || {}).name || 'alguém da família'; }
+  res.json({ fotos });
+});
+app.post('/api/fotos-sem-nome', noGuest, (req, res) => {
+  upload.array('files', 10)(req, res, async err => {
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? `Arquivo maior que ${MAX_UPLOAD_MB} MB.` : 'Não foi possível enviar.' });
+    const list = (req.files || []).filter(f => f.mimetype !== 'application/pdf');
+    (req.files || []).filter(f => f.mimetype === 'application/pdf').forEach(f => fs.unlink(f.path, () => {}));
+    if (!list.length) return res.status(400).json({ error: 'Escolha uma foto (JPG, PNG ou HEIC).' });
+    const caption = String(req.body.caption || '').trim().slice(0, 500), ids = [];
+    for (const f of list) {
+      const info = await cleanImage(f);
+      if (!info) { fs.unlink(f.path, () => {}); continue; }
+      const fid = crypto.randomBytes(8).toString('hex'); ids.push(fid);
+      db.prepare("INSERT INTO files(id,person_id,stored_name,original_name,mime,size,caption,created_by,created_at,doc,profile) VALUES(?,'',?,?,?,?,?,?,?,0,0)").run(fid, info.filename, String(f.originalname).slice(0, 200), info.mime, info.size, caption, req.user.id, now());
+    }
+    if (!ids.length) return res.status(400).json({ error: 'Não parece ser uma foto.' });
+    log(req, 'enviou foto sem nome', null, { count: ids.length });
+    notifyAdmins(req, 'Foto sem nome', `${req.user.name} pôs ${ids.length > 1 ? ids.length + ' fotos' : 'uma foto'} em "Quem é esse na foto?"${caption ? ': ' + caption : ''}.`, null);
+    res.json({ ok: true, ids });
+  });
+});
+const unknownPhoto = id => db.prepare("SELECT * FROM files WHERE id=? AND person_id=''").get(String(id));
+app.post('/api/fotos-sem-nome/:id/respostas', noGuest, (req, res) => {
+  const f = unknownPhoto(req.params.id); if (!f) return res.status(404).json({ error: 'Foto não encontrada.' });
+  const text = String(req.body.text || '').trim().slice(0, 1000), personId = String(req.body.personId || '');
+  if (personId && !exists(personId)) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+  if (!text && !personId) return res.status(400).json({ error: 'Escreva quem você acha que é.' });
+  db.prepare('INSERT INTO photo_answers(file_id,text,person_id,created_by,created_at) VALUES(?,?,?,?,?)').run(f.id, text, personId, req.user.id, now());
+  const nm = personId && db.prepare('SELECT name FROM people WHERE id=?').get(personId).name;
+  notifyAdmins(req, 'Resposta sobre uma foto', `${req.user.name} respondeu sobre uma foto sem nome: ${[nm, text].filter(Boolean).join(', ')}.`, personId || null);
+  log(req, 'respondeu sobre foto', personId || null, { file: f.id, text });
+  res.json({ ok: true });
+});
+app.post('/api/fotos-sem-nome/:id/ligar', needAdmin, (req, res) => {
+  const f = unknownPhoto(req.params.id); if (!f) return res.status(404).json({ error: 'Foto não encontrada.' });
+  const personId = String(req.body.personId || '');
+  if (!exists(personId)) return res.status(400).json({ error: 'Escolha de quem é a ficha.' });
+  const caption = String(req.body.caption ?? f.caption).trim().slice(0, 500);
+  db.prepare('UPDATE files SET person_id=?, caption=? WHERE id=?').run(personId, caption, f.id);
+  log(req, 'enviou arquivos', personId, { count: 1, fotoSemNome: f.id });
+  res.json({ ok: true });
+});
+
+// ---------- cozinha e ditados ----------
+// Receitas da avó, ditados e músicas, cada um ligado a quem ensinou. Todo mundo com conta vê e
+// acrescenta (como as lembranças); muda ou tira quem escreveu e o administrador.
+const KINDS = { receita: 'Receita', ditado: 'Ditado ou expressão', musica: 'Música ou cantiga' };
+const COZ_DIR = path.join(UPLOAD_DIR, 'cozinha');
+fs.mkdirSync(COZ_DIR, { recursive: true });
+const cozOut = c => ({ id: c.id, kind: c.kind, title: c.title, text: c.text, personId: c.person_id, hasPhoto: !!c.photo, createdBy: c.created_by, createdAt: c.created_at });
+function cozVisible(req, c) {
+  if (!c.person_id) return true;
+  const p = db.prepare('SELECT * FROM people WHERE id=?').get(c.person_id);
+  return !p || canSeeDetails(req, p) || c.created_by === req.user.id;
+}
+app.get('/api/cozinha', noGuest, (req, res) => {
+  res.json({ items: db.prepare('SELECT * FROM cozinha ORDER BY kind, title').all().filter(c => cozVisible(req, c)).map(cozOut) });
+});
+async function cozPhoto(req) {
+  const f = req.file; if (!f) return null;
+  if (f.mimetype === 'application/pdf') { fs.unlink(f.path, () => {}); return { error: 'Escolha uma foto (JPG, PNG ou HEIC).' }; }
+  const info = await cleanImage(f);
+  if (!info) { fs.unlink(f.path, () => {}); return { error: 'Não parece ser uma foto.' }; }
+  fs.renameSync(path.join(UPLOAD_DIR, info.filename), path.join(COZ_DIR, info.filename));
+  return info;
+}
+function cozFields(req, cur) {
+  const kind = String(req.body.kind ?? (cur && cur.kind) ?? ''), title = String(req.body.title ?? (cur && cur.title) ?? '').trim().slice(0, 200);
+  const text = String(req.body.text ?? (cur && cur.text) ?? '').trim().slice(0, 10000), personId = String(req.body.personId ?? (cur && cur.person_id) ?? '');
+  if (!KINDS[kind]) return { error: 'Escolha se é receita, ditado ou música.' };
+  if (!title) return { error: 'Escreva o nome (ex.: Frango da vó Floripes).' };
+  if (personId && !exists(personId)) return { error: 'Pessoa não encontrada.' };
+  return { kind, title, text, personId };
+}
+app.post('/api/cozinha', noGuest, (req, res) => {
+  upload.single('foto')(req, res, async err => {
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? `Foto maior que ${MAX_UPLOAD_MB} MB.` : 'Não foi possível enviar.' });
+    const d = cozFields(req);
+    if (d.error) { if (req.file) fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: d.error }); }
+    const ph = await cozPhoto(req); if (ph && ph.error) return res.status(400).json({ error: ph.error });
+    const id = db.prepare('INSERT INTO cozinha(kind,title,text,person_id,photo,photo_mime,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(d.kind, d.title, d.text, d.personId, ph ? ph.filename : '', ph ? ph.mime : '', req.user.id, now(), now()).lastInsertRowid;
+    log(req, 'deixou lembrança', d.personId || null, { text: `${KINDS[d.kind]}: ${d.title}` });
+    res.json({ ok: true, id });
+  });
+});
+const cozOwns = (req, c) => req.user.role === 'admin' || c.created_by === req.user.id;
+app.put('/api/cozinha/:id', noGuest, (req, res) => {
+  upload.single('foto')(req, res, async err => {
+    if (err) return res.status(400).json({ error: 'Não foi possível enviar.' });
+    const c = db.prepare('SELECT * FROM cozinha WHERE id=?').get(Number(req.params.id));
+    if (!c) { if (req.file) fs.unlink(req.file.path, () => {}); return res.status(404).json({ error: 'Não encontrado.' }); }
+    if (!cozOwns(req, c)) { if (req.file) fs.unlink(req.file.path, () => {}); return res.status(403).json({ error: 'Só quem escreveu ou o administrador muda.' }); }
+    const d = cozFields(req, c);
+    if (d.error) { if (req.file) fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: d.error }); }
+    const ph = await cozPhoto(req); if (ph && ph.error) return res.status(400).json({ error: ph.error });
+    log(req, 'mudou receita ou ditado', c.person_id || null, { antes: c });
+    db.prepare('UPDATE cozinha SET kind=?,title=?,text=?,person_id=?,photo=?,photo_mime=?,updated_at=? WHERE id=?')
+      .run(d.kind, d.title, d.text, d.personId, ph ? ph.filename : c.photo, ph ? ph.mime : c.photo_mime, now(), c.id);
+    res.json({ ok: true });
+  });
+});
+app.delete('/api/cozinha/:id', noGuest, (req, res) => {
+  const c = db.prepare('SELECT * FROM cozinha WHERE id=?').get(Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'Não encontrado.' });
+  if (!cozOwns(req, c)) return res.status(403).json({ error: 'Só quem escreveu ou o administrador tira.' });
+  log(req, 'tirou receita ou ditado', c.person_id || null, c); // cópia no histórico; a foto vai para a lixeira
+  if (c.photo) { fs.mkdirSync(TRASH_DIR, { recursive: true }); try { fs.renameSync(path.join(COZ_DIR, path.basename(c.photo)), path.join(TRASH_DIR, path.basename(c.photo))); } catch {} }
+  db.prepare('DELETE FROM cozinha WHERE id=?').run(c.id);
+  res.json({ ok: true });
+});
+app.get('/api/cozinha/:id/foto', noGuest, (req, res) => {
+  const c = db.prepare('SELECT * FROM cozinha WHERE id=?').get(Number(req.params.id));
+  if (!c || !c.photo || !cozVisible(req, c)) return res.status(404).end();
+  res.set('Content-Type', c.photo_mime || 'image/jpeg').set('Cache-Control', 'private, max-age=86400');
+  res.sendFile(path.join(COZ_DIR, path.basename(c.photo)));
+});
+
+// ---------- pergunta da semana ----------
+// A árvore enxerga os buracos (quem não tem pai ou mãe registrado) e faz uma pergunta por semana
+// para a família. Os parentes diretos daquela pessoa recebem um aviso (e o resumo por e-mail).
+// Primeiro os falecidos e os mais antigos: são as histórias que mais correm risco de se perder.
+const WEEK = 7 * 864e5, WEEK0 = Date.UTC(2026, 0, 5); // segunda-feira
+const weekNo = (ms = Date.now()) => Math.floor((ms - WEEK0) / WEEK);
+function perguntaCandidatos() {
+  const ep = effectiveParents();
+  const off = new Set(db.prepare("SELECT person_id FROM research_leads WHERE status='arquivada'").all().map(r => r.person_id));
+  const skip = new Set(db.prepare("SELECT key FROM settings WHERE key LIKE 'nopergunta:%'").all().map(r => r.key.slice(11)));
+  const yearOf = p => Number((String(p.birth || '').match(/\d{4}/) || [])[0]) || 9999;
+  return db.prepare('SELECT * FROM people').all().map(personOut)
+    .filter(p => ep[p.id] && (!ep[p.id].f || !ep[p.id].m) && !off.has(p.id) && !skip.has(p.id) && !p.private && !isMinor(p))
+    .map(p => ({ p, falta: !ep[p.id].f && !ep[p.id].m ? 'pais' : !ep[p.id].f ? 'pai' : 'mae', dead: isDeceased(p), y: yearOf(p) }))
+    .sort((a, b) => (b.dead - a.dead) || (a.y - b.y) || a.p.name.localeCompare(b.p.name, 'pt'));
+}
+function perguntaTexto(c) {
+  const p = c.p, quem = p.nick ? `${p.name} (${p.nick})` : p.name;
+  const q = c.falta === 'pais' ? `Quem eram os pais de ${quem}?` : c.falta === 'pai' ? `Quem era o pai de ${quem}?` : `Quem era a mãe de ${quem}?`;
+  const y = (String(p.birth || '').match(/\d{4}/) || [])[0];
+  const sobre = [y && `nasceu em ${y}`, p.birthPlace && `em ${p.birthPlace}`].filter(Boolean).join(', ');
+  return { pergunta: q, sobre: sobre ? `${p.name.split(' ')[0]} ${sobre}.` : '' };
+}
+// A pergunta da semana fica guardada; muda na segunda-feira seguinte, ou quando é respondida
+// (a pessoa ganhou pai e mãe) ou o administrador pede outra.
+function perguntaDaSemana(ms = Date.now()) {
+  const cands = perguntaCandidatos(); if (!cands.length) return null;
+  const wk = weekNo(ms); let cur = {}; try { cur = JSON.parse(getSetting('pergunta') || '{}'); } catch {}
+  let c = cur.week === wk && cands.find(x => x.p.id === cur.pid);
+  if (!c) {
+    // a próxima da fila, depois da última que foi perguntada (gira por todas antes de repetir)
+    const asked = new Set(String(getSetting('perguntas_feitas') || '').split(',').filter(Boolean));
+    c = cands.find(x => !asked.has(x.p.id)) || cands[0];
+    if (!cands.some(x => !asked.has(x.p.id))) asked.clear();
+    asked.add(c.p.id); setSetting('perguntas_feitas', [...asked].join(','));
+    setSetting('pergunta', JSON.stringify({ week: wk, pid: c.p.id }));
+    const t = perguntaTexto(c), ep = effectiveParents();
+    const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,NULL,?)');
+    for (const u of db.prepare("SELECT id,person_id FROM users WHERE active=1 AND person_id<>''").all())
+      if (u.person_id !== c.p.id && kinOf(u.person_id, ep).has(c.p.id)) ins.run(u.id, c.p.id, `Pergunta da semana: ${t.pergunta} Se você sabe, conte na ficha (escrevendo ou falando).`, now());
+  }
+  return { personId: c.p.id, falta: c.falta, ...perguntaTexto(c) };
+}
+app.get('/api/pergunta', noGuest, (req, res) => {
+  const q = perguntaDaSemana();
+  res.json({ pergunta: q && (() => { const row = db.prepare('SELECT * FROM people WHERE id=?').get(q.personId); return row && canSeeDetails(req, row) ? q : null; })() });
+});
+app.post('/api/admin/pergunta/outra', needAdmin, (req, res) => {
+  const q = perguntaDaSemana(); if (q) setSetting('nopergunta:' + q.personId, '1');
+  setSetting('pergunta', '{}');
+  res.json({ pergunta: perguntaDaSemana() });
+});
+
+// ---------- mapa dos lugares ----------
+const mapa = require('./src/mapa').create(db, {
+  enabled: process.env.GEOCODER !== 'off',
+  userAgent: `Dequem-genealogia/1.0 (${process.env.DOMAIN || 'familiaduartemelo.de'})`
+});
+app.get('/api/mapa', noGuest, (req, res) => {
+  const out = mapa.list();
+  if (out.pending && out.enabled) mapa.fill().catch(e => console.error('mapa:', e.message)); // procura em segundo plano
+  res.json({ ...out, searching: mapa.isRunning() });
+});
+app.post('/api/admin/mapa/corrigir', needAdmin, async (req, res) => {
+  const key = require('./src/mapa').placeKey(req.body.name), query = String(req.body.query || '').trim().slice(0, 200);
+  if (!key || !query) return res.status(400).json({ error: 'Escreva o lugar de um jeito mais completo (ex.: Catuji, Minas Gerais, Brasil).' });
+  try { const pos = await mapa.fix(key, query); res.json({ ok: true, found: !!pos }); }
+  catch { res.status(502).json({ error: 'O mapa não respondeu agora. Tente de novo daqui a pouco.' }); }
+});
+
+// ---------- livro para imprimir, com QR de voz ----------
+// O administrador abre /livro, confere e salva em PDF pelo navegador (Imprimir > Salvar como PDF).
+// Cada conversa gravada guardada numa ficha ganha um QR: quem aponta o celular ouve a voz original,
+// por um endereço com código secreto (/ouvir/CÓDIGO), sem precisar de conta.
+const listenToken = (fileId, uid) => {
+  const t = db.prepare('SELECT token FROM listen_tokens WHERE file_id=?').get(fileId); if (t) return t.token;
+  const token = crypto.randomBytes(12).toString('base64url');
+  db.prepare('INSERT INTO listen_tokens(token,file_id,created_by,created_at) VALUES(?,?,?,?)').run(token, fileId, uid, now());
+  return token;
+};
+app.get('/livro', async (req, res) => {
+  if (!req.user || req.user.role !== 'admin') return res.redirect(302, BASE + '/entrar');
+  const html = await require('./src/livro').render({
+    db, familyName: familyName(), brand: BRAND, base: BASE, siteUrl: baseUrl(req), personOut, isDeceased, isMinor, effectiveParents,
+    tokenFor: fid => listenToken(fid, req.user.id)
+  });
+  res.set('Cache-Control', 'no-store').type('html').send(html);
+});
+const listenFile = t => { const r = db.prepare('SELECT f.* FROM listen_tokens l JOIN files f ON f.id=l.file_id WHERE l.token=?').get(String(t)); return r && /^audio\//.test(r.mime) ? r : null; };
+app.get('/ouvir/:token', (req, res) => {
+  const f = listenFile(req.params.token);
+  if (!f) return res.status(404).type('html').send('<!DOCTYPE html><meta charset="utf-8"><p>Esta gravação não está mais disponível.</p>');
+  const p = db.prepare('SELECT name FROM people WHERE id=?').get(f.person_id);
+  res.set('Cache-Control', 'no-store').type('html').send(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escHtml(BRAND.name)} · Ouvir</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/livro.css"></head>
+<body class="ouvirpg"><main class="ouvirbox"><img src="/brand/logo.png" alt="" class="brandlogo"><h1>${escHtml(p ? p.name : 'Conversa gravada')}</h1><p>${escHtml(f.caption || 'Conversa gravada')}</p><audio controls preload="metadata" src="${BASE}/ouvir/${encodeURIComponent(req.params.token)}/audio"></audio><p class="note">${escHtml(familyName())} · ${escHtml(BRAND.name)}</p></main></body></html>`);
+});
+app.get('/ouvir/:token/audio', (req, res) => {
+  const f = listenFile(req.params.token); if (!f) return res.status(404).end();
+  res.set('Content-Type', f.mime).set('Cache-Control', 'private, max-age=86400');
+  res.sendFile(path.join(UPLOAD_DIR, path.basename(f.stored_name)));
 });
 
 // ---------- administração ----------
@@ -1677,6 +1963,8 @@ app.post('/api/admin/merge', needAdmin, (req, res) => {
       if (['father_id', 'mother_id', 'spouse_id'].includes(f) && b === keep.id) b = '';
       if (!b || a === b) continue;
       if (f === 'notes' || f === 'sources') { set[f] = a ? a + '\n' + b : b; continue; }
+      // apelidos: o da outra ficha vira mais um apelido, sem repetir
+      if (f === 'nicks' || (f === 'nick' && a)) { const cur = String(set.nicks ?? keep.nicks ?? '').split('\n').filter(Boolean); for (const x of b.split('\n')) if (x && norm(x) !== norm(keep.nick || '') && !cur.some(c => norm(c) === norm(x))) cur.push(x); set.nicks = cur.join('\n'); continue; }
       if (!a) set[f] = b; else diffs.push(`${LBL[f] || f}: "${['father_id', 'mother_id', 'spouse_id'].includes(f) ? nm(b) : b}"`);
     }
     if (!keep.photo_file_id && gone.photo_file_id) set.photo_file_id = gone.photo_file_id;
@@ -1689,7 +1977,7 @@ app.post('/api/admin/merge', needAdmin, (req, res) => {
     db.prepare('UPDATE links SET child_id=? WHERE child_id=?').run(keep.id, gone.id);
     db.prepare('UPDATE links SET parent_id=? WHERE parent_id=?').run(keep.id, gone.id);
     db.prepare('DELETE FROM links WHERE child_id=parent_id').run();
-    for (const t of ['notes', 'files', 'media_links']) db.prepare(`UPDATE ${t} SET person_id=? WHERE person_id=?`).run(keep.id, gone.id);
+    for (const t of ['notes', 'files', 'media_links', 'versions', 'photo_answers', 'cozinha']) db.prepare(`UPDATE ${t} SET person_id=? WHERE person_id=?`).run(keep.id, gone.id);
     db.prepare('INSERT OR IGNORE INTO relato_people(relato_id,person_id,hidden) SELECT relato_id,?,hidden FROM relato_people WHERE person_id=?').run(keep.id, gone.id);
     db.prepare('DELETE FROM relato_people WHERE person_id=?').run(gone.id);
     db.prepare('UPDATE person_aliases SET person_id=? WHERE person_id=?').run(keep.id, gone.id);
@@ -1918,6 +2206,8 @@ app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+js
   ]
 }, null, 2)));
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', setHeaders: res => res.set('Cache-Control', 'no-cache') }));
+// Mapa: a biblioteca Leaflet, servida daqui mesmo (nada de script de outro site).
+app.use('/vendor/leaflet', express.static(path.join(__dirname, 'node_modules', 'leaflet', 'dist'), { setHeaders: res => res.set('Cache-Control', 'public, max-age=86400') }));
 app.get('/familia/:token', (req, res) => {
   const current = getSetting('family_link'), t = String(req.params.token);
   if (current && t.length === current.length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(current))) {

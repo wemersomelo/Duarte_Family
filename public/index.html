@@ -81,6 +81,17 @@
     <button id="askBtn" type="button" hidden>Pedir para participar</button>
   </div>
   <div class="status" id="status">Carregando…</div>
+  <div class="pergunta" id="pergunta" hidden>
+    <p class="pghead"><b>Pergunta da semana</b> <button type="button" class="say" data-say="pergunta" aria-label="Ouvir"></button></p>
+    <p class="pgq" id="pgText"></p>
+    <p class="note" id="pgSobre"></p>
+    <div class="actions small"><button type="button" class="primary" id="pgAnswer">Eu sei, vou contar</button><button type="button" class="micbtn" id="pgVoice" hidden>Contar falando</button><button type="button" id="pgSee">Ver a ficha</button><button type="button" class="link" id="pgOther" hidden>trocar a pergunta</button></div>
+  </div>
+  <div class="extrabtns" id="extraBtns" hidden>
+    <button type="button" id="mapBtn">Mapa dos lugares</button>
+    <button type="button" id="fotosBtn">Quem é esse na foto?</button>
+    <button type="button" id="cozBtn">Cozinha e ditados</button>
+  </div>
   <div class="how" id="how">Clique em uma pessoa para navegar. Use <b>+ Acrescentar informação</b>, <b>+ Deixar uma lembrança</b>, <b>+ Fotos e documentos</b>, <b>+ Vídeo ou link</b> ou os espaços <b>+ Adicionar pai/mãe</b>. Cada pessoa só altera o que ela mesma adicionou. Quando alguém entra com a sua conta e é identificado na árvore, passa a administrar a própria ficha. As fichas de quem já faleceu também podem ser corrigidas pelos parentes diretos (cônjuge, pais, irmãos, filhos, netos e bisnetos).</div>
 </header>
 
@@ -119,6 +130,7 @@
     <div class="grid2">
       <label class="f">Primeiro nome (como aparece na árvore, ex.: Maria Wilsa)<input name="given" maxlength="100" autocomplete="off"></label>
       <label class="f">Como gosta de ser chamado(a) ou é conhecido(a) na família<input name="nick" maxlength="200" placeholder="ex.: Gabiru, Tia Branca, Padrinho Belo" autocomplete="off"></label>
+      <label class="f">Outros apelidos (um por linha)<textarea name="nicks" maxlength="600" rows="2" placeholder="ex.: Fi de Zé da Venda" autocomplete="off"></textarea></label>
       <label class="f">Sexo<select name="sex" autocomplete="off"><option value="">Não informado</option><option value="m">Masculino</option><option value="f">Feminino</option></select></label>
       <div class="f datef"><span>Nascimento</span><input name="birth" maxlength="60" placeholder="ex.: 01/01/1950, 1950, c. 1950" autocomplete="off"></div>
       <label class="f">Local de nascimento<input name="birthPlace" maxlength="200" placeholder="Cidade, UF" autocomplete="off"></label>
@@ -442,6 +454,72 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
   <p class="note">A gravação vai só para o administrador da árvore. Nada muda na árvore sozinho.</p>
 </dialog>
 
+
+<!-- Versões da família -->
+<dialog id="verdlg">
+  <form id="verform">
+    <h2><span id="verTitle">Outra versão</span> <button type="button" class="say" data-say="dlg:versao" aria-label="Ouvir"></button></h2>
+    <p class="note">Quando alguém da família conta diferente, guarde as duas versões. Nada é apagado: as versões ficam lado a lado na ficha, cada uma com quem contou.</p>
+    <label class="f">O que é diferente?<select name="field" required autocomplete="off"><option value="birth">Data de nascimento</option><option value="birth_place">Local de nascimento</option><option value="death">Data de falecimento</option><option value="death_place">Local de falecimento</option><option value="marriage">Data do casamento</option><option value="marriage_place">Local do casamento</option><option value="father">Pai</option><option value="mother">Mãe</option><option value="name">Nome</option><option value="outro">Outra coisa</option></select></label>
+    <label class="f">A outra versão<input name="value" required maxlength="300" placeholder="ex.: Itaipé, MG" autocomplete="off"></label>
+    <label class="f">Segundo quem? (quem contou)<input name="teller" maxlength="120" placeholder="ex.: tia Dilma" autocomplete="off"></label>
+    <div class="err" id="verErr"></div>
+    <div class="actions"><button class="primary" type="submit">Salvar</button><button type="button" class="closeDlg">Cancelar</button></div>
+  </form>
+</dialog>
+
+<!-- Quem é esse na foto? -->
+<dialog id="fotosdlg" class="wide">
+  <div class="admin">
+  <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Quem é esse na foto? <button type="button" class="say" data-say="dlg:fotos" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Fechar</button></div>
+  <p class="note">Fotos antigas sem nome ficam aqui para a família inteira ver. Se você reconhece alguém, responda escrevendo ou falando. O administrador põe a foto na ficha certa.</p>
+  <details class="relmore" id="fotoAddBox"><summary>Pôr uma foto sem nome</summary>
+    <form id="fotoform">
+      <label class="f">Foto<input name="files" type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif" required></label>
+      <label class="f">O que você sabe da foto (lugar, ano, ocasião)<input name="caption" maxlength="500" placeholder="ex.: casamento em Catuji, uns 1960" autocomplete="off"></label>
+      <div class="err" id="fotoErr"></div>
+      <div class="actions"><button class="primary" type="submit">Enviar</button></div>
+    </form>
+  </details>
+  <div id="fotoList"></div>
+  </div>
+</dialog>
+
+<!-- Cozinha e ditados -->
+<dialog id="cozdlg" class="wide">
+  <div class="admin">
+  <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Cozinha e ditados <button type="button" class="say" data-say="dlg:cozinha" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Fechar</button></div>
+  <p class="note">Receitas da família, ditados, expressões e músicas, cada um com quem ensinou.</p>
+  <div class="actions small"><button type="button" class="primary" id="cozNew">+ Acrescentar</button></div>
+  <form id="cozform" hidden>
+    <h3 id="cozFormTitle">Acrescentar</h3>
+    <div class="grid2">
+      <label class="f">O que é<select name="kind" required autocomplete="off"><option value="receita">Receita</option><option value="ditado">Ditado ou expressão</option><option value="musica">Música ou cantiga</option></select></label>
+      <label class="f">Quem ensinou<select name="personId" autocomplete="off"></select></label>
+    </div>
+    <label class="f">Nome<input name="title" required maxlength="200" placeholder="ex.: Frango da vó Floripes" autocomplete="off"></label>
+    <label class="f">Como é (ingredientes e modo de fazer, o ditado, a letra)<textarea name="text" maxlength="10000" rows="6" autocomplete="off"></textarea></label>
+    <label class="f">Foto (se quiser)<input name="foto" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
+    <div class="err" id="cozErr"></div>
+    <div class="actions"><button class="primary" type="submit">Salvar</button><button type="button" id="cozCancel">Cancelar</button></div>
+  </form>
+  <div id="cozList"></div>
+  </div>
+</dialog>
+
+<!-- Mapa dos lugares -->
+<dialog id="mapdlg" class="wide">
+  <div class="admin">
+  <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Mapa dos lugares <button type="button" class="say" data-say="dlg:mapa" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Fechar</button></div>
+  <p class="note" id="mapInfo">Carregando o mapa…</p>
+  <label class="check"><input type="checkbox" id="mapRoute" checked> <span id="mapRouteLabel">Mostrar o caminho da família</span></label>
+  <div id="mapa" class="mapa" role="region" aria-label="Mapa"></div>
+  <div id="mapRouteText"></div>
+  <div id="mapFix"></div>
+  <p class="note">Mapa: © colaboradores do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</p>
+  </div>
+</dialog>
+
 <!-- Administração -->
 <dialog id="adlg" class="wide">
   <div class="admin">
@@ -504,6 +582,11 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
     <details class="asec" data-sec="link"><summary>Link da família (só ver, sem cadastro)</summary>
     <p class="note">Um link único para mandar no grupo da família. Quem abre vê a árvore sem criar conta: dos falecidos aparece tudo; das pessoas vivas, só o nome e as ligações de família. Se o link se espalhar demais, troque: o antigo para de funcionar na hora.</p>
     <div id="famLink"></div>
+    </details>
+    <details class="asec" data-sec="livro"><summary>Livro para imprimir</summary>
+    <p class="note">Um livro com todas as fichas, as versões da família, as histórias, as lembranças, a cozinha e os ditados. Cada conversa gravada guardada numa ficha ganha um QR: quem aponta a câmera do celular ouve a voz de quem contou, sem precisar de conta. Das pessoas vivas aparecem só o nome e as ligações.</p>
+    <p><a class="btn primary" id="livroLink" href="/livro" target="_blank" rel="noopener">Abrir o livro</a></p>
+    <p class="note">Lá, toque em <b>Imprimir</b> e escolha <b>Salvar como PDF</b>. Depois é só levar o PDF a uma gráfica.</p>
     </details>
     <details class="asec" data-sec="familia"><summary>Nome da família</summary>
     <p class="note">Aparece no topo, na tela de entrada e na aba do navegador, abaixo de "Dequem".</p>
