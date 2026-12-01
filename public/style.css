@@ -16,6 +16,7 @@
 --serif:Merriweather,Georgia,"Times New Roman",serif;--sans:Montserrat,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+#main.abrindo{visibility:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
 .band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
 .band.nopad{padding-top:0}
@@ -60,6 +61,16 @@ button.danger{color:var(--danger)}
 #results .simhead{margin:0;padding:10px 14px 6px;font-size:.9em;font-weight:700;color:var(--mute);border-bottom:1px solid var(--line)}
 .status{font-size:14px;margin-top:12px;opacity:.85}
 .how{background:var(--soft);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:14px;max-width:72ch}
+/* "Como usar o site": fechado, ocupa uma linha só; assim a árvore aparece logo no celular. */
+.howbox{display:flex;margin-top:12px;align-items:flex-start;gap:8px;max-width:calc(72ch + 52px)}
+.howbox .how{margin-top:0;flex:1;padding:0 14px}
+.howrow>.howbox{flex:1 1 380px;max-width:none}
+.how>summary{cursor:pointer;list-style:none;font-weight:600;color:inherit;min-height:44px;display:flex;align-items:center;gap:8px}
+.how>summary::-webkit-details-marker{display:none}
+.how>summary::before{content:"▸";color:var(--accent);display:inline-block;transition:transform .15s}
+.how[open]>summary::before{transform:rotate(90deg)}
+.how>p{margin:0 0 12px}
+.howbox>.say{margin-top:4px}
 .chartbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
 .chartbar label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute)}
 .chartbar select{width:auto;min-height:40px;padding:6px 10px}
@@ -400,7 +411,7 @@ html.nosay .say,html.nosay .sayrow{display:none!important}
 h2 .say,h3 .say{font-size:16px}
 h4 .say{width:32px;height:32px;min-height:32px}
 h4 .say::before{width:18px;height:18px}
-.kfold summary .say{width:30px;height:30px;min-height:30px}
+.kfoldbox{position:relative}.kfoldbox>.say{position:absolute;right:0;top:6px;width:36px;height:36px;min-height:36px}.kfoldbox>.kfold>summary{padding-right:44px;min-height:44px}
 .hbrand .say{align-self:center;margin-left:8px}
 header button.say{background:var(--paper);color:var(--accent)}
 .sayrow{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;color:var(--mute)}
@@ -450,6 +461,25 @@ ul.audios small{display:block;color:var(--mute)}
   .bookcode{margin-top:clamp(8px,1.4vh,14px);padding-top:clamp(8px,1.4vh,12px)}
   .authcard .sayrow{margin-bottom:clamp(4px,1vh,12px)}
 }
+/* Letra maior para quem enxerga pouco (auditoria de 1/12/2026): nomes, datas e rótulos.
+   As fontes e as cores são as mesmas; só o tamanho mudou. */
+.card .meta{font-size:14px}
+.card.td .fn{font-size:14px;line-height:17px}
+.card.td.main .fn{font-size:16px;line-height:20px}
+.card.td.empty{font-size:16px}
+.card.v .nm{font-size:15px;line-height:18px}
+.card.v .meta{font-size:13px;line-height:15px}
+.card.v.empty{font-size:15px}
+dt{font-size:15px}
+.note,.by,.notes small,.index button span{font-size:14px}
+.doc small,.doc .link{font-size:14px}
+.klabel{font-size:14px}
+.gen{font-size:14px}
+@media(max-width:699px){
+  .card.td:not(.main) .nm{font-size:15px;line-height:18px}
+  .card.td .fn{font-size:13px;line-height:15px}
+  .card.td:not(.main) .meta{font-size:13px;line-height:15px;letter-spacing:0;white-space:normal}
+}
 /* Pergunta da semana e os botões da família (mapa, fotos sem nome, cozinha), no fim do cabeçalho */
 .pergunta{background:var(--soft);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;margin:14px 0 0;max-width:760px}
 .pergunta p{margin:0 0 4px}
@@ -460,6 +490,8 @@ ul.audios small{display:block;color:var(--mute)}
 .howrow{display:flex;flex-wrap:wrap;gap:0 16px;align-items:flex-start}
 .howrow>.how,.howrow>.pergunta{flex:1 1 380px;margin-top:12px}
 .howrow>.how,.howrow>.pergunta{max-width:none}
+#perguntaCel>.pergunta{margin:16px 0 0}
+#perguntaCel .pergunta .note{color:var(--ink)}
 .extrabtns{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
 /* Mapa, fotos e cozinha: botões pequenos, lado a lado (antes cada um ocupava uma linha no celular) */
 header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-radius:999px}
@@ -509,10 +541,10 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 /* Botões da ficha (Acrescentar informação, Editar, + Filho...) no mesmo padrão dos botões do topo (Mapa, Fotos, Cozinha) */
 .band.nopad .actions > button:not(.link):not(.say),.band.nopad .actions > .btn{min-height:36px;padding:0 12px;font-size:14px;border-radius:999px}
 /* Pergunta da semana: mesmas cores do quadro de instruções em cada tema (no verde e no escuro ficava ilegível) */
-[data-theme="dark"] .pergunta{background:#ffffff12;color:#F8EFE6}
-[data-theme="green"] .pergunta{background:#00000014;border-left-color:#E5A26F;color:#F8EFE6}
-[data-theme="dark"] .pergunta .note,[data-theme="green"] .pergunta .note{color:#F8EFE6;opacity:.85}
-[data-theme="dark"] .pergunta button.link,[data-theme="green"] .pergunta button.link{color:#F8EFE6}
+[data-theme="dark"] header .pergunta{background:#ffffff12;color:#F8EFE6}
+[data-theme="green"] header .pergunta{background:#00000014;border-left-color:#E5A26F;color:#F8EFE6}
+[data-theme="dark"] header .pergunta .note,[data-theme="green"] header .pergunta .note{color:#F8EFE6;opacity:.85}
+[data-theme="dark"] header .pergunta button.link,[data-theme="green"] header .pergunta button.link{color:#F8EFE6}
 [data-theme="dark"] header .pergunta button.primary,[data-theme="green"] header .pergunta button.primary{background:#C45E3A;color:#fff;border-color:#C45E3A}
 /* Subtítulos da ficha com alto-falante (Pais, Cônjuge, Filhos, Irmãos, Tios, Primos...): maiores, para enxergar melhor */
 .kin h4,.slip h4,.kfold>summary{font-size:16px;font-weight:700}

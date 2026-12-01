@@ -6,7 +6,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node test/static.js && node test/migration.js && node test/smoke.js && node test/security.js && node test/books.js && node test/crosslinks.js && node test/guia.js && node test/ouvir.js && node test/som.js && node test/pesquisa.js && node test/familia.js && node test/ui.js"
+    "test": "node test/static.js && node test/migration.js && node test/smoke.js && node test/security.js && node test/books.js && node test/crosslinks.js && node test/guia.js && node test/ouvir.js && node test/som.js && node test/pesquisa.js && node test/familia.js && node test/fotos.js && node test/ui.js"
   },
   "engines": {
     "node": ">=20"

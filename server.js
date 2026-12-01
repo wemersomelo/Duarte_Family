@@ -1153,6 +1153,23 @@ async function cleanImage(f) {
     return toJpeg ? { filename: f.filename, mime: f.mimetype, size: f.size } : null;
   }
 }
+const MINI_DIR = path.join(UPLOAD_DIR, 'mini');
+const miniFazendo = new Map(); // dois pedidos ao mesmo tempo esperam a mesma cópia
+function miniDe(file) {
+  const out = path.join(MINI_DIR, path.basename(file).replace(/\.[a-z0-9]+$/i, '') + '.jpg');
+  if (fs.existsSync(out)) return Promise.resolve(out);
+  if (!fs.existsSync(file)) return Promise.resolve(null);
+  if (miniFazendo.has(out)) return miniFazendo.get(out);
+  fs.mkdirSync(MINI_DIR, { recursive: true });
+  const tmp = out + '.tmp-' + process.pid;
+  const p = sharp(file, { failOn: 'none' }).rotate().resize(480, 480, { fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: '#ffffff' }).jpeg({ quality: 80, mozjpeg: true }).toFile(tmp)
+    .then(() => { fs.renameSync(tmp, out); return out; })
+    .catch(() => { try { fs.unlinkSync(tmp); } catch {} return null; })
+    .finally(() => miniFazendo.delete(out));
+  miniFazendo.set(out, p);
+  return p;
+}
 app.get('/api/files/:id', needUserOrGuest, (req, res) => {
   const f = db.prepare('SELECT * FROM files WHERE id=?').get(req.params.id);
   if (!f) return res.status(404).end();
@@ -1163,6 +1180,16 @@ app.get('/api/files/:id', needUserOrGuest, (req, res) => {
   if (!canSeeDoc(req, f)) return res.status(404).end();
   if (req.user && f.created_by !== req.user.id) { const pr = db.prepare('SELECT * FROM people WHERE id=?').get(f.person_id); if (pr && !canSeeDetails(req, pr)) return res.status(404).end(); }
   const file = path.join(UPLOAD_DIR, path.basename(f.stored_name));
+  // ?mini=1: cópia pequena (bolinhas e miniaturas). A foto do celular tem 2 a 5 MB; a cópia, uns 40 KB.
+  // É feita na primeira vez que alguém pede e fica guardada em uploads/mini. A original não muda.
+  if (req.query.mini && sharp && /^image\/(jpeg|png|webp|gif)$/.test(f.mime)) {
+    return miniDe(file).then(mini => {
+      res.set('Content-Type', mini ? 'image/jpeg' : f.mime);
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Cache-Control', 'private, max-age=86400');
+      res.sendFile(mini || file);
+    });
+  }
   res.set('Content-Type', f.mime);
   res.set('X-Frame-Options', 'SAMEORIGIN');
   res.set('Content-Security-Policy', "frame-ancestors 'self'");

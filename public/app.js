@@ -82,6 +82,8 @@ const fmtDate = s => { try { return new Date(s).toLocaleDateString('pt-BR'); } c
 
 // Livro por código (ex.: /K7P2Q): tudo do livro fica debaixo desse endereço.
 const BASE = (m => m && /^\/[A-Z0-9]{4,8}$/.test(m.content) ? m.content : '')(document.querySelector('meta[name=book-base]'));
+// Cópia pequena da foto (bolinhas e miniaturas): a original, de 2 a 5 MB, só abre quando a pessoa toca nela.
+const miniUrl = id => `${BASE}/api/files/${encodeURIComponent(id)}?mini=1`;
 const PATH = () => location.pathname.slice(BASE.length) || '/';
 async function api(path, opts = {}) {
   if (path.startsWith('/api')) path = BASE + path;
@@ -185,7 +187,10 @@ async function start() {
     if (/link=invalido/.test(location.search)) { $('#authErr').textContent = 'Este link da família não funciona mais. Peça o link novo a quem te enviou.'; history.replaceState(null, '', BASE + '/'); } return; }
   if (m || /^\/entrar\/?$/.test(PATH())) history.replaceState(null, '', BASE + '/');
   me = st.user;
-  $('#auth').hidden = true; $('#main').hidden = false;
+  // A página aparece só depois de a árvore estar desenhada e as letras do site carregadas:
+  // assim nada "pula" de lugar enquanto a pessoa vai tocar num botão. O espaço já é calculado
+  // por baixo (visibility), então as medidas da árvore continuam certas.
+  $('#auth').hidden = true; $('#main').classList.add('abrindo'); $('#main').hidden = false;
   if (st.needsTerms && !isGuest()) $('#termsdlg').showModal();
   $('#whoami').textContent = me.name;
   $('#adminBtn').hidden = me.role !== 'admin';
@@ -199,8 +204,9 @@ async function start() {
   $('#addBtn').hidden = !canWrite();
   $('#extraBtns').hidden = isGuest();
   $('#livroLink').href = BASE + '/livro';
-  await load();
-  loadPergunta(); loadFotos();
+  // A pergunta da semana e o número de fotos sem nome entram antes de a página aparecer: assim nada pula.
+  try { await load(); await Promise.race([Promise.all([document.fonts?.ready, loadPergunta(), loadFotos()]), new Promise(r => setTimeout(r, 1500))]); }
+  finally { $('#main').classList.remove('abrindo'); }
 }
 
 async function load() {
@@ -256,6 +262,11 @@ addEventListener('popstate', () => {
 /* ---------- gráfico de antepassados ---------- */
 const fig = $('#fig');
 const isMobile = () => innerWidth < 700;
+// No celular a Pergunta da semana fica logo depois da árvore (assim a árvore aparece na primeira tela);
+// no computador, no topo, ao lado de "Como usar o site".
+const celMQ = matchMedia('(max-width: 699px)');
+function lugarPergunta() { const pg = $('#pergunta'), alvo = celMQ.matches ? $('#perguntaCel') : $('#how')?.parentElement; if (pg && alvo && pg.parentElement !== alvo) alvo.appendChild(pg); }
+lugarPergunta(); celMQ.addEventListener('change', lugarPergunta);
 // Árvore de cima para baixo: a pessoa procurada no topo e os antepassados descendo.
 // Celular: sempre 3 gerações. Computador: 3, 4 ou 5.
 const vtName = id => String(id).replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^(\d)/, '_$1');
@@ -268,7 +279,7 @@ function drawChart() {
   const slots = 2 ** (G - 1), M = mob ? 4 : 8, GX = mob ? 6 : 10;
   const avail = (fig.parentElement.clientWidth || innerWidth) - 2;
   const CW = Math.max(mob ? 78 : 104, Math.min(200, Math.floor((avail - 2 * M) / slots) - GX));
-  const CH = mob ? 90 : 78, RH = CH + (mob ? 46 : 54), TOP = mob ? 4 : 22;
+  const CH = mob ? 118 : 84, RH = CH + (mob ? 46 : 54), TOP = mob ? 4 : 22;
   const PW = Math.min(avail - 2 * M, mob ? 230 : 300), PH = (mob ? 90 : 92) + (p.photoFileId ? 44 : 0);
   const W = Math.max(slots * (CW + GX) + 2 * M, avail);
   const rowY = g => g === 0 ? TOP : TOP + PH + (mob ? 46 : 54) + (g - 1) * RH;
@@ -283,7 +294,7 @@ function drawChart() {
     const q = P(id); if (!q && !(childId && canWrite())) return;
     if (g > 0) { const mid = cy0 + (y - cy0) / 2; lines += `<path d="M${cx0} ${cy0}V${mid}H${cx}V${y}" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5"/>`; }
     if (q) {
-      const av = q.photoFileId ? `<img class="av" src="${BASE}/api/files/${encodeURIComponent(q.photoFileId)}" alt="" loading="lazy">` : '';
+      const av = q.photoFileId ? `<img class="av" src="${miniUrl(q.photoFileId)}" alt="" loading="lazy">` : '';
       const meta = q.living ? '—' : [yr(q), g === 0 ? q.birthPlace : ''].filter(Boolean).join(' · ');
       // Com apelido: apelido em destaque e o nome na segunda linha. Sem apelido: primeiro nome + sobrenome (completo no computador).
       const full = mob && g > 0 ? shortName(q) : (g === 0 || !mob ? q.name : shortName(q));
@@ -385,7 +396,7 @@ function renderRecord() {
   const noteList = list => list.length ? `<ul class="notes">${list.map(n => `<li>${esc(n.text)}<small>${esc(who(n.createdBy))}, ${esc(fmtDate(n.createdAt))}${mine(n) ? ` · <button type="button" class="link" data-rmnote="${n.id}">remover</button>` : ''}${n.createdBy !== me?.id ? rep('note', n.id) : ''}</small></li>`).join('')}</ul>` : '';
   const initials = (nickOf(p) || p.name || '?').replace(/\([^)]*\)/g, '').trim().split(/\s+/).filter(w => w.length > 2 || /^[A-ZÀ-Ú]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
   const canPhoto = !!ed;
-  const avatar = `<div class="avatar${p.photoFileId ? ' has' : ''}">${p.photoFileId ? `<button type="button" class="pphoto" data-view="${esc(p.photoFileId)}" aria-label="Ampliar a foto"><img src="${BASE}/api/files/${encodeURIComponent(p.photoFileId)}" alt="Foto de ${esc(p.name)}"></button>` : canPhoto ? `<label class="pphoto empty" aria-label="Pôr foto de perfil"><span>${esc(initials)}</span><input type="file" id="photoinput-empty-${esc(p.id)}" accept="image/*" data-profilephoto hidden></label>` : `<div class="pphoto empty"><span>${esc(initials)}</span></div>`}${canPhoto ? `<label class="pcam" title="${p.photoFileId ? 'Trocar a foto de perfil' : 'Pôr foto de perfil'}" aria-label="${p.photoFileId ? 'Trocar a foto de perfil' : 'Pôr foto de perfil'}">+<input type="file" id="photoinput-cam-${esc(p.id)}" accept="image/*" data-profilephoto hidden></label>` : ''}</div>`;
+  const avatar = `<div class="avatar${p.photoFileId ? ' has' : ''}">${p.photoFileId ? `<button type="button" class="pphoto" data-view="${esc(p.photoFileId)}" aria-label="Ampliar a foto"><img src="${miniUrl(p.photoFileId)}" alt="Foto de ${esc(p.name)}"></button>` : canPhoto ? `<label class="pphoto empty" aria-label="Pôr foto de perfil"><span>${esc(initials)}</span><input type="file" id="photoinput-empty-${esc(p.id)}" accept="image/*" data-profilephoto hidden></label>` : `<div class="pphoto empty"><span>${esc(initials)}</span></div>`}${canPhoto ? `<label class="pcam" title="${p.photoFileId ? 'Trocar a foto de perfil' : 'Pôr foto de perfil'}" aria-label="${p.photoFileId ? 'Trocar a foto de perfil' : 'Pôr foto de perfil'}">+<input type="file" id="photoinput-cam-${esc(p.id)}" accept="image/*" data-profilephoto hidden></label>` : ''}</div>`;
   const photoToggle = canPhoto && p.photoFileId ? `<p class="note">Foto de perfil: ${p.photoPublic ? '<b>pública</b> (pode aparecer para outra família, se descobrirem parentesco)' : '<b>só para esta família</b>'} · <button type="button" class="link" data-act="photopub" data-to="${p.photoPublic ? 0 : 1}">${p.photoPublic ? 'tornar só desta família' : 'tornar pública'}</button></p>` : '';
   const ascendToggle = ed ? `<p class="note">Pais e avós: ${p.ascendPublic ? '<b>visíveis para quem descer dela em outro livro</b>, se um dia ligarem os livros' : '<b>só para esta família</b>'} · <button type="button" class="link" data-act="ascendpub" data-to="${p.ascendPublic ? 0 : 1}">${p.ascendPublic ? 'tornar só desta família' : 'liberar para descendentes de outro livro'}</button></p>` : '';
   slip.innerHTML = `<div class="phead">${avatar}<div><h3 class="person">${esc(dn(p, nickOf(p) || p.name))} ${sayBtn('person')}</h3><p class="nick">${nickOf(p) ? esc(p.name) : '&nbsp;'}</p></div></div>
@@ -403,7 +414,7 @@ function renderRecord() {
   ${!ed && isDead(p) && canContribute() && !isGuest() ? '<div class="actions small"><button type="button" data-act="kinask">Corrigir dados</button></div><div id="kinMsg"></div>' : ''}
   ${canWrite() || ed ? `<div class="actions small">${ed ? `<button type="button"${isSelfP(p) ? ' class="primary"' : ''} data-act="edit">${isSelfP(p) ? 'Editar meus dados' : 'Editar'}</button>` : ''}${canWrite() ? (p.fatherId || p.motherId ? '<button type="button" data-act="sibling">+ Irmão ou irmã</button>' : '') + '<button type="button" data-act="child">+ Filho ou filha</button><button type="button" data-act="spouse">+ Cônjuge</button>' + (p.restricted ? '' : '<button type="button" data-act="versao">+ Outra versão</button>') : ''}${canWrite() ? '<button type="button" data-act="crosslink">Esta pessoa está em outro livro?</button>' : ''}${ownsP(p) ? '<button type="button" class="danger" data-act="del">Excluir</button>' : ''}</div>` : ''}
   ${p.living ? '' : `<h4>Fotos e documentos (${pf.length}) ${sayBtn('sec:fotos')}</h4>
-  ${pf.length ? `<div class="docs">${pf.map(f => `<div class="doc${f.id === p.photoFileId ? ' main' : ''}"><button type="button" class="thumb${f.mime === 'application/pdf' ? ' pdf' : ''}" data-view="${esc(f.id)}" ${isImg(f) ? `style="background-image:url('${BASE}/api/files/${encodeURIComponent(f.id)}')"` : ''} aria-label="Abrir ${esc(f.name)}">${f.mime === 'application/pdf' ? 'PDF' : /hei[cf]/.test(f.mime) ? 'HEIC' : ''}</button><small title="${esc(f.caption || f.name)}">${esc(f.caption || f.name)}</small>${f.doc ? '<small class="docb" title="Só o administrador vê">documento · só você vê</small>' : ''}${f.id === p.photoFileId ? '<small class="star">foto principal</small>' : ed && isImg(f) && !f.doc ? `<button type="button" class="link" data-mainphoto="${esc(f.id)}">usar como foto principal</button>` : ''}${me.role === 'admin' && f.mime !== 'application/pdf' ? `<button type="button" class="link" data-docflag="${esc(f.id)}" data-to="${f.doc ? 0 : 1}">${f.doc ? 'liberar como foto' : 'marcar como documento'}</button>` : ''}${mine(f) ? `<button type="button" class="link" data-rmfile="${esc(f.id)}">remover</button>` : ''}${f.createdBy !== me?.id && me && !isGuest() ? `<button type="button" class="link" data-report="file" data-target="${esc(f.id)}">denunciar</button>` : ''}</div>`).join('')}</div>` : '<p class="none">Nenhum ainda.</p>'}
+  ${pf.length ? `<div class="docs">${pf.map(f => `<div class="doc${f.id === p.photoFileId ? ' main' : ''}"><button type="button" class="thumb${f.mime === 'application/pdf' ? ' pdf' : ''}" data-view="${esc(f.id)}" ${isImg(f) ? `style="background-image:url('${miniUrl(f.id)}')"` : ''} aria-label="Abrir ${esc(f.name)}">${f.mime === 'application/pdf' ? 'PDF' : /hei[cf]/.test(f.mime) ? 'HEIC' : ''}</button><small title="${esc(f.caption || f.name)}">${esc(f.caption || f.name)}</small>${f.doc ? '<small class="docb" title="Só o administrador vê">documento · só você vê</small>' : ''}${f.id === p.photoFileId ? '<small class="star">foto principal</small>' : ed && isImg(f) && !f.doc ? `<button type="button" class="link" data-mainphoto="${esc(f.id)}">usar como foto principal</button>` : ''}${me.role === 'admin' && f.mime !== 'application/pdf' ? `<button type="button" class="link" data-docflag="${esc(f.id)}" data-to="${f.doc ? 0 : 1}">${f.doc ? 'liberar como foto' : 'marcar como documento'}</button>` : ''}${mine(f) ? `<button type="button" class="link" data-rmfile="${esc(f.id)}">remover</button>` : ''}${f.createdBy !== me?.id && me && !isGuest() ? `<button type="button" class="link" data-report="file" data-target="${esc(f.id)}">denunciar</button>` : ''}</div>`).join('')}</div>` : '<p class="none">Nenhum ainda.</p>'}
   <h4>Vídeos e links (${pm.length}) ${sayBtn('sec:videos')}</h4>
   ${pm.length ? `<ul class="mlinks">${pm.map(m => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer"><span class="tag">${esc(kindOf(m.url))}</span>${esc(m.title || host(m.url))}</a><small>${esc(host(m.url))} · ${esc(who(m.createdBy))}, ${esc(fmtDate(m.createdAt))}${mine(m) ? ` · <button type="button" class="link" data-rmlink="${m.id}">remover</button>` : ''}${m.createdBy !== me?.id ? rep('media', m.id) : ''}</small></li>`).join('')}</ul>` : '<p class="none">Nenhum ainda.</p>'}
   ${pa.length ? `<h4>Conversas gravadas (${pa.length}) ${sayBtn('sec:audios')}</h4><ul class="audios">${pa.map(f => `<li><audio controls preload="none" src="${BASE}/api/files/${encodeURIComponent(f.id)}"></audio><small>${esc(f.caption || 'Conversa gravada')} · ${esc(fmtDate(f.createdAt))}${mine(f) ? ` · <button type="button" class="link" data-rmfile="${esc(f.id)}">remover</button>` : ''}</small></li>`).join('')}</ul>` : ''}
@@ -421,7 +432,7 @@ function renderRecord() {
   const uncles = parId => P(parId) ? siblingsOf(parId) : [];
   const cousins = parId => { const seen = new Set(); return uncles(parId).flatMap(u => childrenOf(u.id)).filter(c => !skip.has(c.id) && !seen.has(c.id) && seen.add(c.id)); };
   const kids = childrenOf(p.id), descNote = p.descendants ? `<p class="none">${DESC[p.descendants]}.</p>` : '';
-  const fold = (key, label, list) => { sayLists[key] = { label, list }; return `<details class="kfold" data-k="${key}"${kinOpen.has(key) ? ' open' : ''}><summary>${label} (${list.length}) ${sayBtn('kin:' + key)}</summary>${chips(list)}</details>`; };
+  const fold = (key, label, list) => { sayLists[key] = { label, list }; return `<div class="kfoldbox"><details class="kfold" data-k="${key}"${kinOpen.has(key) ? ' open' : ''}><summary>${label} (${list.length})</summary>${chips(list)}</details>${sayBtn('kin:' + key)}</div>`; };
   // Cada pessoa tem um pai e uma mãe, casados ou não. Irmãos por parte de pai ou de mãe e filhos com pessoas diferentes
   // aparecem do mesmo jeito, só separados para ficar claro de quem é cada um.
   const other = q => q.fatherId === p.id ? q.motherId : q.fatherId;
@@ -553,7 +564,7 @@ function search(alts, falar) {
   const soa = x => x.nota === 2.5 || (x.nota >= 5 && x.nota < 20);
   const nome = r.filter(x => x.nota < 20), lugar = r.filter(x => x.nota >= 20);
   // Cada nome com a foto (ou as iniciais) e um alto-falante que fala o nome: quem não lê ouve e toca no certo.
-  const row = x => { const p = people[x.p.id]; return `<div class="hit"><button type="button" data-hit="${esc(p.id)}">${p.photoFileId ? `<img class="av" src="${BASE}/api/files/${encodeURIComponent(p.photoFileId)}" alt="" loading="lazy">` : `<span class="av ini">${esc(iniciais(p))}</span>`}<span class="hn">${esc(dn(p))}<small>${esc([x.nota >= 10 && x.nota < 20 ? 'parte do nome' : soa(x) && 'nome parecido', nickOf(p), yr(p), p.birthPlace].filter(Boolean).join(' · '))}</small></span></button>${canSay ? sayBtn('hit:' + p.id) : ''}</div>`; };
+  const row = x => { const p = people[x.p.id]; return `<div class="hit"><button type="button" data-hit="${esc(p.id)}">${p.photoFileId ? `<img class="av" src="${miniUrl(p.photoFileId)}" alt="" loading="lazy">` : `<span class="av ini">${esc(iniciais(p))}</span>`}<span class="hn">${esc(dn(p))}<small>${esc([x.nota >= 10 && x.nota < 20 ? 'parte do nome' : soa(x) && 'nome parecido', nickOf(p), yr(p), p.birthPlace].filter(Boolean).join(' · '))}</small></span></button>${canSay ? sayBtn('hit:' + p.id) : ''}</div>`; };
   // Ninguém com o nome escrito assim, mas há nomes que soam igual: avisa em cima.
   const head = nome.length && nome.every(soa) ? `<p class="simhead">${esc(alts ? `Ouvi “${raw}”. Será uma destas pessoas?` : `Não achei “${raw}” escrito assim. Será uma destas pessoas?`)}</p>` : '';
   res.innerHTML = head + nome.map(row).join('')
@@ -1371,7 +1382,8 @@ function mark(els) {
   if (r && (r.top < 0 || r.bottom > innerHeight)) marked[0].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 // Título da parte (ao lado do alto-falante): é o que fica marcado quando o texto não é um pedaço da página.
-const sayHead = btn => btn && btn.closest('h2,h3,h4,summary,.hbrand,.sayrow') || (btn && btn.previousElementSibling) || btn;
+// Tios e primos: o alto-falante fica ao lado do título recolhível, fora dele (botão dentro de botão confunde o leitor de tela).
+const sayHead = btn => btn && (btn.closest('h2,h3,h4,summary,.hbrand,.sayrow,.howbox') || (btn.parentElement?.classList.contains('kfoldbox') && btn.parentElement.querySelector(':scope>details>summary'))) || (btn && btn.previousElementSibling) || btn;
 function stopSay() {
   if (sayingBtn) sayingBtn.classList.remove('saying');
   sayingBtn = null; say.run = null; unmark(); if (canSay) speechSynthesis.cancel();
@@ -1417,6 +1429,7 @@ function sayText(key, btn) {
   const T = {
     auth: () => `Esta é a entrada do site da ${fam}. ${$('#authSub').textContent} Escreva o seu e-mail e a sua senha, e toque em ${$('#authBtn').textContent}. Se precisar, peça ajuda a alguém da família.`,
     site: () => `Este é o livro da ${fam}, a árvore da família. Em cima, você procura uma pessoa pelo nome. Logo abaixo fica a árvore, e depois a ficha da pessoa escolhida. Toque no nome de uma pessoa para ver a ficha dela. Em cada parte tem um alto-falante como este: toque nele para ouvir o que está ali.${canWrite() && canRecord() ? ' Para contar uma história falando, abra a ficha da pessoa e toque em Contar falando.' : ''}`,
+    how: () => 'Como usar o site. ' + $('#howText').textContent,
     search: () => `Aqui você procura uma pessoa da família. Toque no espaço de escrever e digite o nome ou o apelido. ${SR ? 'Se não quiser escrever, toque no microfone ao lado e fale o nome. Eu leio quem achei.' : 'Se não quiser escrever, toque no microfone do teclado do celular e fale o nome.'} Se o nome sair diferente, aparecem também os nomes parecidos. Cada nome tem um alto-falante para ouvir. Depois toque na pessoa certa.`,
     chart: () => {
       if (!p) return 'Aqui fica a árvore. Escolha uma pessoa para ver os pais, os avós e os bisavós dela.';
