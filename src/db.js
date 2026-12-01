@@ -261,6 +261,10 @@ function openDb(file) {
   for (const c of ['photo_public', 'ascend_public']) if (!cols('people').includes(c)) db.exec(`ALTER TABLE people ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
   // people.nicks: outros apelidos, um por linha ("Gabiru", "Fi de Zé da Venda"). O principal continua em nick.
   if (!cols('people').includes('nicks')) db.exec(`ALTER TABLE people ADD COLUMN nicks TEXT DEFAULT ''`);
+  // people.relation: como era a relação com quem está em spouse_id ('' = casados, 'amigados', 'companheiros',
+  // 'filhos' = só tiveram filhos juntos) ou 'solteiro'. Quem teve mais de uma família: cada outro cônjuge aponta para a pessoa
+  // e guarda na própria ficha o tipo, a data e o lugar daquela união.
+  if (!cols('people').includes('relation')) db.exec(`ALTER TABLE people ADD COLUMN relation TEXT DEFAULT ''`);
   db.exec(`
     -- Versões da família: quando os parentes contam diferente ("segundo tia Dilma, nasceu em Catuji;
     -- segundo Sebastião, em Itaipé"), cada versão fica guardada com quem contou. Nada é descartado.
