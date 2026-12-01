@@ -456,6 +456,10 @@ ul.audios small{display:block;color:var(--mute)}
 .pghead{display:flex;align-items:center;gap:6px}
 .pgq{font-family:var(--serif);font-size:19px;line-height:1.3}
 .pergunta .actions{margin-top:8px}
+/* instruções e pergunta da semana: lado a lado no computador, uma embaixo da outra no celular */
+.howrow{display:flex;flex-wrap:wrap;gap:0 16px;align-items:flex-start}
+.howrow>.how,.howrow>.pergunta{flex:1 1 380px;margin-top:12px}
+.howrow>.how,.howrow>.pergunta{max-width:none}
 .extrabtns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 /* Versões da família na ficha */
 .versoes{list-style:none;padding:0;margin:8px 0 0}

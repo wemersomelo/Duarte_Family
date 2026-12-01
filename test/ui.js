@@ -213,6 +213,15 @@ async function setupData() {
 
   // Pergunta da semana: aparece no topo; "Eu sei, vou contar" abre a anotação da pessoa, já com a pergunta.
   await page.waitForSelector('#pergunta:not([hidden])');
+  // Fica depois das instruções de navegar; no computador, lado a lado; no celular, uma embaixo da outra.
+  assert.ok(await page.evaluate(() => !!(document.querySelector('#how').compareDocumentPosition(document.querySelector('#pergunta')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'pergunta depois das instruções');
+  const ladoALado = async () => page.evaluate(() => { const a = document.querySelector('#how').getBoundingClientRect(), b = document.querySelector('#pergunta').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && b.left > a.right; });
+  const vp = page.viewportSize();
+  await page.setViewportSize({ width: 1280, height: vp.height });
+  assert.ok(await ladoALado(), 'no computador, pergunta ao lado das instruções');
+  await page.setViewportSize({ width: 390, height: vp.height });
+  assert.ok(!(await ladoALado()) && await page.evaluate(() => document.querySelector('#pergunta').getBoundingClientRect().top >= document.querySelector('#how').getBoundingClientRect().bottom), 'no celular, pergunta embaixo das instruções');
+  await page.setViewportSize(vp);
   assert.equal(await page.locator('#pgText').textContent(), 'Quem era a mãe de Pai Teste?');
   assert.match(await said('[data-say="pergunta"]'), /Pergunta da semana\. Quem era a mãe de Pai Teste\?/);
   await page.locator('#pgAnswer').click();
@@ -278,6 +287,7 @@ async function setupData() {
   assert.equal(Math.min(...await page.$$eval('#death-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1975, 'falecimento a partir do ano de nascimento');
   await page.selectOption('#birth-y', '1980');
   assert.equal(Math.min(...await page.$$eval('#death-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1980, 'muda junto com o nascimento');
+  assert.equal(await page.$eval('#death-y option:nth-child(2)', o => o.value), '1980', 'a lista de falecimento começa no ano de nascimento e vai subindo');
   await page.selectOption('#death-y', '1990');
   assert.equal(Math.max(...await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1990, 'e o nascimento não passa do falecimento');
   await page.selectOption('#death-y', ''); await page.selectOption('#birth-y', '1975');
@@ -311,6 +321,21 @@ async function setupData() {
   op = await opcoes('motherId');
   assert.ok(!op.some(t => /Leo Teste|Pai Teste/.test(t)), 'nem o filho nem a própria pessoa na lista de mãe');
   assert.equal(await page.locator('#unionDateLbl').textContent(), 'Data do casamento');
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  // Sem data, o ano é estimado pela família: neto de quem nasceu em 1927 não pode ser pai de quem nasceu em 1933.
+  const novo = async b => (await fetch(base + '/api/people', { method: 'POST', headers: H, body: JSON.stringify(b) })).json();
+  const flor = await novo({ name: 'Floripes Estimativa', sex: 'f', birth: '1927' });
+  const filhoF = await novo({ name: 'Filho Estimativa', sex: 'm', motherId: flor.id });
+  await novo({ name: 'Neto Junior Estimativa', sex: 'm', fatherId: filhoF.id });
+  const jb = await novo({ name: 'Joao Batista Estimativa', sex: 'm' });
+  await novo({ name: 'Filha de JB Estimativa', sex: 'f', fatherId: jb.id, birth: '1933' });
+  await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
+  await page.evaluate(id => { location.hash = id; }, jb.id); await page.waitForFunction(() => /Joao Batista Estimativa/.test(document.querySelector('#slip .phead')?.textContent || ''));
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  op = await opcoes('fatherId');
+  assert.ok(!op.some(t => /Neto Junior|Filho Estimativa/.test(t)), 'nascidos depois de 1937 não podem ser pai de quem tem filha de 1933: ' + op.join(' | '));
+  assert.ok(op.some(t => /Avô Teste/.test(t)), 'quem não tem nada contra continua na lista');
+  assert.equal(Math.max(...await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1923, 'e o próprio ano dele vai até 10 antes da filha');
   await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
   await page.fill('#q', 'Fi de Zé da Venda');
   await page.waitForFunction(id => document.querySelector('#results [data-hit]')?.dataset.hit === id, ids.pai);
