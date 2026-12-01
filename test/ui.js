@@ -212,6 +212,9 @@ async function setupData() {
   assert.equal(await page.locator('#ndlg').evaluate(d => d.open), false, 'só um diálogo aberto por vez');
   await page.locator('#voicedlg .closeDlg').click();
 
+  // Botões da ficha no mesmo padrão dos botões do topo (Mapa, Fotos, Cozinha).
+  const padrao = await page.evaluate(() => { const f = b => { const c = getComputedStyle(b); return [c.height, c.fontSize, c.borderRadius].join(' '); }; return { topo: f(document.querySelector('#mapBtn')), ficha: [...document.querySelectorAll('#slip .actions > button:not(.link):not(.say)')].map(f) }; });
+  assert.ok(padrao.ficha.length && padrao.ficha.every(x => x === padrao.topo), 'botões da ficha iguais aos do topo: ' + JSON.stringify(padrao));
   // Pergunta da semana: aparece no topo; "Eu sei, vou contar" abre a anotação da pessoa, já com a pergunta.
   await page.waitForSelector('#pergunta:not([hidden])');
   // Fica depois das instruções de navegar; no computador, lado a lado; no celular, uma embaixo da outra.
