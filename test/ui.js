@@ -174,6 +174,7 @@ async function setupData() {
   // Contar falando: grava pelo microfone, ouve, envia. Vai para o administrador, que guarda na ficha.
   await page.locator('#slip [data-act="voice"]').click();
   await page.waitForSelector('#voicedlg[open]');
+  assert.ok(await page.evaluate(() => ['#voicedlg', '#envdlg'].every(q => parseFloat(getComputedStyle(document.querySelector(q)).paddingLeft) >= 16)), 'Contar falando e Enviar conversa com margem');
   assert.equal(await page.locator('#vcPerson').inputValue(), ids.pai, 'já vem com a pessoa da ficha');
   assert.match(await said('#voicedlg [data-say="dlg:voice"]'), /Toque no botão Gravar/);
   await page.locator('#vcRec').click();

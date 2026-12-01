@@ -504,3 +504,5 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 #dlg .savebar .err{flex-basis:100%;min-height:0}
 #dlg .savebar .err:empty{display:none}
 .rasc{font-size:13px;color:var(--muted,inherit);opacity:.8;margin-left:auto}
+/* Enviar conversa e Contar falando não têm form/.admin por dentro: a margem vem da própria janela */
+#envdlg,#voicedlg{padding:22px}
