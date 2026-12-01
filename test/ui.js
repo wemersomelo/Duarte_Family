@@ -273,6 +273,20 @@ async function setupData() {
     assert.ok(figTop < 851, 'a árvore começa na primeira tela do celular: ' + Math.round(figTop));
     await mp.locator('#how summary').click();
     assert.ok(await mp.locator('#howText').isVisible(), 'tocar em "Como usar" abre a explicação');
+    // O título "Como usar o site" se lê bem nos três temas (contraste de pelo menos 4,5).
+    for (const t of ['light', 'dark', 'green']) {
+      const ct = await mp.evaluate(t => {
+        document.documentElement.dataset.theme = t;
+        const rgb = s => s.match(/[\d.]+/g).map(Number);
+        const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
+        const mix = (top, under) => top.length > 3 ? top.slice(0, 3).map((v, i) => v * top[3] + under[i] * (1 - top[3])) : top;
+        const fg = rgb(getComputedStyle(document.querySelector('#how summary')).color);
+        const bg = mix(rgb(getComputedStyle(document.querySelector('#how .how')).backgroundColor), rgb(getComputedStyle(document.querySelector('header')).backgroundColor));
+        const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x); return (a + .05) / (b + .05);
+      }, t);
+      assert.ok(ct >= 4.5, `"Como usar o site" legível no tema ${t}: contraste ${ct.toFixed(2)}`);
+    }
+    await mp.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
     // Letra maior nos quadros da árvore.
     const tam = await mp.locator('#fig .card.td:not(.main) .nm').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
     assert.ok(tam >= 15, 'nome na árvore com letra de pelo menos 15 px: ' + tam);

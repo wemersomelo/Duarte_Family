@@ -64,9 +64,9 @@ button.danger{color:var(--danger)}
 /* "Como usar o site": fechado, ocupa uma linha só; assim a árvore aparece logo no celular. */
 .howrow{display:flex;margin-top:12px;align-items:flex-start;gap:8px;max-width:calc(72ch + 52px)}
 .howrow .how{margin-top:0;flex:1;padding:0 14px}
-.how>summary{cursor:pointer;list-style:none;font-weight:600;color:var(--accent);min-height:44px;display:flex;align-items:center;gap:8px}
+.how>summary{cursor:pointer;list-style:none;font-weight:600;color:inherit;min-height:44px;display:flex;align-items:center;gap:8px}
 .how>summary::-webkit-details-marker{display:none}
-.how>summary::before{content:"▸";display:inline-block;transition:transform .15s}
+.how>summary::before{content:"▸";color:var(--accent);display:inline-block;transition:transform .15s}
 .how[open]>summary::before{transform:rotate(90deg)}
 .how>p{margin:0 0 12px}
 .howrow>.say{margin-top:4px}
