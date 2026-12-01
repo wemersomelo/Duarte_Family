@@ -636,20 +636,22 @@ function setupDatePickers() {
 }
 setupDatePickers();
 // Quem é pai ou mãe nasceu pelo menos 10 anos antes dos filhos; quem é filho, pelo menos 10 anos depois dos pais.
-// A lista de anos do nascimento já começa nesse limite. "Escrever de outro jeito" continua aceitando qualquer data.
+// E ninguém falece antes de nascer. As listas de anos já começam nesses limites.
+// "Escrever de outro jeito" continua aceitando qualquer data (registros antigos às vezes discordam).
 const anoDe = p => Number((String(p?.birth || '').match(/\d{4}/) || [])[0]) || 0;
-function limitesNascimento() {
+const anoCampo = n => Number((String(form.elements[n].value).match(/\d{4}/) || [])[0]) || 0;
+function limitesDatas() {
   const kids = editing ? childrenOf(editing) : [];
   if (ctx.parentOf && P(ctx.parentOf)) kids.push(P(ctx.parentOf));
   const pais = ['fatherId', 'motherId'].map(f => P(form.elements[f].value)).filter(Boolean);
-  const k = kids.filter(anoDe).sort((a, b) => anoDe(a) - anoDe(b))[0], pa = pais.filter(anoDe).sort((a, b) => anoDe(b) - anoDe(a))[0];
-  const max = k ? anoDe(k) - 10 : new Date().getFullYear(), min = pa ? anoDe(pa) + 10 : 1700;
-  const box = form.elements.birth.closest('.datef'); box.setYears(Math.min(min, max), max);
-  const msg = [k && `até ${max} (10 anos antes de ${k.name} nascer)`, pa && `de ${min} em diante (10 anos depois de ${pa.name})`].filter(Boolean);
-  $('#birthHint').hidden = !msg.length;
-  $('#birthHint').textContent = msg.length ? `A lista mostra anos ${msg.join(' e ')}. Se a data for outra, toque em "escrever de outro jeito".` : '';
+  const anoFilho = Math.min(...kids.map(anoDe).filter(Boolean)), anoPai = Math.max(...pais.map(anoDe).filter(Boolean));
+  const nasc = anoCampo('birth'), morte = anoCampo('death'), hoje = new Date().getFullYear();
+  let max = Math.min(hoje, isFinite(anoFilho) ? anoFilho - 10 : hoje, morte || hoje), min = isFinite(anoPai) && anoPai > 0 ? anoPai + 10 : 1700;
+  form.elements.birth.closest('.datef').setYears(Math.min(min, max), max);
+  form.elements.death.closest('.datef').setYears(nasc || 1700, hoje);
 }
-form.elements.fatherId.addEventListener('change', limitesNascimento); form.elements.motherId.addEventListener('change', limitesNascimento);
+form.elements.fatherId.addEventListener('change', limitesDatas); form.elements.motherId.addEventListener('change', limitesDatas);
+for (const n of ['birth', 'death']) form.elements[n].closest('.datef').addEventListener('change', limitesDatas);
 function openForm(id, c = {}) {
   const p = id ? P(id) : {}; if (id ? !canEdit(p) : !canWrite()) return; if (c.confirmDel && !ownsP(p)) return;
   editing = id; ctx = c;
@@ -665,7 +667,7 @@ function openForm(id, c = {}) {
   // Irmãos: os mesmos pais por padrão; para meio-irmãos, é só trocar o pai ou a mãe aqui.
   if (c.siblingOf) { const sb = P(c.siblingOf); form.elements.fatherId.value = sb.fatherId || ''; form.elements.motherId.value = sb.motherId || ''; }
   if (c.spouseOf) { form.elements.spouseId.value = c.spouseOf; const o = P(c.spouseOf); if (o.sex) form.elements.sex.value = o.sex === 'm' ? 'f' : 'm'; }
-  limitesNascimento();
+  limitesDatas();
   $('#delBtn').hidden = !c.confirmDel; $('#saveBtn').hidden = !!c.confirmDel;
   [...form.querySelectorAll('input,select,textarea')].forEach(el => { el.disabled = !!c.confirmDel; });
   $('#formErr').textContent = c.confirmDel ? 'A pessoa será removida para toda a família. As informações e documentos ligados a ela continuam guardados.' : '';
