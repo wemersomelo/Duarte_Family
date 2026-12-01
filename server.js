@@ -166,7 +166,7 @@ function isMinor(p) {
 // O que os outros membros veem de quem é menor ou pediu para ocultar os dados: nome, apelido e ligações (e o ano, para o menor).
 function restrictedPerson(p, keepYear) {
   const y = (String(p.birth || '').match(/\d{4}/) || [''])[0];
-  return { id: p.id, name: p.name, given: p.given, nick: p.nick, nicks: p.nicks, sex: p.sex, fatherId: p.fatherId, motherId: p.motherId, spouseId: p.spouseId, relation: p.relation,
+  return { id: p.id, name: p.name, given: p.given, nick: p.nick, nicks: p.nicks, sex: p.sex, fatherId: p.fatherId, motherId: p.motherId, spouseId: p.spouseId,
     birth: keepYear ? y : '', restricted: true, private: p.private, photoFileId: '', createdBy: p.createdBy, managedBy: p.managedBy };
 }
 // Pode ver os detalhes desta pessoa? (mesma regra da árvore)
@@ -179,7 +179,7 @@ function canSeeDetails(req, row) {
 }
 function guestPerson(p) {
   if (isDeceased(p)) return { ...p, createdBy: null };
-  return { id: p.id, name: p.name, given: p.given, nick: p.nick, nicks: p.nicks, sex: p.sex, fatherId: p.fatherId, motherId: p.motherId, spouseId: p.spouseId, relation: p.relation, living: true, createdBy: null };
+  return { id: p.id, name: p.name, given: p.given, nick: p.nick, nicks: p.nicks, sex: p.sex, fatherId: p.fatherId, motherId: p.motherId, spouseId: p.spouseId, living: true, createdBy: null };
 }
 const needWriter = (req, res, next) => req.user && req.user.role !== 'viewer' ? next() : res.status(403).json({ error: 'Seu acesso é só de leitura.' });
 const needAdmin = (req, res, next) => req.user && req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Só o administrador pode fazer isso.' });
