@@ -25,13 +25,13 @@ function placesOf(db) {
   return out;
 }
 
-function create(db, { userAgent, enabled = true, fetchFn = (...a) => fetch(...a) } = {}) {
+function create(db, { userAgent, referer, enabled = true, fetchFn = (...a) => fetch(...a) } = {}) {
   let running = false;
   const now = () => new Date().toISOString();
   const wait = ms => new Promise(r => setTimeout(r, ms));
   async function lookup(query) {
     const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=pt-BR&q=' + encodeURIComponent(query);
-    const r = await fetchFn(url, { headers: { 'User-Agent': userAgent, 'Accept': 'application/json' }, signal: AbortSignal.timeout(15000) });
+    const r = await fetchFn(url, { headers: { 'User-Agent': userAgent, 'Accept': 'application/json', ...(referer ? { 'Referer': referer } : {}) }, signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error('Nominatim ' + r.status);
     const j = await r.json();
     return Array.isArray(j) && j[0] ? { lat: Number(j[0].lat), lon: Number(j[0].lon) } : null;

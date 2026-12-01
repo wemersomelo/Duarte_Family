@@ -1584,7 +1584,8 @@ function drawMapa() {
   const L = window.L, pos = {}; for (const pl of mapData.places) if (pl.lat != null) pos[pl.key] = pl;
   if (!mapObj) {
     mapObj = L.map('mapa', { scrollWheelZoom: false }).setView([-15, -45], 4);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(mapObj);
+    // Os mapas do OpenStreetMap recusam (403) quem não diz de que site vem. O site manda só o endereço, sem a página.
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(mapObj);
   }
   setTimeout(() => mapObj.invalidateSize(), 0);
   if (mapLayer) mapLayer.remove();
