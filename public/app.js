@@ -763,7 +763,7 @@ const rascValores = () => Object.fromEntries(FIELDS.filter(f => form.elements[f]
 const rascLer = () => { try { const r = JSON.parse(localStorage.getItem(rascChave()) || 'null'); return r && Date.now() - r.t < 60 * 864e5 ? r : null; } catch { return null; } };
 const rascApagar = () => { try { localStorage.removeItem(rascChave()); } catch {} };
 function rascGuardar() {
-  if (!rascBase || ctx.confirmDel || !dlg.open) return;
+  if (!rascBase || ctx.confirmDel) return;
   const v = rascValores(), mudou = Object.fromEntries(Object.entries(v).filter(([f, x]) => x !== rascBase[f]));
   try {
     if (!Object.keys(mudou).length) { rascApagar(); $('#rascStatus').textContent = ''; return; }
@@ -917,7 +917,8 @@ $('#delform').addEventListener('submit', async e => {
   try { await api('/api/me/delete', { method: 'POST', body: { password: e.target.elements.password.value } }); location.href = BASE + '/'; }
   catch (err) { $('#delErr').textContent = err.message; }
 });
-$('#logoutBtn').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); me = null; location.href = BASE + '/'; });
+// Ao sair, apaga os rascunhos desta conta neste aparelho (podem ter dados pessoais, e o celular pode ser emprestado).
+$('#logoutBtn').addEventListener('click', async () => { try { const pre = 'rascunho' + BASE + ':' + (me?.id || '') + ':'; Object.keys(localStorage).filter(k => k.startsWith(pre)).forEach(k => localStorage.removeItem(k)); } catch {} await api('/api/logout', { method: 'POST' }).catch(() => {}); me = null; location.href = BASE + '/'; });
 
 /* ---------- pedir para participar ---------- */
 $('#askBtn').addEventListener('click', () => { $('#rform').reset(); $('#rErr').textContent = ''; $('#rdlg').showModal(); });
