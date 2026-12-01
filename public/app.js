@@ -601,17 +601,21 @@ const DESC = { nao_teve: 'Não teve descendentes', nao_deixou: 'Não deixou desc
 const COLOR = { branca: 'Branca', preta: 'Preta', parda: 'Parda', amarela: 'Amarela', indigena: 'Indígena' };
 const dlg = $('#dlg'), form = $('#form');
 // Pai, mãe e cônjuge: a lista mostra só quem faz sentido. Para pai e mãe: o sexo certo (ou não informado),
-// ninguém da própria descendência e, quando os dois anos são conhecidos, pelo menos 10 anos mais velho.
+// ninguém da própria descendência e ninguém que não possa ter nascido pelo menos 10 anos antes.
+// Sem data de nascimento, o ano é estimado pela família: quem tem pais nasceu pelo menos 10 anos depois deles,
+// quem tem filhos nasceu pelo menos 10 anos antes deles, e ninguém nasce depois de falecer.
+// Ex.: neto de quem nasceu em 1927 nasceu em 1947 ou depois; não pode ser pai de quem nasceu em 1933.
 // Quem já está escolhido continua na lista. "+ Adicionar pessoa nova" fica logo no começo.
 function descendentesDe(id) { const out = new Set(), fila = [id]; while (fila.length) for (const k of childrenOf(fila.shift())) if (!out.has(k.id)) { out.add(k.id); fila.push(k.id); } return out; }
 function fillSelect(sel, val, excl, addNew, role) {
-  const desc = excl ? descendentesDe(excl) : new Set(), ano = anoCampo('birth');
+  const desc = excl ? descendentesDe(excl) : new Set(), fx = faixasNasc();
+  const filhoAte = anoCampo('birth') || (excl && fx.hi[excl]) || new Date().getFullYear();
   const ok = p => {
     if (p.id === val) return true;
     if (p.id === excl || desc.has(p.id)) return false;
     if (role === 'father' && p.sex === 'f') return false;
     if (role === 'mother' && p.sex === 'm') return false;
-    if ((role === 'father' || role === 'mother') && ano && anoDe(p) && anoDe(p) > ano - 10) return false;
+    if ((role === 'father' || role === 'mother') && fx.lo[p.id] > filhoAte - 10) return false;
     return true;
   };
   const opts = Object.values(people).filter(ok).sort(byName);
@@ -652,9 +656,10 @@ function setupDatePickers() {
     w.addEventListener('change', sync);
     box.setMode = manual => { box.classList.toggle('manual', manual); tog.textContent = manual ? 'escolher na lista' : 'escrever de outro jeito'; };
     // Lista de anos dentro de um intervalo (ex.: o pai nasceu pelo menos 10 anos antes do filho). Um ano já salvo fora dele continua na lista.
-    box.setYears = (min = 1700, max = new Date().getFullYear()) => {
+    box.setYears = (min = 1700, max = new Date().getFullYear(), subindo = false) => {
       const ys = sel('y'), cur = String((parseDate(inp.value) || {}).y || ys.value || ''); const list = []; for (let y = max; y >= min; y--) list.push(y);
-      if (cur && !list.includes(+cur)) list.push(+cur), list.sort((a, b) => b - a);
+      if (cur && !list.includes(+cur)) list.push(+cur);
+      list.sort((a, b) => subindo ? a - b : b - a);
       ys.innerHTML = '<option value="">Ano</option>' + list.map(y => `<option>${y}</option>`).join(''); ys.value = cur;
     };
     box.load = () => { const p = parseDate(inp.value); box.setMode(!p); const q = p || { d: '', m: '', y: '', c: false }; sel('d').value = q.d; sel('m').value = q.m; sel('y').value = q.y; sel('c').checked = q.c; };
@@ -667,15 +672,30 @@ setupDatePickers();
 // "Escrever de outro jeito" continua aceitando qualquer data (registros antigos às vezes discordam).
 const anoDe = p => Number((String(p?.birth || '').match(/\d{4}/) || [])[0]) || 0;
 const anoCampo = n => Number((String(form.elements[n].value).match(/\d{4}/) || [])[0]) || 0;
+// Faixa possível do ano de nascimento de cada pessoa: lo (mais cedo) e hi (mais tarde), pela própria data,
+// pela data de falecimento e pelos pais, avós, filhos e netos. Calculado na hora, nada é guardado.
+function faixasNasc() {
+  const hoje = new Date().getFullYear(), lo = {}, hi = {}, todos = Object.values(people);
+  for (const p of todos) { const a = anoDe(p), m = Number((String(p.death || '').match(/\d{4}/) || [])[0]) || 0; lo[p.id] = a || 1500; hi[p.id] = a || Math.min(hoje, m || hoje); }
+  for (let volta = 0, mudou = true; mudou && volta < 60; volta++) {
+    mudou = false;
+    for (const p of todos) for (const f of ['fatherId', 'motherId']) {
+      const pai = P(p[f]); if (!pai) continue;
+      if (!anoDe(p) && lo[pai.id] + 10 > lo[p.id]) { lo[p.id] = lo[pai.id] + 10; mudou = true; }
+      if (!anoDe(pai) && hi[p.id] - 10 < hi[pai.id]) { hi[pai.id] = hi[p.id] - 10; mudou = true; }
+    }
+  }
+  return { lo, hi };
+}
 function limitesDatas() {
-  const kids = editing ? childrenOf(editing) : [];
+  const fx = faixasNasc(), kids = editing ? childrenOf(editing) : [];
   if (ctx.parentOf && P(ctx.parentOf)) kids.push(P(ctx.parentOf));
   const pais = ['fatherId', 'motherId'].map(f => P(form.elements[f].value)).filter(Boolean);
-  const anoFilho = Math.min(...kids.map(anoDe).filter(Boolean)), anoPai = Math.max(...pais.map(anoDe).filter(Boolean));
   const nasc = anoCampo('birth'), morte = anoCampo('death'), hoje = new Date().getFullYear();
-  let max = Math.min(hoje, isFinite(anoFilho) ? anoFilho - 10 : hoje, morte || hoje), min = isFinite(anoPai) && anoPai > 0 ? anoPai + 10 : 1700;
+  const max = Math.min(hoje, morte || hoje, ...kids.map(k => fx.hi[k.id] - 10)), min = Math.max(1700, ...pais.map(q => fx.lo[q.id] + 10));
   form.elements.birth.closest('.datef').setYears(Math.min(min, max), max);
-  form.elements.death.closest('.datef').setYears(nasc || 1700, hoje);
+  // Falecimento: a lista começa no ano de nascimento e vai subindo (o ano mais provável fica logo no começo).
+  form.elements.death.closest('.datef').setYears(nasc || 1700, hoje, !!nasc);
 }
 form.elements.fatherId.addEventListener('change', limitesDatas); form.elements.motherId.addEventListener('change', limitesDatas);
 for (const n of ['birth', 'death']) form.elements[n].closest('.datef').addEventListener('change', limitesDatas);
