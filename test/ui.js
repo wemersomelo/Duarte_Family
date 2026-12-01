@@ -494,8 +494,14 @@ async function setupData() {
   assert.equal(new URL(fp.url()).pathname, '/', 'depois de entrar o endereço é o principal');
   await fp.goto(base + '/');
   await fp.waitForSelector('#main:not([hidden])');
+  // Ao sair, os rascunhos desta conta somem do aparelho.
+  await fp.locator('#slip [data-act="edit"]').click(); await fp.waitForSelector('#dlg[open]');
+  await fp.fill('#form [name=notes]', 'rascunho que não pode ficar no celular emprestado');
+  await fp.keyboard.press('Escape'); await fp.waitForFunction(() => document.querySelector('#dlg').open === false);
+  assert.ok(await fp.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('rascunho'))), 'rascunho guardado');
   await fp.locator('#logoutBtn').click();
   await fp.waitForSelector('body.landing .lpcard');
+  assert.equal(await fp.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('rascunho')).length), 0, 'sair apaga os rascunhos');
   await fresh.close();
 
   // Site sem e-mail configurado: "Esqueci a senha" continua lá e o pedido vai para o administrador
