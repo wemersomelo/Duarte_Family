@@ -262,17 +262,24 @@ async function setupData() {
   let anos = await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number));
   assert.equal(Math.max(...anos.filter(y => y !== 1940)), 1965, 'pai: anos até 10 antes do filho nascer');
   assert.ok(anos.includes(1940) && await page.inputValue('#birth-y') === '1940', 'o ano já salvo continua');
-  assert.match(await page.locator('#birthHint').textContent(), /até 1965 \(10 anos antes de Leo Teste nascer\)/);
+  // Data e local lado a lado (nascimento e falecimento)
+  const lado = await page.evaluate(() => ['birth', 'death'].map(n => { const a = document.querySelector(`#form [name=${n}]`).closest('.datef').getBoundingClientRect(), b = document.querySelector(`#form [name=${n}Place]`).closest('label').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && b.left > a.right - 1; }));
+  assert.deepEqual(lado, [true, true], 'data e local na mesma linha');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('#dlg').open === false);
   await page.evaluate(id => { location.hash = id; }, ids.leo); await page.waitForFunction(() => /Leo Teste/.test(document.querySelector('#slip .phead')?.textContent || ''));
   await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
   anos = await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number));
   assert.equal(Math.min(...anos), 1950, 'filho: anos de 10 depois do pai em diante');
-  assert.match(await page.locator('#birthHint').textContent(), /de 1950 em diante \(10 anos depois de Pai Teste\)/);
+  // Falecimento não pode ser antes do nascimento (1975)
+  assert.equal(Math.min(...await page.$$eval('#death-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1975, 'falecimento a partir do ano de nascimento');
+  await page.selectOption('#birth-y', '1980');
+  assert.equal(Math.min(...await page.$$eval('#death-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1980, 'muda junto com o nascimento');
+  await page.selectOption('#death-y', '1990');
+  assert.equal(Math.max(...await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1990, 'e o nascimento não passa do falecimento');
+  await page.selectOption('#death-y', ''); await page.selectOption('#birth-y', '1975');
   await page.selectOption('#form [name=fatherId]', '');
   assert.equal(Math.min(...await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1700, 'sem pai escolhido, a lista volta a ser completa');
-  assert.ok(await page.locator('#birthHint').isHidden());
   await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
   await page.evaluate(id => { location.hash = id; }, ids.pai); await page.waitForFunction(() => /Pai Teste/.test(document.querySelector('#slip .phead')?.textContent || ''));
   await page.fill('#q', 'Fi de Zé da Venda');
