@@ -215,6 +215,12 @@ async function setupData() {
   // Botões da ficha no mesmo padrão dos botões do topo (Mapa, Fotos, Cozinha).
   const padrao = await page.evaluate(() => { const f = b => { const c = getComputedStyle(b); return [c.height, c.fontSize, c.borderRadius].join(' '); }; return { topo: f(document.querySelector('#mapBtn')), ficha: [...document.querySelectorAll('#slip .actions > button:not(.link):not(.say)')].map(f) }; });
   assert.ok(padrao.ficha.length && padrao.ficha.every(x => x === padrao.topo), 'botões da ficha iguais aos do topo: ' + JSON.stringify(padrao));
+  // Em cada tema, o quadro da pergunta tem as mesmas cores do quadro de instruções (no verde ficava ilegível).
+  for (const t of ['light', 'dark', 'green']) {
+    const cores = await page.evaluate(t => { document.documentElement.dataset.theme = t; const f = q => { const c = getComputedStyle(document.querySelector(q)); return [c.backgroundColor, c.color, c.borderLeftColor].join(' '); }; return [f('#how'), f('#pergunta')]; }, t);
+    assert.equal(cores[1], cores[0], 'pergunta com as cores das instruções no tema ' + t);
+  }
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
   // Pergunta da semana: aparece no topo; "Eu sei, vou contar" abre a anotação da pessoa, já com a pergunta.
   await page.waitForSelector('#pergunta:not([hidden])');
   // Fica depois das instruções de navegar; no computador, lado a lado; no celular, uma embaixo da outra.
