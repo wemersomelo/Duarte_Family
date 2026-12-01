@@ -173,13 +173,13 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.equal(mapaLib.searchText('Catuji, MG'), 'Catuji, Minas Gerais, Brasil', 'estado por extenso, para não cair noutro país');
   assert.equal(mapaLib.searchText('Lisboa'), 'Lisboa');
   let pedidos = [];
-  const fake = mapaLib.create(db, { userAgent: 'teste', fetchFn: async (url, opt) => {
-    pedidos.push([decodeURIComponent(url.split('q=')[1]), opt.headers['User-Agent']]);
+  const fake = mapaLib.create(db, { userAgent: 'teste', referer: 'https://exemplo.de/', fetchFn: async (url, opt) => {
+    pedidos.push([decodeURIComponent(url.split('q=')[1]), opt.headers['User-Agent'], opt.headers.Referer]);
     const q = decodeURIComponent(url.split('q=')[1]);
     return { ok: true, json: async () => /Copenhague/.test(q) ? [] : [{ lat: '-17.4', lon: '-41.5' }] };
   } });
   const t0 = Date.now(); await fake.fill();
-  assert.ok(pedidos.every(([, ua]) => ua === 'teste'), 'com nome de programa');
+  assert.ok(pedidos.every(([, ua, ref]) => ua === 'teste' && ref === 'https://exemplo.de/'), 'com nome de programa e o endereço do site (o Nominatim recusa sem isso)');
   assert.ok(pedidos.some(([q]) => q === 'Itaipé, Minas Gerais, Brasil'), JSON.stringify(pedidos));
   assert.ok(Date.now() - t0 >= 1100 * (pedidos.length - 1), 'no máximo uma busca por segundo');
   assert.ok(pedidos.every(([q]) => !/Clemente|Leo|Dilma/.test(q)), 'só o nome do lugar, nunca o de uma pessoa');

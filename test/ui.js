@@ -291,6 +291,9 @@ async function setupData() {
   await page.locator('#mapBtn').click();
   await page.waitForSelector('#mapdlg[open] .leaflet-container');
   await page.waitForFunction(() => document.querySelectorAll('#mapa path.leaflet-interactive').length >= 3, null, { timeout: 8000 }); // 2 cidades e a linha do caminho
+  // Sem dizer de que site vem, o OpenStreetMap responde 403 às imagens do mapa.
+  await page.waitForSelector('#mapa img.leaflet-tile', { state: 'attached' });
+  assert.equal(await page.getAttribute('#mapa img.leaflet-tile', 'referrerpolicy'), 'strict-origin-when-cross-origin', 'imagens do mapa mandam o endereço do site');
   assert.match(await page.locator('#mapInfo').textContent(), /2 lugares da família no mapa/);
   assert.match(await page.locator('#mapRouteText').textContent(), /Pais: Itaipé, MG.*Pai: Cataguases, MG/s);
   await page.locator('#mapa path.leaflet-interactive[fill-opacity="0.55"]').first().dispatchEvent('click');
