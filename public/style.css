@@ -506,3 +506,5 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .rasc{font-size:13px;color:var(--muted,inherit);opacity:.8;margin-left:auto}
 /* Enviar conversa e Contar falando não têm form/.admin por dentro: a margem vem da própria janela */
 #envdlg,#voicedlg{padding:22px}
+/* Botões da ficha (Acrescentar informação, Editar, + Filho...) no mesmo padrão dos botões do topo (Mapa, Fotos, Cozinha) */
+.band.nopad .actions > button:not(.link):not(.say),.band.nopad .actions > .btn{min-height:36px;padding:0 12px;font-size:14px;border-radius:999px}
