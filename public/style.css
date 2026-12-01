@@ -514,3 +514,5 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 [data-theme="dark"] .pergunta .note,[data-theme="green"] .pergunta .note{color:#F8EFE6;opacity:.85}
 [data-theme="dark"] .pergunta button.link,[data-theme="green"] .pergunta button.link{color:#F8EFE6}
 [data-theme="dark"] header .pergunta button.primary,[data-theme="green"] header .pergunta button.primary{background:#C45E3A;color:#fff;border-color:#C45E3A}
+/* Subtítulos da ficha com alto-falante (Pais, Cônjuge, Filhos, Irmãos, Tios, Primos...): maiores, para enxergar melhor */
+.kin h4,.slip h4,.kfold>summary{font-size:16px;font-weight:700}
