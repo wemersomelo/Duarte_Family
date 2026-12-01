@@ -247,6 +247,9 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.equal((await admin('GET', '/api/tree')).data.people.find(x => x.name === 'X').relation, '', 'só os tipos conhecidos');
   const solo = await add({ name: 'Tio Solteiro', relation: 'solteiro', spouseId: ana });
   assert.deepEqual((await admin('GET', '/api/tree')).data.people.filter(x => x.id === solo).map(x => [x.relation, x.spouseId])[0], ['solteiro', ''], 'solteiro não tem cônjuge');
+  // Dos vivos, o visitante do link e quem vê ficha oculta não sabem o tipo da relação (só nome, apelido e ligações).
+  const gp = ((await guest('GET', '/api/tree')).data.people || []).find(x => x.id === rosa);
+  assert.ok(gp && gp.spouseId === ze && gp.relation === undefined, 'visitante vê a ligação, mas não o tipo da relação de pessoa viva');
   await admin('PUT', '/api/people/' + rosa, { relation: 'companheiros' });
   assert.equal((await admin('GET', '/api/tree')).data.people.find(x => x.id === rosa).relation, 'companheiros');
 
