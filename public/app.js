@@ -717,6 +717,7 @@ function openForm(id, c = {}) {
   if (c.spouseOf) { form.elements.spouseId.value = c.spouseOf; const o = P(c.spouseOf); if (o.sex) form.elements.sex.value = o.sex === 'm' ? 'f' : 'm'; }
   limitesDatas();
   relRules();
+  rascAbrir();
   $('#delBtn').hidden = !c.confirmDel; $('#saveBtn').hidden = !!c.confirmDel;
   [...form.querySelectorAll('input,select,textarea')].forEach(el => { el.disabled = !!c.confirmDel; });
   $('#formErr').textContent = c.confirmDel ? 'A pessoa será removida para toda a família. As informações e documentos ligados a ela continuam guardados.' : '';
@@ -746,10 +747,50 @@ form.addEventListener('input', formRules); form.addEventListener('change', formR
 for (const [field, role] of [['fatherId', 'father'], ['motherId', 'mother'], ['spouseId', 'spouse']]) {
   form.elements[field].addEventListener('change', e => {
     if (e.target.value !== '__new__' || !editing) return;
+    // Guarda o que já foi escrito nesta ficha antes de abrir a pessoa nova (volta quando abrir esta ficha de novo).
+    e.target.value = rascBase ? rascBase[field] : ''; clearTimeout(rascT); rascGuardar();
     const who = editing;
     openForm(null, role === 'spouse' ? { spouseOf: who } : { parentOf: who, parentRole: role });
   });
 }
+/* ---------- rascunho: o que a pessoa escreve fica guardado neste aparelho até salvar ---------- */
+// Nada vai para o servidor antes do Salvar (cada gravação avisa os parentes, e meia ficha não deve aparecer
+// para a família). Mas se a janela fechar, a bateria acabar ou ela tocar em "+ Adicionar pessoa nova",
+// o que já escreveu volta quando abrir a mesma ficha de novo. O rascunho some ao salvar ou ao descartar.
+let rascBase = null, rascT = null;
+const rascChave = () => 'rascunho' + BASE + ':' + (me?.id || '') + ':' + (editing || 'nova:' + ['parentOf', 'childOf', 'spouseOf', 'siblingOf'].map(k => ctx[k] ? k + '=' + ctx[k] + (ctx.parentRole || '') : '').join(''));
+const rascValores = () => Object.fromEntries(FIELDS.filter(f => form.elements[f]).map(f => [f, String(form.elements[f].value || '')]));
+const rascLer = () => { try { const r = JSON.parse(localStorage.getItem(rascChave()) || 'null'); return r && Date.now() - r.t < 60 * 864e5 ? r : null; } catch { return null; } };
+const rascApagar = () => { try { localStorage.removeItem(rascChave()); } catch {} };
+function rascGuardar() {
+  if (!rascBase || ctx.confirmDel || !dlg.open) return;
+  const v = rascValores(), mudou = Object.fromEntries(Object.entries(v).filter(([f, x]) => x !== rascBase[f]));
+  try {
+    if (!Object.keys(mudou).length) { rascApagar(); $('#rascStatus').textContent = ''; return; }
+    localStorage.setItem(rascChave(), JSON.stringify({ t: Date.now(), v: mudou }));
+    $('#rascStatus').textContent = 'Rascunho guardado neste aparelho. Toque em Salvar para mandar para a família.';
+  } catch { $('#rascStatus').textContent = ''; }
+}
+function rascAbrir() {
+  rascBase = null; $('#rascHint').hidden = true; $('#rascStatus').textContent = '';
+  if (ctx.confirmDel) return;
+  const base = rascValores(), r = rascLer();
+  if (r) {
+    for (const [f, x] of Object.entries(r.v)) {
+      const el = form.elements[f]; if (!el) continue;
+      const role = { fatherId: 'father', motherId: 'mother', spouseId: 'spouse' }[f];
+      if (role) fillSelect(el, x, editing, !!editing, role); else el.value = x;
+    }
+    document.querySelectorAll('.datef').forEach(b => b.load());
+    formRules(); limitesDatas(); relRules();
+    $('#rascHint').hidden = false;
+  }
+  rascBase = base;
+}
+form.addEventListener('input', () => { clearTimeout(rascT); rascT = setTimeout(rascGuardar, 400); });
+form.addEventListener('change', () => { clearTimeout(rascT); rascGuardar(); });
+dlg.addEventListener('close', () => { clearTimeout(rascT); rascGuardar(); rascBase = null; });
+$('#rascDescartar').addEventListener('click', () => { rascApagar(); const id = editing, c = ctx; rascBase = null; dlg.close(); openForm(id, c); });
 form.addEventListener('submit', async e => {
   e.preventDefault(); if (ctx.confirmDel) return;
   const d = {}; for (const f of FIELDS) d[f] = String(form.elements[f].value || '').trim();
@@ -762,7 +803,7 @@ form.addEventListener('submit', async e => {
       const r = await api('/api/people', { method: 'POST', body: { ...d, parentOf: ctx.parentOf, parentRole: ctx.parentRole } });
       if (!ctx.parentOf && !ctx.childOf && !ctx.spouseOf && !ctx.siblingOf) focus = r.id;
     }
-    dlg.close(); await load();
+    rascApagar(); rascBase = null; dlg.close(); await load();
   } catch (err) { $('#formErr').textContent = err.message; if (err.code === 'minor') $('#minorWrap').hidden = false; }
   finally { $('#saveBtn').disabled = false; }
 });

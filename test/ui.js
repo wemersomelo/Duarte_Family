@@ -337,6 +337,27 @@ async function setupData() {
   assert.ok(op.some(t => /Avô Teste/.test(t)), 'quem não tem nada contra continua na lista');
   assert.equal(Math.max(...await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1923, 'e o próprio ano dele vai até 10 antes da filha');
   await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  // Salvar sempre à vista (preso no fim da janela) e rascunho guardado no aparelho até salvar.
+  const vp0 = page.viewportSize(); await page.setViewportSize({ width: 390, height: 700 });
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  const salvarVisivel = () => page.evaluate(() => { const r = document.querySelector('#saveBtn').getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0 && r.height > 0; });
+  assert.ok(await salvarVisivel(), 'Salvar à vista logo ao abrir');
+  await page.locator('#form [name=notes]').scrollIntoViewIfNeeded();
+  assert.ok(await salvarVisivel(), 'Salvar à vista no meio da ficha');
+  assert.ok(await page.locator('#rascHint').isHidden(), 'sem rascunho, sem aviso');
+  await page.fill('#form [name=notes]', 'Contava que veio a pé de Catuji.');
+  await page.waitForFunction(() => /Rascunho guardado/.test(document.querySelector('#rascStatus').textContent));
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  assert.equal(await page.inputValue('#form [name=notes]'), 'Contava que veio a pé de Catuji.', 'o rascunho volta depois de fechar e recarregar');
+  assert.ok(await page.locator('#rascHint').isVisible());
+  await page.locator('#rascDescartar').click(); await page.waitForSelector('#dlg[open]');
+  assert.equal(await page.inputValue('#form [name=notes]'), '', 'descartar volta ao que estava salvo');
+  await page.fill('#form [name=notes]', 'Veio a pé de Catuji.');
+  await page.locator('#saveBtn').click(); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  assert.equal(await page.evaluate(id => Object.keys(localStorage).filter(k => k.startsWith('rascunho') && k.endsWith(':' + id)).length, jb.id), 0, 'depois de salvar, o rascunho some');
+  await page.setViewportSize(vp0);
   await page.fill('#q', 'Fi de Zé da Venda');
   await page.waitForFunction(id => document.querySelector('#results [data-hit]')?.dataset.hit === id, ids.pai);
   await page.fill('#q', ''); await page.keyboard.press('Escape');

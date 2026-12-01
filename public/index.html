@@ -128,6 +128,7 @@
 <dialog id="dlg">
   <form id="form">
     <h2><span id="formTitle">Adicionar pessoa</span> <button type="button" class="say" data-say="dlg:form" aria-label="Ouvir"></button></h2>
+    <p class="hint" id="rascHint" hidden>Recuperamos o que você escreveu aqui e ainda não salvou. Confira e toque em <b>Salvar</b>. <button type="button" class="link" id="rascDescartar">Descartar e voltar ao que estava salvo</button></p>
     <label class="f">Nome completo<input name="name" required maxlength="200" autocomplete="off"></label>
     <div class="grid2">
       <label class="f">Primeiro nome (como aparece na árvore, ex.: Maria Wilsa)<input name="given" maxlength="100" autocomplete="off"></label>
@@ -158,11 +159,12 @@
     <label class="f">Histórias e observações<textarea name="notes" maxlength="5000" autocomplete="off"></textarea></label>
     <label class="f">Fontes (documentos, quem contou)<textarea name="sources" maxlength="2000" autocomplete="off"></textarea></label>
     <label class="check" id="minorWrap" hidden><input type="checkbox" name="minorConsent"> Esta pessoa é menor de idade. Tenho a autorização dos pais ou responsáveis para registrá-la (recomendamos só o nome e a ligação de família).</label>
-    <div class="err" id="formErr"></div>
-    <div class="actions">
+    <div class="actions savebar">
+      <div class="err" id="formErr"></div>
       <button class="primary" type="submit" id="saveBtn">Salvar</button>
       <button type="button" class="closeDlg">Cancelar</button>
       <button type="button" class="danger" id="delBtn" hidden>Excluir</button>
+      <span class="rasc" id="rascStatus" aria-live="polite"></span>
     </div>
   </form>
 </dialog>
