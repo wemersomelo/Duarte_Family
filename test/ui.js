@@ -237,6 +237,20 @@ async function setupData() {
   await page.locator('#slip [data-act="edit"]').click();
   await page.waitForSelector('#dlg[open]');
   await page.fill('#form [name=nicks]', 'Gabiru\nFi de Zé da Venda');
+  // Lugares: ao escrever, aparece a lista. Primeiro os lugares da árvore, depois as cidades do Brasil, sem acento tanto faz.
+  await page.locator('#form [name=deathPlace]').pressSequentially('catagua');
+  await page.waitForSelector('#form .lugares li');
+  assert.match(await page.locator('#form .lugares li').first().textContent(), /^Cataguases, MGjá na árvore/);
+  await page.fill('#form [name=deathPlace]', 'teofilo ot');
+  await page.waitForFunction(() => /Teófilo Otoni, MG/.test(document.querySelector('#form .lugares')?.textContent || ''));
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+  assert.equal(await page.inputValue('#form [name=deathPlace]'), 'Teófilo Otoni, MG', 'Enter escolhe a cidade, não salva o formulário');
+  assert.equal(await page.locator('#form .lugares').count(), 0);
+  assert.ok(await page.evaluate(() => document.querySelector('#dlg').open), 'o formulário continua aberto');
+  await page.fill('#form [name=deathPlace]', 'itaipe');
+  await page.locator('#form .lugares li', { hasText: 'Itaipé, MG' }).click();
+  assert.equal(await page.inputValue('#form [name=deathPlace]'), 'Itaipé, MG', 'tocar na cidade escolhe');
+  await page.fill('#form [name=deathPlace]', '');
   await page.locator('#saveBtn').click();
   await page.waitForFunction(() => document.querySelector('#dlg').open === false);
   await page.waitForFunction(() => /Outros apelidos\s*Gabiru, Fi de Zé da Venda/.test(document.querySelector('#slip dl').textContent));

@@ -130,6 +130,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 - "Quem é esse na foto?": foto sem dono (`files.person_id = ''`), respostas em `photo_answers`; o administrador põe na ficha. Visitante do link não vê.
 - Cozinha e ditados (tabela `cozinha`): receitas, ditados e músicas, com quem ensinou e foto.
 - Sem DNA: o site não coleta DNA (frase na página de entrada e nos termos).
+- Sugestões de lugares: nos campos de local (`data-lugares`) e na versão de um local, a lista mostra primeiro os lugares já na árvore e depois as 5.570 cidades do Brasil (`public/cidades-br.json`, do pacote MIT estados-cidades, dados do IBGE). Nada vai para serviço de fora; o Nominatim não permite autocompletar.
 
 **Para quem não lê (ouvir e contar falando)**
 - Cada parte tem um botão de alto-falante (`.say`, `data-say="chave"`): o celular lê em voz alta pela voz do próprio aparelho (Web Speech API). Os textos ficam em `sayText()` no `app.js`; parte nova ganha o seu.

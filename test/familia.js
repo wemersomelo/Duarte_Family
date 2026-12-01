@@ -193,6 +193,9 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   const hdr = (await tia('GET', '/api/tree')).headers.get('content-security-policy');
   assert.match(hdr, /img-src 'self' data: blob: https:\/\/tile\.openstreetmap\.org;/, 'só as imagens do mapa vêm de fora');
   assert.match(hdr, /script-src 'self';/, 'nenhum script de fora');
+  const cid = await (await fetch(base + '/cidades-br.json')).json();
+  assert.equal(cid.length, 5570, 'todas as cidades do Brasil para sugerir ao escrever um lugar');
+  assert.ok(['Itaipé, MG', 'Catuji, MG', 'Teófilo Otoni, MG', 'São Paulo, SP'].every(c => cid.includes(c)));
   const lf = await fetch(base + '/vendor/leaflet/leaflet.js'); assert.equal(lf.status, 200, 'a biblioteca do mapa vem do próprio site');
 
   // ---------- livro para imprimir com QR de voz ----------
