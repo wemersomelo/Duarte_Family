@@ -285,6 +285,24 @@ async function setupData() {
   assert.equal(Math.min(...await page.$$eval('#birth-y option', o => o.map(x => x.value).filter(Boolean).map(Number))), 1700, 'sem pai escolhido, a lista volta a ser completa');
   await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
   await page.evaluate(id => { location.hash = id; }, ids.pai); await page.waitForFunction(() => /Pai Teste/.test(document.querySelector('#slip .phead')?.textContent || ''));
+  // Relações: mais de uma família, cada uma com o seu tipo; solteiro esconde o cônjuge.
+  const H = { 'content-type': 'application/json', cookie: 'sid=' + sid };
+  for (const b of [{ name: 'Esposa Um', sex: 'f', spouseId: ids.pai, marriage: '1962', marriagePlace: 'Ubá, MG' }, { name: 'Companheira Dois', sex: 'f', spouseId: ids.pai, relation: 'amigados', marriage: '1980' }])
+    assert.equal((await fetch(base + '/api/people', { method: 'POST', headers: H, body: JSON.stringify(b) })).status, 200);
+  await page.reload(); await page.waitForFunction(() => /Pai Teste/.test(document.querySelector('#slip .phead')?.textContent || ''));
+  const kinTxt = await page.locator('#kin').textContent();
+  assert.match(kinTxt, /Cônjuges e companheiros/);
+  assert.match(kinTxt, /Casados · 1962 · Ubá, MG\s*Esposa Um/);
+  assert.match(kinTxt, /Amigados · 1980\s*Companheira Dois/);
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  await page.selectOption('#form [name=relation]', 'amigados');
+  assert.equal(await page.locator('#unionDateLbl').textContent(), 'Desde quando');
+  await page.selectOption('#form [name=relation]', 'solteiro');
+  assert.ok(await page.locator('#spouseWrap').isHidden() && await page.locator('#unionWrap').isHidden(), 'solteiro: sem cônjuge');
+  await page.selectOption('#form [name=relation]', '');
+  assert.ok(await page.locator('#spouseWrap').isVisible());
+  assert.equal(await page.locator('#unionDateLbl').textContent(), 'Data do casamento');
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
   await page.fill('#q', 'Fi de Zé da Venda');
   await page.waitForFunction(id => document.querySelector('#results [data-hit]')?.dataset.hit === id, ids.pai);
   await page.fill('#q', ''); await page.keyboard.press('Escape');

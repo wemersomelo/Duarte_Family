@@ -234,6 +234,22 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.equal(cm.nick, 'Seu Clemente'); assert.equal(cm.nicks, 'Gabiru\nFi de Zé da Venda\nClemente da Venda', 'o apelido da outra ficha vira mais um');
   assert.ok(db.prepare("SELECT 1 FROM versions WHERE person_id=? AND value='1961'").get(clemente), 'a versão veio junto');
 
-  console.log('OK: versões da família, vários apelidos, pergunta da semana, quem é esse na foto, cozinha e ditados, mapa dos lugares, livro para imprimir com QR de voz');
+  // ---------- relações: casados, amigados, companheiros, só filhos, solteiro; mais de uma família ----------
+  const ze = await add({ name: 'Zé Tropeiro', sex: 'm', birth: '1900', death: '1970' });
+  const ana = await add({ name: 'Ana Primeira', sex: 'f', spouseId: ze, marriage: '1925', marriagePlace: 'Catuji, MG' });
+  const rosa = await add({ name: 'Rosa Segunda', sex: 'f', spouseId: ze, relation: 'amigados', marriage: '1940' });
+  const lia = await add({ name: 'Lia Terceira', sex: 'f', spouseId: ze, relation: 'filhos' });
+  const tree2 = (await admin('GET', '/api/tree')).data.people;
+  const pp = id => tree2.find(x => x.id === id);
+  assert.deepEqual([pp(ana).relation, pp(rosa).relation, pp(lia).relation], ['', 'amigados', 'filhos'], 'cada união guarda o seu tipo');
+  assert.equal(pp(rosa).spouseId, ze, 'mais de uma família: cada cônjuge aponta para a pessoa');
+  assert.equal((await admin('POST', '/api/people', { name: 'X', relation: 'qualquer' })).status, 200);
+  assert.equal((await admin('GET', '/api/tree')).data.people.find(x => x.name === 'X').relation, '', 'só os tipos conhecidos');
+  const solo = await add({ name: 'Tio Solteiro', relation: 'solteiro', spouseId: ana });
+  assert.deepEqual((await admin('GET', '/api/tree')).data.people.filter(x => x.id === solo).map(x => [x.relation, x.spouseId])[0], ['solteiro', ''], 'solteiro não tem cônjuge');
+  await admin('PUT', '/api/people/' + rosa, { relation: 'companheiros' });
+  assert.equal((await admin('GET', '/api/tree')).data.people.find(x => x.id === rosa).relation, 'companheiros');
+
+  console.log('OK: versões da família, vários apelidos, pergunta da semana, quem é esse na foto, cozinha e ditados, mapa dos lugares, livro para imprimir com QR de voz, tipos de relação e mais de uma família');
   server.close(); process.exit(0);
 })().catch(e => { console.error('FALHOU:', e); process.exit(1); });

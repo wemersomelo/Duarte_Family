@@ -43,6 +43,16 @@ const callName = p => nickOf(p) || firstName(p);
 const outrosApelidos = p => String(p.nicks || '').split('\n').map(x => x.trim()).filter(Boolean);
 const apelidos = p => { const l = [p.nick, ...outrosApelidos(p)].map(x => String(x || '').trim()).filter(Boolean); return l.length ? l : ['']; };
 const byName = (a, b) => norm(a.name).localeCompare(norm(b.name));
+// Tipo da relação entre duas pessoas: fica na ficha de quem aponta para o outro em spouseId
+// (quem teve mais de uma família: cada outro cônjuge aponta para a pessoa, com o tipo, a data e o lugar daquela união).
+const sps0 = p => spousesOf(p.id);
+const REL = { '': 'Casados', amigados: 'Amigados', companheiros: 'Companheiros', filhos: 'Tiveram filhos juntos' };
+function uniao(a, b) {
+  const pa = P(a), pb = P(b), da = pa && pa.spouseId === b ? pa : null, db = pb && pb.spouseId === a ? pb : null;
+  const src = [da, db].filter(Boolean), dado = src.find(x => x.marriage || x.marriagePlace) || src[0] || {};
+  const rel = (src.find(x => x.relation && x.relation !== 'solteiro') || {}).relation || '';
+  return { rel, label: REL[rel], date: dado.marriage || '', place: dado.marriagePlace || '' };
+}
 const childrenOf = id => Object.values(people).filter(p => p.fatherId === id || p.motherId === id);
 const spousesOf = id => {
   const s = new Set(), p = P(id); if (p?.spouseId && P(p.spouseId)) s.add(p.spouseId);
@@ -363,6 +373,7 @@ function renderRecord() {
   const sp = P(p.spouseId), back = sp && (!sp.spouseId || sp.spouseId === p.id) ? sp : null;
   const mD = p.marriage || back?.marriage || '', mP = p.marriagePlace || back?.marriagePlace || '';
   const marr = (mD || mP) ? [mD, mP].filter(Boolean).join(' · ') + (sp ? ' (com ' + sp.name + ')' : '') : '';
+  const marrLbl = sp && uniao(p.id, sp.id).rel ? 'União' : 'Casamento';
   const mine = x => !!me && !isGuest() && (me.role === 'admin' || (canWrite() && x.createdBy === me.id) || (!!p.managedBy && p.managedBy === me.id));
   const vers = versoesDe(p), info = pn.filter(n => n.kind !== 'memory' && !vers.fromNotes.has(n.id)), mem = pn.filter(n => n.kind === 'memory');
   const pc = cozinha.filter(c => c.personId === p.id);
@@ -379,7 +390,7 @@ function renderRecord() {
   const ascendToggle = ed ? `<p class="note">Pais e avós: ${p.ascendPublic ? '<b>visíveis para quem descer dela em outro livro</b>, se um dia ligarem os livros' : '<b>só para esta família</b>'} · <button type="button" class="link" data-act="ascendpub" data-to="${p.ascendPublic ? 0 : 1}">${p.ascendPublic ? 'tornar só desta família' : 'liberar para descendentes de outro livro'}</button></p>` : '';
   slip.innerHTML = `<div class="phead">${avatar}<div><h3 class="person">${esc(dn(p, nickOf(p) || p.name))} ${sayBtn('person')}</h3><p class="nick">${nickOf(p) ? esc(p.name) : '&nbsp;'}</p></div></div>
   ${photoToggle}${ascendToggle}
-  <dl>${row('Outros apelidos', outrosApelidos(p).join(', '))}${row('Nascimento', p.birth)}${row('Local', p.birthPlace)}${row('Casamento', marr)}${row('Falecimento', p.death)}${row('Local', p.deathPlace)}${row('Descendentes', DESC[p.descendants])}${row('Cor/raça', COLOR[p.color])}${row('Origem/etnia', p.origin)}${row('Histórias', p.notes, 1)}${row('Fontes', p.sources, 1)}</dl>
+  <dl>${row('Outros apelidos', outrosApelidos(p).join(', '))}${row('Nascimento', p.birth)}${row('Local', p.birthPlace)}${row(marrLbl, marr)}${p.relation === 'solteiro' && !sps0(p).length ? row('Estado civil', p.sex === 'f' ? 'Solteira' : p.sex === 'm' ? 'Solteiro' : 'Solteiro(a)') : ''}${row('Falecimento', p.death)}${row('Local', p.deathPlace)}${row('Descendentes', DESC[p.descendants])}${row('Cor/raça', COLOR[p.color])}${row('Origem/etnia', p.origin)}${row('Histórias', p.notes, 1)}${row('Fontes', p.sources, 1)}</dl>
   ${p.restricted ? '' : versoesHtml(p, vers.list, ed)}
   ${me && !isGuest() ? (myPerson() === p.id ? '<p class="mine">Esta pessoa é você. Para corrigir as suas datas, toque em <b>Editar meus dados</b>. <button type="button" class="link" data-act="notme">não sou eu</button></p>' : !myPerson() ? '<div class="actions small"><button type="button" class="primary" data-act="isme">Esta pessoa sou eu</button></div>' : '') : ''}
   ${p.restricted ? `<p class="hint">${p.private ? 'Esta pessoa pediu para ocultar os dados dela.' : 'Esta pessoa é menor de idade.'} Você vê só o nome e as ligações de família.</p>` : ''}
@@ -423,7 +434,10 @@ function renderRecord() {
   const sibHtml = (sibF.length || sibM.length ? (sibFull.length ? chips(sibFull) : '') : chips(sibFull)) + (sibF.length ? `<p class="klabel">Por parte de pai</p>${chips(sibF)}` : '') + (sibM.length ? `<p class="klabel">Por parte de mãe</p>${chips(sibM)}` : '');
   // Para o botão de ouvir: as listas desta ficha, já separadas.
   sayLists = { pais: { list: par }, conjuge: { list: sps.map(P) }, cop: { list: coparents.map(P) }, filhos: { list: kids, groups: byOther.size > 1 ? [...byOther].map(([o, list]) => ({ label: o ? 'Com ' + P(o).name : '', list })) : null }, irmaos: { list: sibFull, f: sibF, m: sibM } };
-  kin.innerHTML = `<h4>Pais ${sayBtn('kin:pais')}</h4>${chips(par)}<h4>Cônjuge ${sayBtn('kin:conjuge')}</h4>${chips(sps.map(P))}${coparents.length ? `<h4>Teve filhos com ${sayBtn('kin:cop')}</h4>${chips(coparents.map(P))}` : ''}<h4>Filhos ${sayBtn('kin:filhos')}</h4>${kids.length ? kidsHtml + descNote : descNote || chips(kids)}<h4>Irmãos ${sayBtn('kin:irmaos')}</h4>${sibHtml}`
+  // Cada cônjuge ou companheiro(a) com o tipo da relação, a data e o lugar daquela união.
+  const conjugesHtml = sps.length ? sps.map(id => { const u = uniao(p.id, id); return `<p class="klabel">${esc([u.label, u.date, u.place].filter(Boolean).join(' · '))}</p>${chips([P(id)])}`; }).join('')
+    : p.relation === 'solteiro' ? `<p class="none">${p.sex === 'f' ? 'Solteira' : p.sex === 'm' ? 'Solteiro' : 'Solteiro(a)'}.</p>` : chips([]);
+  kin.innerHTML = `<h4>Pais ${sayBtn('kin:pais')}</h4>${chips(par)}<h4>${sps.length > 1 ? 'Cônjuges e companheiros' : 'Cônjuge'} ${sayBtn('kin:conjuge')}</h4>${conjugesHtml}${coparents.length ? `<h4>Teve filhos com ${sayBtn('kin:cop')}</h4>${chips(coparents.map(P))}` : ''}<h4>Filhos ${sayBtn('kin:filhos')}</h4>${kids.length ? kidsHtml + descNote : descNote || chips(kids)}<h4>Irmãos ${sayBtn('kin:irmaos')}</h4>${sibHtml}`
     + (P(p.fatherId) ? fold('tp', 'Tios paternos', uncles(p.fatherId)) : '') + (P(p.motherId) ? fold('tm', 'Tios maternos', uncles(p.motherId)) : '')
     + (P(p.fatherId) ? fold('pp', 'Primos do lado do pai', cousins(p.fatherId)) : '') + (P(p.motherId) ? fold('pm', 'Primos do lado da mãe', cousins(p.motherId)) : '');
 }
@@ -582,7 +596,7 @@ qMic.addEventListener('click', () => {
 });
 
 /* ---------- formulário de pessoa ---------- */
-const FIELDS = ['name', 'given', 'nick', 'nicks', 'sex', 'birth', 'birthPlace', 'death', 'deathPlace', 'fatherId', 'motherId', 'spouseId', 'marriage', 'marriagePlace', 'descendants', 'color', 'origin', 'notes', 'sources'];
+const FIELDS = ['name', 'given', 'nick', 'nicks', 'sex', 'birth', 'birthPlace', 'death', 'deathPlace', 'fatherId', 'motherId', 'spouseId', 'marriage', 'marriagePlace', 'relation', 'descendants', 'color', 'origin', 'notes', 'sources'];
 const DESC = { nao_teve: 'Não teve descendentes', nao_deixou: 'Não deixou descendentes' };
 const COLOR = { branca: 'Branca', preta: 'Preta', parda: 'Parda', amarela: 'Amarela', indigena: 'Indígena' };
 const dlg = $('#dlg'), form = $('#form');
@@ -656,7 +670,7 @@ function openForm(id, c = {}) {
   const p = id ? P(id) : {}; if (id ? !canEdit(p) : !canWrite()) return; if (c.confirmDel && !ownsP(p)) return;
   editing = id; ctx = c;
   $('#formTitle').textContent = c.confirmDel ? 'Excluir ' + p.name + '?' : id ? 'Editar ' + p.name : c.parentOf ? (c.parentRole === 'father' ? 'Pai de ' : 'Mãe de ') + P(c.parentOf).name : c.childOf ? 'Filho ou filha de ' + P(c.childOf).name : c.spouseOf ? 'Cônjuge de ' + P(c.spouseOf).name : c.siblingOf ? 'Irmão ou irmã de ' + P(c.siblingOf).name : 'Adicionar pessoa';
-  for (const f of FIELDS) { const el = form.elements[f]; if (el.tagName !== 'SELECT' || f === 'sex' || f === 'color' || f === 'descendants') el.value = p[f] || ''; }
+  for (const f of FIELDS) { const el = form.elements[f]; if (el.tagName !== 'SELECT' || f === 'sex' || f === 'color' || f === 'descendants' || f === 'relation') el.value = p[f] || ''; }
   document.querySelectorAll('.datef').forEach(b => b.load());
   form.elements.minorConsent.checked = false; formRules();
   fillSelect(form.elements.fatherId, p.fatherId, id, !!id); fillSelect(form.elements.motherId, p.motherId, id, !!id); fillSelect(form.elements.spouseId, p.spouseId, id, !!id);
@@ -668,6 +682,7 @@ function openForm(id, c = {}) {
   if (c.siblingOf) { const sb = P(c.siblingOf); form.elements.fatherId.value = sb.fatherId || ''; form.elements.motherId.value = sb.motherId || ''; }
   if (c.spouseOf) { form.elements.spouseId.value = c.spouseOf; const o = P(c.spouseOf); if (o.sex) form.elements.sex.value = o.sex === 'm' ? 'f' : 'm'; }
   limitesDatas();
+  relRules();
   $('#delBtn').hidden = !c.confirmDel; $('#saveBtn').hidden = !!c.confirmDel;
   [...form.querySelectorAll('input,select,textarea')].forEach(el => { el.disabled = !!c.confirmDel; });
   $('#formErr').textContent = c.confirmDel ? 'A pessoa será removida para toda a família. As informações e documentos ligados a ela continuam guardados.' : '';
@@ -683,6 +698,15 @@ function formRules() {
   for (const k of ['color', 'origin']) form.elements[k].disabled = !selfOrDead && !(p && p[k]);
   $('#sensHint').hidden = selfOrDead;
 }
+// Relação: solteiro(a) esconde o cônjuge; amigados e companheiros falam de união em vez de casamento.
+function relRules() {
+  const r = form.elements.relation.value, solteiro = r === 'solteiro';
+  $('#spouseWrap').hidden = solteiro; $('#unionWrap').hidden = solteiro || r === 'filhos';
+  if (solteiro) form.elements.spouseId.value = '';
+  $('#unionDateLbl').textContent = r ? 'Desde quando' : 'Data do casamento';
+  $('#unionPlaceLbl').textContent = r ? 'Onde viveram juntos' : 'Local do casamento';
+}
+form.elements.relation.addEventListener('change', relRules);
 form.addEventListener('input', formRules); form.addEventListener('change', formRules);
 // Pai/Mãe/Cônjuge só listam quem já está cadastrado; "+ Pessoa nova" manda para o formulário certo em vez de travar a busca.
 for (const [field, role] of [['fatherId', 'father'], ['motherId', 'mother'], ['spouseId', 'spouse']]) {
@@ -1334,7 +1358,7 @@ function sayText(key, btn) {
       if (isSelfP(p)) out.push(['Esta pessoa é você.', $('#slip .mine')]);
       if (p.restricted) out.push([p.private ? 'Esta pessoa pediu para ocultar os dados dela.' : 'Esta pessoa é menor de idade, e os dados ficam ocultos.', $('#slip .hint')]);
       if (p.birth || p.birthPlace) out.push([`Nasceu${p.birth ? ' em ' + p.birth : ''}${p.birthPlace ? ', em ' + p.birthPlace : ''}.`, slipRow(p.birth ? 'Nascimento' : 'Local', p.birth ? 'Local' : '')]);
-      const sp = P(p.spouseId); if (p.marriage || p.marriagePlace) out.push([`Casou${sp ? ' com ' + sp.name : ''}${p.marriage ? ' em ' + p.marriage : ''}${p.marriagePlace ? ', em ' + p.marriagePlace : ''}.`, slipRow('Casamento')]);
+      const sp = P(p.spouseId), un = sp && uniao(p.id, sp.id).rel; if (p.marriage || p.marriagePlace) out.push([`${un ? 'Viveu junto' : 'Casou'}${sp ? ' com ' + sp.name : ''}${p.marriage ? (un ? ' desde ' : ' em ') + p.marriage : ''}${p.marriagePlace ? ', em ' + p.marriagePlace : ''}.`, slipRow(un ? 'União' : 'Casamento')]);
       if (p.death || p.deathPlace) out.push([`Faleceu${p.death ? ' em ' + p.death : ''}${p.deathPlace ? ', em ' + p.deathPlace : ''}.`, p.death ? slipRow('Falecimento', 'Local') : null]);
       else if (isDead(p)) out.push(['Já faleceu.', $('#slip h3.person')]);
       if (p.descendants) out.push([DESC[p.descendants] + '.', slipRow('Descendentes')]);
