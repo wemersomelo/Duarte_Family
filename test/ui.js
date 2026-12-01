@@ -212,6 +212,9 @@ async function setupData() {
   assert.equal(await page.locator('#ndlg').evaluate(d => d.open), false, 'só um diálogo aberto por vez');
   await page.locator('#voicedlg .closeDlg').click();
 
+  // Subtítulos da ficha com alto-falante (Pais, Cônjuge, Filhos, Irmãos, Tios, Primos) em letra maior, para enxergar melhor.
+  const subt = await page.evaluate(() => [...document.querySelectorAll('#kin h4, #kin .kfold > summary')].filter(h => h.querySelector('.say')).map(h => [h.textContent.trim().split(/\s/)[0], parseFloat(getComputedStyle(h).fontSize)]));
+  assert.ok(subt.length >= 4 && subt.every(([, px]) => px >= 16), 'subtítulos com alto-falante em letra maior: ' + JSON.stringify(subt));
   // Botões da ficha no mesmo padrão dos botões do topo (Mapa, Fotos, Cozinha).
   const padrao = await page.evaluate(() => { const f = b => { const c = getComputedStyle(b); return [c.height, c.fontSize, c.borderRadius].join(' '); }; return { topo: f(document.querySelector('#mapBtn')), ficha: [...document.querySelectorAll('#slip .actions > button:not(.link):not(.say)')].map(f) }; });
   assert.ok(padrao.ficha.length && padrao.ficha.every(x => x === padrao.topo), 'botões da ficha iguais aos do topo: ' + JSON.stringify(padrao));
