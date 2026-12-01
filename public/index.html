@@ -12,6 +12,8 @@
 <link rel="icon" href="/brand/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/brand/icon-180.png">
 <script src="/theme.js"></script>
+<link rel="preload" href="/fonts/montserrat-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/merriweather-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -81,8 +83,10 @@
     <button id="askBtn" type="button" hidden>Pedir para participar</button>
   </div>
   <div class="status" id="status">Carregando…</div>
-  <div class="how" id="how">Clique em uma pessoa para navegar. Use <b>+ Acrescentar informação</b>, <b>+ Deixar uma lembrança</b>, <b>+ Fotos e documentos</b>, <b>+ Vídeo ou link</b> ou os espaços <b>+ Adicionar pai/mãe</b>. Cada pessoa só altera o que ela mesma adicionou. Quando alguém entra com a sua conta e é identificado na árvore, passa a administrar a própria ficha. As fichas de quem já faleceu também podem ser corrigidas pelos parentes diretos (cônjuge, pais, irmãos, filhos, netos e bisnetos).</div>
+  <div class="howrow" id="how"><details class="how"><summary>Como usar o site</summary><p id="howText">Clique em uma pessoa para navegar. Use <b>+ Acrescentar informação</b>, <b>+ Deixar uma lembrança</b>, <b>+ Fotos e documentos</b>, <b>+ Vídeo ou link</b> ou os espaços <b>+ Adicionar pai/mãe</b>. Cada pessoa só altera o que ela mesma adicionou. Quando alguém entra com a sua conta e é identificado na árvore, passa a administrar a própria ficha. As fichas de quem já faleceu também podem ser corrigidas pelos parentes diretos (cônjuge, pais, irmãos, filhos, netos e bisnetos).</p></details><button type="button" class="say" data-say="how" aria-label="Ouvir"></button></div>
 </header>
+
+<main>
 
 <section class="band">
   <div class="chartbar">
@@ -108,6 +112,7 @@
   <div class="chartbar"><h2><span id="indexTitle">Todas as pessoas</span> <span id="count" class="note"></span> <button type="button" class="say" data-say="index" aria-label="Ouvir"></button></h2><button type="button" id="allBtn" class="btn small" hidden></button></div>
   <ul class="index" id="index"></ul>
 </section>
+</main>
 <footer class="sitefoot"><a href="/termos" target="_blank">Termos de uso e Política de privacidade</a></footer>
 </div>
 

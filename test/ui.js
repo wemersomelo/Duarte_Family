@@ -150,7 +150,7 @@ async function setupData() {
   await page.waitForFunction(() => window.__caps.some(c => /^Nascimento \+ 21\/12\/1940 \+ Local \+ Ubá, MG \| Nasceu em 21 de dezembro/.test(c)), null, { timeout: 5000 }).catch(async e => { throw new Error('marcador da ficha: ' + await page.evaluate(() => window.__caps.join(' / '))); });
   assert.match(await said('#kin [data-say="kin:filhos"]'), /Leo Teste/);
   const fold = page.locator('#kin details.kfold').first();
-  if (await fold.count()) { const aberto = await fold.evaluate(d => d.open); await said('#kin details.kfold .say'); assert.equal(await fold.evaluate(d => d.open), aberto, 'o alto-falante não abre a seção'); }
+  if (await fold.count()) { const aberto = await fold.evaluate(d => d.open); await said('#kin .kfoldbox > .say'); assert.equal(await fold.evaluate(d => d.open), aberto, 'o alto-falante não abre a seção'); }
   assert.match(await said('[data-say="site"]'), /árvore da família/);
   assert.match(await said('[data-say="search"]'), /toque no microfone ao lado e fale o nome/);
   assert.match(await said('[data-say="chart"]'), /Esta é a árvore de Pai/);
@@ -250,6 +250,52 @@ async function setupData() {
   await lp.locator('#bookBtn').click();
   await lp.waitForSelector('#bookOk:not([hidden])');
   await lp.close();
+
+  // Velocidade e acessibilidade para os mais velhos, no celular (auditoria de 1/12/2026):
+  // a página não pula enquanto carrega, a árvore aparece logo na primeira tela, a letra é maior
+  // e o leitor de tela acha a parte principal.
+  {
+    const mc = await browser.newContext({ viewport: { width: 393, height: 851 }, isMobile: true, hasTouch: true });
+    await mc.addCookies([{ name: 'sid', value: sid, domain: '127.0.0.1', path: '/' }]);
+    await mc.addInitScript(() => { window.__cls = 0; new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); });
+    const mp = await mc.newPage();
+    mp.on('pageerror', e => errors.push('celular: ' + e.message));
+    await mp.goto(base + '/#' + ids.pai);
+    await mp.waitForSelector('#fig button[data-id]');
+    await mp.waitForTimeout(800);
+    const cls = await mp.evaluate(() => window.__cls);
+    assert.ok(cls < 0.1, 'a página não pula enquanto carrega (CLS ' + cls.toFixed(3) + ')');
+    assert.equal(await mp.locator('main').count(), 1, 'uma parte principal (<main>) para o leitor de tela');
+    assert.ok(await mp.locator('main #fig').count(), 'a árvore fica dentro da parte principal');
+    // "Como usar o site" começa fechado e a árvore já aparece na primeira tela.
+    assert.equal(await mp.locator('#how details').evaluate(d => d.open), false, '"Como usar" começa fechado');
+    const figTop = await mp.locator('#fig').evaluate(e => e.getBoundingClientRect().top);
+    assert.ok(figTop < 851, 'a árvore começa na primeira tela do celular: ' + Math.round(figTop));
+    await mp.locator('#how summary').click();
+    assert.ok(await mp.locator('#howText').isVisible(), 'tocar em "Como usar" abre a explicação');
+    // O título "Como usar o site" se lê bem nos três temas (contraste de pelo menos 4,5).
+    for (const t of ['light', 'dark', 'green']) {
+      const ct = await mp.evaluate(t => {
+        document.documentElement.dataset.theme = t;
+        const rgb = s => s.match(/[\d.]+/g).map(Number);
+        const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
+        const mix = (top, under) => top.length > 3 ? top.slice(0, 3).map((v, i) => v * top[3] + under[i] * (1 - top[3])) : top;
+        const fg = rgb(getComputedStyle(document.querySelector('#how summary')).color);
+        const bg = mix(rgb(getComputedStyle(document.querySelector('#how .how')).backgroundColor), rgb(getComputedStyle(document.querySelector('header')).backgroundColor));
+        const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x); return (a + .05) / (b + .05);
+      }, t);
+      assert.ok(ct >= 4.5, `"Como usar o site" legível no tema ${t}: contraste ${ct.toFixed(2)}`);
+    }
+    await mp.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    // Letra maior nos quadros da árvore.
+    const tam = await mp.locator('#fig .card.td:not(.main) .nm').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+    assert.ok(tam >= 15, 'nome na árvore com letra de pelo menos 15 px: ' + tam);
+    const data = await mp.locator('#fig .card.td:not(.main) .meta').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+    assert.ok(data >= 13, 'datas na árvore com pelo menos 13 px: ' + data);
+    // Nenhum botão dentro de título recolhível (botão dentro de botão confunde o leitor de tela).
+    assert.equal(await mp.locator('summary button, summary a').count(), 0, 'nada clicável dentro de <summary>');
+    await mc.close();
+  }
 
   // Sem conta, o endereço principal mostra a página de entrada. "Entrar" leva ao formulário; depois de
   // entrar, a árvore aparece e o endereço volta a ser o principal. "Sair" volta para a página de entrada.
