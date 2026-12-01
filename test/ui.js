@@ -265,6 +265,9 @@ async function setupData() {
   // Data e local lado a lado (nascimento e falecimento)
   const lado = await page.evaluate(() => ['birth', 'death'].map(n => { const a = document.querySelector(`#form [name=${n}]`).closest('.datef').getBoundingClientRect(), b = document.querySelector(`#form [name=${n}Place]`).closest('label').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && b.left > a.right - 1; }));
   assert.deepEqual(lado, [true, true], 'data e local na mesma linha');
+  const pares = await page.evaluate(() => [['color', 'origin'], ['fatherId', 'motherId']].map(([x, y]) => { const a = document.querySelector(`#form [name=${x}]`).closest('label').getBoundingClientRect(), b = document.querySelector(`#form [name=${y}]`).closest('label').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && b.left > a.right - 1; }));
+  assert.deepEqual(pares, [true, true], 'cor e origem lado a lado; pai e mãe lado a lado');
+  if (await page.locator('#sensHint').isVisible()) assert.ok(await page.evaluate(() => { const h = document.querySelector('#sensHint').getBoundingClientRect(), o = document.querySelector('#form [name=origin]').getBoundingClientRect(), c = document.querySelector('#form [name=color]').getBoundingClientRect(); return h.top >= o.bottom && h.left <= c.left + 1 && h.right >= o.right - 1; }), 'a nota dos dados sensíveis fica embaixo dos dois');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('#dlg').open === false);
   await page.evaluate(id => { location.hash = id; }, ids.leo); await page.waitForFunction(() => /Leo Teste/.test(document.querySelector('#slip .phead')?.textContent || ''));
