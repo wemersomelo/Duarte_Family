@@ -301,6 +301,15 @@ async function setupData() {
   assert.ok(await page.locator('#spouseWrap').isHidden() && await page.locator('#unionWrap').isHidden(), 'solteiro: sem cônjuge');
   await page.selectOption('#form [name=relation]', '');
   assert.ok(await page.locator('#spouseWrap').isVisible());
+  // Pai e mãe: "+ Adicionar pessoa nova" logo no começo; fora da lista quem não pode ser (descendente, sexo, idade).
+  const opcoes = async n => page.$$eval(`#form [name=${n}] option`, o => o.map(x => x.textContent));
+  let op = await opcoes('fatherId');
+  assert.equal(op[1], '+ Adicionar pessoa nova');
+  assert.ok(op.some(t => /Avô Teste/.test(t)), 'o pai de verdade aparece');
+  assert.ok(!op.some(t => /Leo Teste|Esposa Um|Companheira Dois/.test(t)), 'nem filho nem mulher na lista de pai: ' + op.join(' | '));
+  await page.selectOption('#birth-y', '1700'); await page.selectOption('#birth-y', '1940');
+  op = await opcoes('motherId');
+  assert.ok(!op.some(t => /Leo Teste|Pai Teste/.test(t)), 'nem o filho nem a própria pessoa na lista de mãe');
   assert.equal(await page.locator('#unionDateLbl').textContent(), 'Data do casamento');
   await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
   await page.fill('#q', 'Fi de Zé da Venda');
