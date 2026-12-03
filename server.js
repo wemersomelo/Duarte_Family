@@ -1438,7 +1438,7 @@ function perguntaDaSemana(ms = Date.now()) {
     for (const u of db.prepare("SELECT id,person_id FROM users WHERE active=1 AND person_id<>''").all())
       if (u.person_id !== c.p.id && kinOf(u.person_id, ep).has(c.p.id)) ins.run(u.id, c.p.id, `Pergunta da semana: ${t.pergunta} Se você sabe, conte na ficha (escrevendo ou falando).`, now());
   }
-  return { personId: c.p.id, falta: c.falta, ...perguntaTexto(c) };
+  return { personId: c.p.id, falta: c.falta, semana: wk, ...perguntaTexto(c) };
 }
 app.get('/api/pergunta', noGuest, (req, res) => {
   const q = perguntaDaSemana();

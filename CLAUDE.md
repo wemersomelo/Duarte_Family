@@ -127,7 +127,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 **Ideias da família (dezembro de 2026)**
 - Versões da família (tabela `versions`): quando os parentes contam diferente, cada versão fica com quem contou e aparece na ficha ("Na ficha: Catuji / Itaipé, segundo Sebastião"). "Usar esta na ficha" troca, e a de antes vira versão. As notas antigas "Outra versão de..." e "Versão anterior de..." dos relatos aparecem no mesmo lugar (o `app.js` lê o texto da nota).
 - Vários apelidos: `people.nicks`, um por linha. A busca faz um item por apelido.
-- Pergunta da semana: quem não tem pai ou mãe na árvore (falecidos e mais antigos primeiro) vira pergunta no topo do site; os parentes diretos recebem um aviso. O administrador pode trocar.
+- Pergunta da semana: quem não tem pai ou mãe na árvore (falecidos e mais antigos primeiro) vira pergunta no topo do site; os parentes diretos recebem um aviso. Chega fechada (`#pgDet`, um `<details>`): só "Pergunta da semana, toque para participar"; abre quem quiser. O administrador pode trocar. "Não sei, fechar" esconde a pergunta naquele aparelho até a semana seguinte ou até vir outra pergunta (`localStorage`, chave `pgFechada...`).
 - "Quem é esse na foto?": foto sem dono (`files.person_id = ''`), respostas em `photo_answers`; o administrador põe na ficha. Visitante do link não vê.
 - Cozinha e ditados (tabela `cozinha`): receitas, ditados e músicas, com quem ensinou e foto.
 - Sem DNA: o site não coleta DNA (frase na página de entrada e nos termos).
