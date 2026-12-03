@@ -75,7 +75,7 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.deepEqual(vs.map(v => [v.field, v.value, v.teller]), [['birth_place', 'Itaipé, MG', 'Sebastião'], ['father', 'João da Venda', 'Tia Dilma']], 'quem contou: o informado ou o nome da conta');
   // Usar a outra versão: a que estava na ficha não some, vira versão.
   assert.equal((await leitor('POST', `/api/versions/${v1.data.id}/use`)).status, 403, 'leitor não escolhe');
-  assert.equal((await admin('POST', `/api/versions/${v2}/use`)).status, 400, 'pai em texto não vira campo');
+  assert.equal((await tia('POST', `/api/versions/${v2}/use`)).status, 403, 'pai em texto: só o administrador liga (teste mais abaixo)');
   assert.equal((await admin('POST', `/api/versions/${v1.data.id}/use`)).status, 200);
   const cl = db.prepare('SELECT * FROM people WHERE id=?').get(clemente);
   assert.equal(cl.birth_place, 'Itaipé, MG');
@@ -103,10 +103,16 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.equal((await tia('POST', `/api/people/${oculto}/versions`, { field: 'birth', value: '1982' })).status, 403);
 
   // ---------- pergunta da semana ----------
+  // Semana dos pais. Cada um só recebe pergunta sobre os próprios antepassados (escolha do Leo).
+  process.env.PERGUNTA_TIPO = 'pais';
+  const estranha = await add({ name: 'Bisa de Outro Ramo', birth: '1850', death: '1920' }); // mais antiga, mas não é antepassada da tia
   const pg = (await tia('GET', '/api/pergunta')).data.pergunta;
-  assert.equal(pg.personId, clemente, 'primeiro os falecidos mais antigos sem pai ou mãe');
+  assert.equal(pg.personId, clemente, 'o antepassado falecido mais antigo sem pai ou mãe');
+  assert.notEqual(pg.personId, estranha, 'não pergunta de quem não é antepassado');
+  assert.equal(pg.tipo, 'pais');
   assert.equal(pg.pergunta, 'Quem eram os pais de Clemente Duarte (Seu Clemente)?');
-  assert.equal(pg.sobre, 'Clemente nasceu em 1890, em Itaipé, MG.');
+  assert.equal(pg.sobre, 'Clemente nasceu em 1890, em Itaipé, MG. Na ficha ainda falta: uma foto.', 'mostra o que falta na ficha');
+  assert.equal((await leitor('GET', '/api/pergunta')).data.pergunta, null, 'quem não disse qual é a sua ficha não recebe pergunta');
   assert.equal((await guest('GET', '/api/pergunta')).status, 401, 'visitante não vê a pergunta');
   const avisos = db.prepare("SELECT user_id FROM notifications WHERE text LIKE 'Pergunta da semana:%'").all().map(r => r.user_id);
   const uid = email => db.prepare('SELECT id FROM users WHERE email=?').get(email).id;
@@ -117,6 +123,19 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.equal((await tia('POST', '/api/admin/pergunta/outra')).status, 403);
   const outra = (await admin('POST', '/api/admin/pergunta/outra')).data.pergunta;
   assert.notEqual(outra.personId, clemente, 'o administrador troca a pergunta');
+  assert.equal(outra.personId, sebastiao, 'a outra também é antepassado dele');
+  // Semana das lembranças: um falecido da própria família, com menos lembranças e mais lacunas primeiro.
+  process.env.PERGUNTA_TIPO = 'lembranca';
+  db.prepare("DELETE FROM settings WHERE key LIKE 'pergunta:%'").run();
+  const lt = (await tia('GET', '/api/pergunta')).data.pergunta;
+  assert.equal(lt.tipo, 'lembranca');
+  assert.equal(lt.pergunta, 'O que você se lembra de Clemente Duarte (Seu Clemente)?', 'a tia só tem Clemente de antepassado');
+  assert.match(lt.sobre, /A ficha ainda não tem nenhuma lembrança\. Na ficha ainda falta: uma foto\./);
+  const la = (await admin('GET', '/api/pergunta')).data.pergunta;
+  assert.equal(la.personId, sebastiao, 'sem lembranças nos dois: primeiro quem tem mais lacunas (Sebastião)');
+  assert.match(la.sobre, /falta: onde faleceu e uma foto/);
+  assert.equal((await tia('POST', `/api/people/${clemente}/notes`, { kind: 'memory', text: 'Ele contava causos na venda.' })).status, 200);
+  delete process.env.PERGUNTA_TIPO;
 
   // ---------- quem é esse na foto? ----------
   const up = await tia('POST', '/api/fotos-sem-nome', foto('casamento.png', { caption: 'Casamento em Catuji, uns 1960' }));
@@ -252,6 +271,40 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.ok(gp && gp.spouseId === ze && gp.relation === undefined, 'visitante vê a ligação, mas não o tipo da relação de pessoa viva');
   await admin('PUT', '/api/people/' + rosa, { relation: 'companheiros' });
   assert.equal((await admin('GET', '/api/tree')).data.people.find(x => x.id === rosa).relation, 'companheiros');
+
+  // ---------- resposta da pergunta em formulário ----------
+  // O que estava vazio entra na hora; o que é diferente vira versão; pai e mãe esperam o administrador.
+  const responde = (c, body) => c('POST', '/api/pergunta/responder', body);
+  assert.equal((await responde(leitor, { personId: clemente, pai: 'Zé Tropeiro' })).status, 403, 'leitor não responde pelo formulário');
+  assert.equal((await responde(tia, { personId: estranha, birth: '1851' })).status, 403, 'só sobre os próprios antepassados');
+  assert.equal((await responde(tia, { personId: clemente })).status, 400, 'resposta vazia');
+  const r1 = (await responde(tia, { personId: clemente, pai: 'Zé Tropeiro', mae: 'Maria Rosa Nova', birth: '1891', teller: 'Vó Lurdes', texto: 'Era tropeiro em Catuji.' })).data;
+  assert.deepEqual([r1.preenchido, r1.versao, r1.aprovar], [[], ['nascimento'], ['pai', 'mãe']]);
+  const c1 = db.prepare('SELECT * FROM people WHERE id=?').get(clemente);
+  assert.ok(c1.birth === '1890' && !c1.father_id && !c1.mother_id, 'nada muda na ficha sem o administrador');
+  assert.ok(db.prepare("SELECT 1 FROM versions WHERE person_id=? AND field='birth' AND value='1891' AND teller='Vó Lurdes'").get(clemente), 'o ano diferente ficou como versão, com quem contou');
+  assert.ok(db.prepare("SELECT 1 FROM notes WHERE person_id=? AND text='Era tropeiro em Catuji.'").get(clemente), 'o resto vira informação na ficha');
+  assert.ok(db.prepare("SELECT 1 FROM notifications WHERE user_id=? AND text LIKE '%respondeu quem eram os pais de Clemente%'").get(uid('leo@ex.com')), 'o administrador recebe o aviso para conferir');
+  const r2 = (await responde(admin, { personId: sebastiao, deathPlace: 'Itaipé, MG', birth: '1930' })).data;
+  assert.deepEqual([r2.preenchido, r2.versao], [['local de falecimento'], []], 'campo vazio entra na hora; o igual é ignorado');
+  const s2 = db.prepare('SELECT * FROM people WHERE id=?').get(sebastiao);
+  assert.equal(s2.death_place, 'Itaipé, MG');
+  assert.match(s2.sources, /• Local de falecimento: Leo \(pergunta da semana\)/, 'quem contou fica nas fontes');
+  // O administrador liga pai e mãe com um toque: o pai já existe na árvore, a mãe vira ficha nova.
+  const vPai = db.prepare("SELECT id FROM versions WHERE person_id=? AND field='father' AND value='Zé Tropeiro'").get(clemente).id;
+  const vMae = db.prepare("SELECT id FROM versions WHERE person_id=? AND field='mother' AND value='Maria Rosa Nova'").get(clemente).id;
+  assert.equal((await tia('POST', `/api/versions/${vPai}/use`)).status, 403, 'só o administrador liga pai ou mãe');
+  const u1 = (await admin('POST', `/api/versions/${vPai}/use`)).data;
+  assert.ok(u1.ok && u1.id === ze && !u1.nova, 'liga à pessoa que já existe');
+  const u2 = (await admin('POST', `/api/versions/${vMae}/use`)).data;
+  assert.ok(u2.ok && u2.nova, 'cria a mãe');
+  const c2 = db.prepare('SELECT * FROM people WHERE id=?').get(clemente);
+  assert.deepEqual([c2.father_id, c2.mother_id], [ze, u2.id]);
+  assert.equal(db.prepare('SELECT sex FROM people WHERE id=?').get(u2.id).sex, 'f');
+  await add({ name: 'Nome Repetido' }); await add({ name: 'Nome Repetido' });
+  await responde(admin, { personId: sebastiao, mae: 'Nome Repetido' });
+  const vRep = db.prepare("SELECT id FROM versions WHERE person_id=? AND field='mother' AND value='Nome Repetido'").get(sebastiao).id;
+  assert.equal((await admin('POST', `/api/versions/${vRep}/use`)).status, 400, 'dois nomes iguais: pede para escolher em Editar');
 
   console.log('OK: versões da família, vários apelidos, pergunta da semana, quem é esse na foto, cozinha e ditados, mapa dos lugares, livro para imprimir com QR de voz, tipos de relação e mais de uma família');
   server.close(); process.exit(0);
