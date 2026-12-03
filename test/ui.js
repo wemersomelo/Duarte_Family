@@ -406,6 +406,21 @@ async function setupData() {
   await page.goto(base + '/#' + encodeURIComponent(ids.avo));
   await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Avô Teste');
   assert.equal(await page.locator('#slip .docs .doc').count(), 1, 'a foto que era sem nome está na ficha do avô');
+  // A legenda das fotos se lê bem nos três temas (contraste de pelo menos 4,5).
+  for (const t of ['light', 'dark', 'green']) {
+    const cts = await page.evaluate(t => {
+      document.documentElement.dataset.theme = t;
+      const rgb = s => s.match(/[\d.]+/g).map(Number);
+      const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
+      return [...document.querySelectorAll('#slip .doc small')].map(e => {
+        const [a, b] = [lum(rgb(getComputedStyle(e).color)), lum(rgb(getComputedStyle(e.closest('.doc')).backgroundColor))].sort((x, y) => y - x);
+        return [e.textContent, (a + .05) / (b + .05)];
+      });
+    }, t);
+    assert.ok(cts.length, 'a ficha mostra a legenda da foto');
+    for (const [txt, ct] of cts) assert.ok(ct >= 4.5, `legenda "${txt}" legível no tema ${t}: contraste ${ct.toFixed(2)}`);
+  }
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
   await page.locator('#cozBtn').click();
   await page.waitForSelector('#cozdlg[open]');
   await page.locator('#cozNew').click();

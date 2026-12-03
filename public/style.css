@@ -109,7 +109,7 @@ dd.plain{font:15px/1.5 var(--sans);color:var(--ink)}
 .doc{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--soft);display:flex;flex-direction:column}
 .doc button.thumb{all:unset;cursor:pointer;display:block;aspect-ratio:1;background:var(--soft) center/cover no-repeat}
 .doc button.thumb.pdf{display:grid;place-items:center;font-weight:700;color:var(--mute)}
-.doc small{padding:4px 6px;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc small{padding:4px 6px;font-size:12px;color:light-dark(#635e4d,var(--mute));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .index{columns:3 220px;gap:24px;padding:0;margin:0;list-style:none}
 .index li{break-inside:avoid;padding:2px 0}
 .index button{text-align:left;border:0;background:none;padding:6px 0;min-height:36px;font:400 15px var(--sans);color:var(--ink)}
@@ -159,6 +159,8 @@ label.pphoto.empty{cursor:pointer}
 .actions.small button{min-height:38px;font-size:14px}
 .doc.main{border-color:var(--accent)}
 .doc .star{color:var(--ink-blue);font-weight:600}
+/* legenda das fotos: um tom mais escuro no claro e no verde, para ler bem sobre o fundo bege (contraste 5,2; escolha do Leo, 3/12/2026) */
+.doc .docb{color:var(--ink-blue)}
 .doc .link{font-size:12px;min-height:28px;padding:0 6px;text-align:left}
 .mlinks{list-style:none;padding:0;margin:8px 0 0}
 .mlinks li{padding:8px 0;border-bottom:1px dotted var(--line)}
