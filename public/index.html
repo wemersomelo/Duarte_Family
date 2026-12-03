@@ -94,7 +94,7 @@
       <details class="pgdet" id="pgDet"><summary><span><b>Pergunta da semana</b> <span class="pgtoque">toque para participar</span></span></summary>
       <p class="pgq" id="pgText"></p>
       <p class="note" id="pgSobre"></p>
-      <div class="actions small"><button type="button" class="primary" id="pgAnswer">Eu sei, vou contar</button><button type="button" class="micbtn" id="pgVoice" hidden>Contar falando</button><button type="button" id="pgSee">Ver a ficha</button><button type="button" id="pgFechar">Não sei, fechar</button><button type="button" class="link" id="pgOther" hidden>trocar a pergunta</button></div>
+      <div class="actions small"><button type="button" class="primary" id="pgAnswer">Eu sei, vou contar</button><button type="button" class="micbtn" id="pgVoice" hidden>Contar falando</button><button type="button" id="pgFill" hidden>Completar a ficha</button><button type="button" id="pgSee">Ver a ficha</button><button type="button" id="pgFechar">Não sei, fechar</button><button type="button" class="link" id="pgOther" hidden>trocar a pergunta</button></div>
       </details>
       <button type="button" class="say" data-say="pergunta" aria-label="Ouvir"></button>
     </div>
@@ -186,6 +186,21 @@
     <p class="note nvoice"><button type="button" class="link micbtn" id="nVoiceBtn">Prefere falar? Gravar falando</button></p>
     <div class="err" id="nErr"></div>
     <div class="actions"><button class="primary" type="submit">Salvar</button><button type="button" class="closeDlg">Cancelar</button></div>
+  </form>
+</dialog>
+
+<!-- Responder a pergunta da semana: o que estava vazio entra na ficha; pai e mãe esperam o administrador -->
+<dialog id="pgdlg">
+  <form id="pgform">
+    <h2><span id="pgdTitle">Responder</span> <button type="button" class="say" data-say="dlg:pergunta" aria-label="Ouvir"></button></h2>
+    <p class="note">Responda só o que você sabe. O que está em branco na ficha entra na hora, com o seu nome. Pai e mãe o administrador confere antes de ligar na árvore.</p>
+    <div class="grid2"><label class="f" data-pg="father">Nome do pai<input name="pai" maxlength="200" autocomplete="off"></label><label class="f" data-pg="mother">Nome da mãe<input name="mae" maxlength="200" autocomplete="off"></label>
+    <label class="f" data-pg="birth">Ano em que nasceu<input name="birth" maxlength="40" inputmode="numeric" placeholder="ex.: 1920 ou uns 1920" autocomplete="off"></label><label class="f" data-pg="birth_place">Onde nasceu<input name="birthPlace" data-lugares role="combobox" aria-autocomplete="list" aria-expanded="false" maxlength="200" placeholder="Cidade, UF" autocomplete="off"></label>
+    <label class="f" data-pg="death">Ano em que faleceu<input name="death" maxlength="40" inputmode="numeric" autocomplete="off"></label><label class="f" data-pg="death_place">Onde faleceu<input name="deathPlace" data-lugares role="combobox" aria-autocomplete="list" aria-expanded="false" maxlength="200" placeholder="Cidade, UF" autocomplete="off"></label></div>
+    <label class="f">Outra coisa que você sabe<textarea name="texto" maxlength="5000" autocomplete="off"></textarea></label>
+    <label class="f">Quem contou<input name="teller" maxlength="120" autocomplete="off"></label>
+    <div class="err" id="pgErr"></div>
+    <div class="actions"><button class="primary" type="submit">Enviar resposta</button><button type="button" class="closeDlg">Cancelar</button></div>
   </form>
 </dialog>
 

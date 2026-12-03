@@ -75,7 +75,7 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.deepEqual(vs.map(v => [v.field, v.value, v.teller]), [['birth_place', 'Itaipé, MG', 'Sebastião'], ['father', 'João da Venda', 'Tia Dilma']], 'quem contou: o informado ou o nome da conta');
   // Usar a outra versão: a que estava na ficha não some, vira versão.
   assert.equal((await leitor('POST', `/api/versions/${v1.data.id}/use`)).status, 403, 'leitor não escolhe');
-  assert.equal((await admin('POST', `/api/versions/${v2}/use`)).status, 400, 'pai em texto não vira campo');
+  assert.equal((await tia('POST', `/api/versions/${v2}/use`)).status, 403, 'pai em texto: só o administrador liga (teste mais abaixo)');
   assert.equal((await admin('POST', `/api/versions/${v1.data.id}/use`)).status, 200);
   const cl = db.prepare('SELECT * FROM people WHERE id=?').get(clemente);
   assert.equal(cl.birth_place, 'Itaipé, MG');
@@ -271,6 +271,40 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.ok(gp && gp.spouseId === ze && gp.relation === undefined, 'visitante vê a ligação, mas não o tipo da relação de pessoa viva');
   await admin('PUT', '/api/people/' + rosa, { relation: 'companheiros' });
   assert.equal((await admin('GET', '/api/tree')).data.people.find(x => x.id === rosa).relation, 'companheiros');
+
+  // ---------- resposta da pergunta em formulário ----------
+  // O que estava vazio entra na hora; o que é diferente vira versão; pai e mãe esperam o administrador.
+  const responde = (c, body) => c('POST', '/api/pergunta/responder', body);
+  assert.equal((await responde(leitor, { personId: clemente, pai: 'Zé Tropeiro' })).status, 403, 'leitor não responde pelo formulário');
+  assert.equal((await responde(tia, { personId: estranha, birth: '1851' })).status, 403, 'só sobre os próprios antepassados');
+  assert.equal((await responde(tia, { personId: clemente })).status, 400, 'resposta vazia');
+  const r1 = (await responde(tia, { personId: clemente, pai: 'Zé Tropeiro', mae: 'Maria Rosa Nova', birth: '1891', teller: 'Vó Lurdes', texto: 'Era tropeiro em Catuji.' })).data;
+  assert.deepEqual([r1.preenchido, r1.versao, r1.aprovar], [[], ['nascimento'], ['pai', 'mãe']]);
+  const c1 = db.prepare('SELECT * FROM people WHERE id=?').get(clemente);
+  assert.ok(c1.birth === '1890' && !c1.father_id && !c1.mother_id, 'nada muda na ficha sem o administrador');
+  assert.ok(db.prepare("SELECT 1 FROM versions WHERE person_id=? AND field='birth' AND value='1891' AND teller='Vó Lurdes'").get(clemente), 'o ano diferente ficou como versão, com quem contou');
+  assert.ok(db.prepare("SELECT 1 FROM notes WHERE person_id=? AND text='Era tropeiro em Catuji.'").get(clemente), 'o resto vira informação na ficha');
+  assert.ok(db.prepare("SELECT 1 FROM notifications WHERE user_id=? AND text LIKE '%respondeu quem eram os pais de Clemente%'").get(uid('leo@ex.com')), 'o administrador recebe o aviso para conferir');
+  const r2 = (await responde(admin, { personId: sebastiao, deathPlace: 'Itaipé, MG', birth: '1930' })).data;
+  assert.deepEqual([r2.preenchido, r2.versao], [['local de falecimento'], []], 'campo vazio entra na hora; o igual é ignorado');
+  const s2 = db.prepare('SELECT * FROM people WHERE id=?').get(sebastiao);
+  assert.equal(s2.death_place, 'Itaipé, MG');
+  assert.match(s2.sources, /• Local de falecimento: Leo \(pergunta da semana\)/, 'quem contou fica nas fontes');
+  // O administrador liga pai e mãe com um toque: o pai já existe na árvore, a mãe vira ficha nova.
+  const vPai = db.prepare("SELECT id FROM versions WHERE person_id=? AND field='father' AND value='Zé Tropeiro'").get(clemente).id;
+  const vMae = db.prepare("SELECT id FROM versions WHERE person_id=? AND field='mother' AND value='Maria Rosa Nova'").get(clemente).id;
+  assert.equal((await tia('POST', `/api/versions/${vPai}/use`)).status, 403, 'só o administrador liga pai ou mãe');
+  const u1 = (await admin('POST', `/api/versions/${vPai}/use`)).data;
+  assert.ok(u1.ok && u1.id === ze && !u1.nova, 'liga à pessoa que já existe');
+  const u2 = (await admin('POST', `/api/versions/${vMae}/use`)).data;
+  assert.ok(u2.ok && u2.nova, 'cria a mãe');
+  const c2 = db.prepare('SELECT * FROM people WHERE id=?').get(clemente);
+  assert.deepEqual([c2.father_id, c2.mother_id], [ze, u2.id]);
+  assert.equal(db.prepare('SELECT sex FROM people WHERE id=?').get(u2.id).sex, 'f');
+  await add({ name: 'Nome Repetido' }); await add({ name: 'Nome Repetido' });
+  await responde(admin, { personId: sebastiao, mae: 'Nome Repetido' });
+  const vRep = db.prepare("SELECT id FROM versions WHERE person_id=? AND field='mother' AND value='Nome Repetido'").get(sebastiao).id;
+  assert.equal((await admin('POST', `/api/versions/${vRep}/use`)).status, 400, 'dois nomes iguais: pede para escolher em Editar');
 
   console.log('OK: versões da família, vários apelidos, pergunta da semana, quem é esse na foto, cozinha e ditados, mapa dos lugares, livro para imprimir com QR de voz, tipos de relação e mais de uma família');
   server.close(); process.exit(0);

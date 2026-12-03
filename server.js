@@ -1258,6 +1258,7 @@ app.post('/api/versions/:id/use', needUser, (req, res) => {
   const p = db.prepare('SELECT * FROM people WHERE id=?').get(v.person_id);
   if (!p) return res.status(404).json({ error: 'Pessoa não encontrada.' });
   if (!canManagePerson(req, p) || (req.user.role === 'viewer' && !isSelf(req, p))) return res.status(403).json({ error: 'Só quem cuida desta ficha ou o administrador escolhe a versão principal.' });
+  if (['father', 'mother'].includes(v.field)) return usarPai(req, res, v, p);
   if (!(v.field in p) || ['father', 'mother', 'outro'].includes(v.field)) return res.status(400).json({ error: 'Esta versão não tem um campo na ficha. Para trocar pai ou mãe, use Editar.' });
   const old = p[v.field] || '', label = VERSION_FIELDS[v.field];
   const src = String(p.sources || '').split('\n').filter(l => norm(l).startsWith('• ' + norm(label))).pop();
@@ -1270,6 +1271,27 @@ app.post('/api/versions/:id/use', needUser, (req, res) => {
   log(req, 'editou pessoa', p.id, { antes: { [v.field]: old }, depois: { [v.field]: v.value } });
   res.json({ ok: true });
 });
+
+// Pai ou mãe contado pela família: o administrador liga com um toque. Se já existe uma pessoa com esse nome,
+// liga a ela; se não existe, cria a ficha. Com dois nomes iguais ou a ficha já tendo pai/mãe, pede para usar Editar.
+function usarPai(req, res, v, p) {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Só o administrador liga pai ou mãe contados pela família.' });
+  const slot = v.field === 'father' ? 'f' : 'm', col = v.field + '_id', label = VERSION_FIELDS[v.field], ep = effectiveParents();
+  if (ep[p.id] && ep[p.id][slot]) return res.status(400).json({ error: `Esta ficha já tem ${label}. Para trocar, use Editar.` });
+  const iguais = db.prepare('SELECT id,name FROM people WHERE id<>?').all(p.id).filter(x => norm(x.name) === norm(v.value));
+  if (iguais.length > 1) return res.status(400).json({ error: `Há mais de uma pessoa chamada ${v.value} na árvore. Use Editar para escolher a certa.` });
+  let pid = iguais[0] && iguais[0].id; const nova = !pid, t = now();
+  db.transaction(() => {
+    if (nova) { pid = newId(v.value); db.prepare('INSERT INTO people(id,name,sex,sources,created_by,created_at,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?)').run(pid, v.value, v.field === 'father' ? 'm' : 'f', `• Nome: ${v.teller || 'versão da família'}`, req.user.id, t, t, req.user.id); }
+    const line = `• ${label[0].toUpperCase() + label.slice(1)}: ${v.teller || 'versão da família'}`;
+    db.prepare(`UPDATE people SET ${col}=?, sources=?, updated_at=?, updated_by=? WHERE id=?`).run(pid, (p.sources ? p.sources + '\n' : '') + line, t, req.user.id, p.id);
+    db.prepare('DELETE FROM versions WHERE id=?').run(v.id);
+  })();
+  if (nova) log(req, 'adicionou pessoa', pid, { name: v.value });
+  log(req, 'editou pessoa', p.id, { antes: { [col]: '' }, depois: { [col]: pid } });
+  alignSiblings(req, [pid]);
+  res.json({ ok: true, id: pid, nova });
+}
 
 // ---------- "Quem é esse na foto?": fotos antigas sem nome ----------
 // A foto fica sem dono (files.person_id = ''), aberta para o livro inteiro. Quem souber responde,
@@ -1414,12 +1436,17 @@ function antepassados(pid, ep) {
   return out;
 }
 // O que ainda falta na ficha: a pergunta mostra, para a família preencher as lacunas (pedido do Leo).
-function faltaNaFicha(p) {
+const CAMPOS_FALTA = { birth: 'quando nasceu', birth_place: 'onde nasceu', death: 'quando faleceu', death_place: 'onde faleceu' };
+function camposVazios(p) {
   const dead = isDeceased(p), out = [];
-  if (!/\d{4}/.test(String(p.birth || ''))) out.push('quando nasceu');
-  if (!String(p.birthPlace || '').trim()) out.push('onde nasceu');
-  if (dead && !String(p.death || '').trim()) out.push('quando faleceu');
-  if (dead && !String(p.deathPlace || '').trim()) out.push('onde faleceu');
+  if (!/\d{4}/.test(String(p.birth || ''))) out.push('birth');
+  if (!String(p.birthPlace || '').trim()) out.push('birth_place');
+  if (dead && !String(p.death || '').trim()) out.push('death');
+  if (dead && !String(p.deathPlace || '').trim()) out.push('death_place');
+  return out;
+}
+function faltaNaFicha(p) {
+  const out = camposVazios(p).map(k => CAMPOS_FALTA[k]);
   if (!p.photoFileId) out.push('uma foto');
   return out;
 }
@@ -1479,7 +1506,8 @@ function perguntaPara(u, ms = Date.now(), ep) {
     setSetting(key, JSON.stringify({ week: wk, pid: c.p.id, tipo: c.tipo }));
     nova = true;
   }
-  return { personId: c.p.id, tipo: c.tipo, falta: c.falta || '', semana: wk, nova, ...perguntaTexto(c) };
+  const pais = ep[c.p.id] || {}, campos = [...(pais.f ? [] : ['father']), ...(pais.m ? [] : ['mother']), ...camposVazios(c.p)];
+  return { personId: c.p.id, tipo: c.tipo, falta: c.falta || '', semana: wk, nova, campos, ...perguntaTexto(c) };
 }
 // Uma vez por semana (na primeira visita), escolhe a pergunta de cada um e avisa (também vai no resumo por e-mail).
 function perguntasDaSemana(ms = Date.now()) {
@@ -1501,6 +1529,52 @@ function perguntaDoUsuario(req) {
   delete q.nova; return q;
 }
 app.get('/api/pergunta', noGuest, (req, res) => res.json({ pergunta: perguntaDoUsuario(req) }));
+// Resposta da pergunta em formulário (escolha do Leo, 3/12/2026): o que estava vazio na ficha entra na hora,
+// com quem contou nas fontes; o que é diferente do que já está vira versão (fica guardada, quem cuida da ficha
+// escolhe); pai e mãe viram versão e esperam o administrador ligar com um toque ("usar esta na ficha").
+app.post('/api/pergunta/responder', needWriter, (req, res) => {
+  const row = db.prepare('SELECT * FROM people WHERE id=?').get(String(req.body.personId || ''));
+  if (!row) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+  if (!canSeeDetails(req, row)) return res.status(403).json({ error: 'Os dados desta pessoa estão ocultos.' });
+  const ep = effectiveParents(), u = db.prepare('SELECT person_id FROM users WHERE id=?').get(req.user.id);
+  if (req.user.role !== 'admin' && !(u && u.person_id && antepassados(u.person_id, ep).has(row.id)))
+    return res.status(403).json({ error: 'A pergunta é sobre os seus antepassados.' });
+  const p = personOut(row), b = req.body || {}, t = now();
+  const teller = String(b.teller || '').trim().slice(0, 120) || req.user.name;
+  const val = k => String(b[k] || '').trim().slice(0, 300);
+  const feito = { preenchido: [], versao: [], aprovar: [] };
+  const ver = db.prepare('INSERT INTO versions(person_id,field,value,teller,created_by,created_at) VALUES(?,?,?,?,?,?)');
+  const fill = {}, lines = [];
+  db.transaction(() => {
+    for (const [k, prop] of [['birth', 'birth'], ['birth_place', 'birthPlace'], ['death', 'death'], ['death_place', 'deathPlace']]) {
+      const v = val(prop); if (!v) continue;
+      const cur = String(row[k] || '').trim();
+      if (!cur) { fill[k] = v; lines.push(`• ${VERSION_FIELDS[k][0].toUpperCase() + VERSION_FIELDS[k].slice(1)}: ${teller} (pergunta da semana)`); feito.preenchido.push(VERSION_FIELDS[k]); }
+      else if (norm(cur) !== norm(v)) { ver.run(row.id, k, v, teller, req.user.id, t); feito.versao.push(VERSION_FIELDS[k]); }
+    }
+    for (const [k, slot] of [['father', 'f'], ['mother', 'm']]) {
+      const v = val(k === 'father' ? 'pai' : 'mae'); if (!v) continue;
+      ver.run(row.id, k, v, teller, req.user.id, t);
+      (ep[row.id] && ep[row.id][slot] ? feito.versao : feito.aprovar).push(VERSION_FIELDS[k]);
+    }
+    if (Object.keys(fill).length) {
+      const cols = Object.keys(fill);
+      db.prepare(`UPDATE people SET ${cols.map(c => c + '=?').join(',')}, sources=?, updated_at=?, updated_by=? WHERE id=?`)
+        .run(...cols.map(c => fill[c]), (row.sources ? row.sources + '\n' : '') + lines.join('\n'), t, req.user.id, row.id);
+    }
+    const texto = String(b.texto || '').trim().slice(0, 5000);
+    if (texto) db.prepare("INSERT INTO notes(person_id,kind,text,created_by,created_at) VALUES(?,'info',?,?,?)").run(row.id, texto, req.user.id, t);
+  })();
+  if (!feito.preenchido.length && !feito.versao.length && !feito.aprovar.length && !String(b.texto || '').trim()) return res.status(400).json({ error: 'Escreva pelo menos uma resposta.' });
+  if (feito.preenchido.length) log(req, 'editou pessoa', row.id, { antes: Object.fromEntries(Object.keys(fill).map(k => [k, ''])), depois: fill, pergunta: true });
+  if (feito.versao.length || feito.aprovar.length || String(b.texto || '').trim()) log(req, 'acrescentou informação', row.id, { text: `Resposta da pergunta da semana (segundo ${teller})` });
+  if (feito.aprovar.length) {
+    const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
+    for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all())
+      if (a.id !== req.user.id) ins.run(a.id, row.id, `${req.user.name} respondeu quem ${feito.aprovar.length > 1 ? 'eram os pais' : 'era ' + (feito.aprovar[0] === 'pai' ? 'o pai' : 'a mãe')} de ${p.name}. Confira na ficha e toque em "usar esta na ficha" para ligar.`, req.user.id, t);
+  }
+  res.json({ ok: true, ...feito });
+});
 app.post('/api/admin/pergunta/outra', needAdmin, (req, res) => {
   const q = perguntaDoUsuario(req); if (q) setSetting((q.tipo === 'lembranca' ? 'nolembranca:' : 'nopergunta:') + q.personId, '1');
   setSetting('pergunta:' + req.user.id, '{}');

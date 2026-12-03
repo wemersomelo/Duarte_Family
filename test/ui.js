@@ -251,10 +251,20 @@ async function setupData() {
   assert.ok(await page.locator('#pgText').isVisible() && await page.locator('#pgAnswer').isVisible(), 'abre ao tocar');
   assert.equal(await page.locator('#pgText').textContent(), 'Quem era a mãe de Pai Teste?');
   assert.doesNotMatch(await said('[data-say="pergunta"]'), /para abrir/);
+  // "Eu sei, vou contar" abre o formulário só com o que falta (aqui, a mãe); a resposta espera o administrador.
   await page.locator('#pgAnswer').click();
-  await page.waitForSelector('#ndlg[open]');
-  assert.match(await page.locator('#nform [name=text]').inputValue(), /^Quem era a mãe de Pai Teste\? /);
-  await page.locator('#ndlg .closeDlg').click();
+  await page.waitForSelector('#pgdlg[open]');
+  assert.equal(await page.locator('#pgdTitle').textContent(), 'Quem era a mãe de Pai Teste?');
+  assert.ok(await page.locator('#pgform [name=mae]').isVisible() && await page.locator('#pgform [name=pai]').isHidden(), 'só pergunta o que falta');
+  assert.ok(await page.locator('#pgform [name=teller]').inputValue(), 'quem contou já vem com o nome da conta');
+  await page.fill('#pgform [name=mae]', 'Mãe Inventada');
+  await page.locator('#pgform button[type=submit]').click();
+  await page.waitForFunction(() => /O administrador vai conferir: mãe/.test(document.querySelector('#status').textContent));
+  assert.equal(await page.locator('#pgdlg').evaluate(d => d.open), false);
+  await page.waitForSelector('#slip [data-veruse]');
+  assert.match(await page.locator('#slip .versoes').innerText(), /Mãe Inventada.*ligar como mãe/s, 'o administrador liga com um toque');
+  db.prepare("DELETE FROM versions WHERE value='Mãe Inventada'").run(); await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
+  await page.waitForSelector('#pergunta:not([hidden])'); await page.locator('#pgDet > summary').click();
   // "Não sei, fechar": some neste aparelho e continua fechada ao recarregar; volta na semana seguinte.
   assert.match(await said('[data-say="pergunta"]'), /Não sei, fechar/);
   await page.locator('#pgFechar').click();
@@ -274,6 +284,7 @@ async function setupData() {
   assert.match(await page.locator('#pgText').textContent(), /^O que você se lembra de .+\?$/);
   assert.equal(await page.locator('#pgAnswer').textContent(), 'Eu lembro, vou contar');
   assert.equal(await page.locator('#pgFechar').textContent(), 'Não lembro, fechar');
+  assert.ok(await page.locator('#pgFill').isVisible(), 'na semana das lembranças, "Completar a ficha" aparece quando falta algo');
   assert.match(await said('[data-say="pergunta"]'), /Se você lembra, toque em Eu lembro, vou contar/);
   await page.locator('#pgAnswer').click();
   await page.waitForSelector('#ndlg[open]');
