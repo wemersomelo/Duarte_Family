@@ -91,10 +91,12 @@
   <div class="howrow">
     <div class="howbox" id="how"><details class="how"><summary>Como usar o site</summary><p id="howText">Clique em uma pessoa para navegar. Use <b>+ Acrescentar informação</b>, <b>+ Deixar uma lembrança</b>, <b>+ Fotos e documentos</b>, <b>+ Vídeo ou link</b> ou os espaços <b>+ Adicionar pai/mãe</b>. Cada pessoa só altera o que ela mesma adicionou. Quando alguém entra com a sua conta e é identificado na árvore, passa a administrar a própria ficha. As fichas de quem já faleceu também podem ser corrigidas pelos parentes diretos (cônjuge, pais, irmãos, filhos, netos e bisnetos).</p></details><button type="button" class="say" data-say="how" aria-label="Ouvir"></button></div>
     <div class="pergunta" id="pergunta" hidden>
-      <p class="pghead"><b>Pergunta da semana</b> <button type="button" class="say" data-say="pergunta" aria-label="Ouvir"></button></p>
+      <details class="pgdet" id="pgDet"><summary><span><b>Pergunta da semana</b> <span class="pgtoque">toque para participar</span></span></summary>
       <p class="pgq" id="pgText"></p>
       <p class="note" id="pgSobre"></p>
       <div class="actions small"><button type="button" class="primary" id="pgAnswer">Eu sei, vou contar</button><button type="button" class="micbtn" id="pgVoice" hidden>Contar falando</button><button type="button" id="pgSee">Ver a ficha</button><button type="button" id="pgFechar">Não sei, fechar</button><button type="button" class="link" id="pgOther" hidden>trocar a pergunta</button></div>
+      </details>
+      <button type="button" class="say" data-say="pergunta" aria-label="Ouvir"></button>
     </div>
   </div>
 </header>

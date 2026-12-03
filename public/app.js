@@ -1482,7 +1482,7 @@ function sayText(key, btn) {
     'dlg:link': () => 'Aqui você guarda o link de um vídeo ou de uma página sobre esta pessoa, por exemplo do YouTube ou do WhatsApp. Cole o link e toque em Salvar.',
     'dlg:files': () => 'Aqui você manda fotos e documentos desta pessoa. Toque em escolher arquivos e escolha as fotos no celular. Documentos, como certidões e carteiras, só o administrador vê. Depois toque em Enviar.',
     'dlg:env': () => 'Aqui você coloca na árvore uma conversa com um parente. Se não quiser escrever, toque em Gravar falando e conte tudo falando.',
-    pergunta: () => pergunta ? `Pergunta da semana. ${pergunta.pergunta} ${pergunta.sobre || ''} Se você sabe, toque em Eu sei, vou contar${canWrite() && canRecord() ? ', ou em Contar falando' : ''}. Se não sabe, toque em Não sei, fechar: ela some até a semana que vem.` : '',
+    pergunta: () => pergunta ? `Pergunta da semana. ${pergunta.pergunta} ${pergunta.sobre || ''} ${$('#pgDet').open ? '' : 'Para participar, toque em Pergunta da semana para abrir. '}Se você sabe, toque em Eu sei, vou contar${canWrite() && canRecord() ? ', ou em Contar falando' : ''}. Se não sabe, toque em Não sei, fechar: ela some até a semana que vem.` : '',
     'sec:versoes': () => { const v = p ? versoesDe(p).list : []; return [[`Aqui ficam as versões diferentes que a família contou sobre ${nm}. Todas ficam guardadas.`, head], ...v.map(x => [`${x.label}: ${x.value}${x.teller ? ', segundo ' + x.teller : ''}.`, null])]; },
     'sec:cozinha': () => { const l = p ? cozinha.filter(c => c.personId === p.id) : []; return `Receitas, ditados e músicas que ${nm} ensinou: ${l.map(c => c.title).join(', ')}. Toque num nome para ver.`; },
     'dlg:versao': () => 'Aqui você guarda uma versão diferente do que está na ficha. Escolha o que é diferente, por exemplo o local de nascimento, escreva a outra versão e quem contou. Depois toque em Salvar. A versão da ficha continua guardada.',
@@ -1605,7 +1605,7 @@ let pergunta = null;
 const pgChave = () => 'pgFechada' + BASE + ':' + (me?.id || '');
 const pgMarca = q => q.semana + ':' + q.personId;
 async function loadPergunta() {
-  pergunta = null; $('#pergunta').hidden = true;
+  pergunta = null; $('#pergunta').hidden = true; $('#pgDet').open = false;
   if (!me || isGuest()) return;
   try { pergunta = (await api('/api/pergunta')).pergunta; } catch { return; }
   if (!pergunta || !P(pergunta.personId)) return;
@@ -1627,7 +1627,7 @@ $('#pgAnswer').addEventListener('click', () => {
   nform.elements.text.value = pergunta.pergunta + ' ';
 });
 $('#pgVoice').addEventListener('click', () => pergunta && openVoice(pergunta.personId, 'Pergunta da semana: ' + pergunta.pergunta));
-$('#pgOther').addEventListener('click', async () => { try { await api('/api/admin/pergunta/outra', { method: 'POST' }); await loadPergunta(); } catch (err) { alertStatus(err); } });
+$('#pgOther').addEventListener('click', async () => { try { await api('/api/admin/pergunta/outra', { method: 'POST' }); await loadPergunta(); $('#pgDet').open = true; } catch (err) { alertStatus(err); } });
 
 /* ---------- quem é esse na foto? ---------- */
 let fotos = [];

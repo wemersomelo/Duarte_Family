@@ -243,8 +243,14 @@ async function setupData() {
   await page.setViewportSize({ width: 390, height: vp.height });
   assert.ok(!(await ladoALado()) && await page.evaluate(() => document.querySelector('#pergunta').getBoundingClientRect().top >= document.querySelector('#how').getBoundingClientRect().bottom), 'no celular, pergunta embaixo das instruções');
   await page.setViewportSize(vp);
+  // Chega fechada: só "Pergunta da semana, toque para participar". Abre quem quiser participar.
+  assert.ok(await page.locator('#pgText').isHidden() && await page.locator('#pgAnswer').isHidden(), 'pergunta chega fechada');
+  assert.match(await page.locator('#pgDet > summary').innerText(), /Pergunta da semana\s+toque para participar/);
+  assert.match(await said('[data-say="pergunta"]'), /Pergunta da semana\. Quem era a mãe de Pai Teste\?.*toque em Pergunta da semana para abrir/);
+  await page.locator('#pgDet > summary').click();
+  assert.ok(await page.locator('#pgText').isVisible() && await page.locator('#pgAnswer').isVisible(), 'abre ao tocar');
   assert.equal(await page.locator('#pgText').textContent(), 'Quem era a mãe de Pai Teste?');
-  assert.match(await said('[data-say="pergunta"]'), /Pergunta da semana\. Quem era a mãe de Pai Teste\?/);
+  assert.doesNotMatch(await said('[data-say="pergunta"]'), /para abrir/);
   await page.locator('#pgAnswer').click();
   await page.waitForSelector('#ndlg[open]');
   assert.match(await page.locator('#nform [name=text]').inputValue(), /^Quem era a mãe de Pai Teste\? /);
@@ -258,6 +264,7 @@ async function setupData() {
   assert.ok(await page.locator('#pergunta').isHidden(), 'continua fechada depois de recarregar');
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('pgFechada')) localStorage.setItem(k, '0:' + localStorage.getItem(k).split(':').slice(1).join(':')); });
   await page.reload(); await page.waitForSelector('#pergunta:not([hidden])');
+  assert.ok(await page.locator('#pgText').isHidden(), 'na semana seguinte volta, fechada de novo');
 
   // Versões da família: guarda a outra versão com quem contou; "usar esta na ficha" troca, e a de antes continua lá.
   await page.locator('#slip [data-act="versao"]').click();
