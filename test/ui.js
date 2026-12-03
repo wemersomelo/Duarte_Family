@@ -9,7 +9,7 @@ const assert = require('assert');
 const { chromium } = require('playwright');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-ui-'));
-Object.assign(process.env, { DATA_DIR: dir, SMTP_HOST: 'test', SMTP_USER: 'site@ex.com', SMTP_PASS: 'x', GEOCODER: 'off' });
+Object.assign(process.env, { DATA_DIR: dir, SMTP_HOST: 'test', SMTP_USER: 'site@ex.com', SMTP_PASS: 'x', GEOCODER: 'off', PERGUNTA_TIPO: 'pais' });
 const { app, db } = require('../server');
 const server = app.listen(0);
 const port = server.address().port;
@@ -265,6 +265,23 @@ async function setupData() {
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('pgFechada')) localStorage.setItem(k, '0:' + localStorage.getItem(k).split(':').slice(1).join(':')); });
   await page.reload(); await page.waitForSelector('#pergunta:not([hidden])');
   assert.ok(await page.locator('#pgText').isHidden(), 'na semana seguinte volta, fechada de novo');
+  // Semana das lembranças: "O que você se lembra de...?"; "Eu lembro, vou contar" abre "Deixar uma lembrança" em branco.
+  const antes = await page.evaluate(() => location.hash);
+  process.env.PERGUNTA_TIPO = 'lembranca'; db.prepare("DELETE FROM settings WHERE key LIKE 'pergunta:%'").run();
+  db.prepare("UPDATE people SET death='1990' WHERE id=?").run(ids.avo); // precisa de um falecido na família
+  await page.reload(); await page.waitForSelector('#pergunta:not([hidden])');
+  await page.locator('#pgDet > summary').click();
+  assert.match(await page.locator('#pgText').textContent(), /^O que você se lembra de .+\?$/);
+  assert.equal(await page.locator('#pgAnswer').textContent(), 'Eu lembro, vou contar');
+  assert.equal(await page.locator('#pgFechar').textContent(), 'Não lembro, fechar');
+  assert.match(await said('[data-say="pergunta"]'), /Se você lembra, toque em Eu lembro, vou contar/);
+  await page.locator('#pgAnswer').click();
+  await page.waitForSelector('#ndlg[open]');
+  assert.equal(await page.locator('#nform [name=text]').inputValue(), '', 'a lembrança começa em branco');
+  await page.locator('#ndlg .closeDlg').click();
+  process.env.PERGUNTA_TIPO = 'pais'; db.prepare("DELETE FROM settings WHERE key LIKE 'pergunta:%'").run();
+  db.prepare("UPDATE people SET death='' WHERE id=?").run(ids.avo);
+  await page.goto(base + '/' + antes); await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
 
   // Versões da família: guarda a outra versão com quem contou; "usar esta na ficha" troca, e a de antes continua lá.
   await page.locator('#slip [data-act="versao"]').click();

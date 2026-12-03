@@ -1398,56 +1398,113 @@ app.get('/api/cozinha/:id/foto', noGuest, (req, res) => {
 });
 
 // ---------- pergunta da semana ----------
-// A árvore enxerga os buracos (quem não tem pai ou mãe registrado) e faz uma pergunta por semana
-// para a família. Os parentes diretos daquela pessoa recebem um aviso (e o resumo por e-mail).
-// Primeiro os falecidos e os mais antigos: são as histórias que mais correm risco de se perder.
+// A árvore enxerga os buracos e faz uma pergunta por semana. Uma semana pergunta quem eram os pais
+// de alguém (quem não tem pai ou mãe registrado); na outra, o que a família se lembra de um falecido
+// que ainda tem poucas lembranças na ficha. Primeiro os falecidos e os mais antigos: são as histórias
+// que mais correm risco de se perder.
+// Cada pessoa só recebe pergunta sobre os próprios antepassados (pais, avós, bisavós...), escolha do Leo (3/12/2026).
+// Quem ainda não disse qual é a sua ficha não recebe pergunta; o administrador recebe uma da árvore toda.
 const WEEK = 7 * 864e5, WEEK0 = Date.UTC(2026, 0, 5); // segunda-feira
 const weekNo = (ms = Date.now()) => Math.floor((ms - WEEK0) / WEEK);
-function perguntaCandidatos() {
-  const ep = effectiveParents();
+// semanas pares: os pais; ímpares: lembranças. PERGUNTA_TIPO fixa um tipo (usado nos testes).
+const tipoDaSemana = wk => ['pais', 'lembranca'].includes(process.env.PERGUNTA_TIPO) ? process.env.PERGUNTA_TIPO : wk % 2 ? 'lembranca' : 'pais';
+function antepassados(pid, ep) {
+  const out = new Set(); let gen = [pid];
+  while (gen.length) { gen = gen.flatMap(x => ep[x] ? [ep[x].f, ep[x].m] : []).filter(x => x && x !== pid && !out.has(x)); gen.forEach(x => out.add(x)); }
+  return out;
+}
+// O que ainda falta na ficha: a pergunta mostra, para a família preencher as lacunas (pedido do Leo).
+function faltaNaFicha(p) {
+  const dead = isDeceased(p), out = [];
+  if (!/\d{4}/.test(String(p.birth || ''))) out.push('quando nasceu');
+  if (!String(p.birthPlace || '').trim()) out.push('onde nasceu');
+  if (dead && !String(p.death || '').trim()) out.push('quando faleceu');
+  if (dead && !String(p.deathPlace || '').trim()) out.push('onde faleceu');
+  if (!p.photoFileId) out.push('uma foto');
+  return out;
+}
+const anoDe = p => Number((String(p.birth || '').match(/\d{4}/) || [])[0]) || 9999;
+function perguntaCandidatos(tipo, ep) {
+  ep = ep || effectiveParents();
   const off = new Set(db.prepare("SELECT person_id FROM research_leads WHERE status='arquivada'").all().map(r => r.person_id));
-  const skip = new Set(db.prepare("SELECT key FROM settings WHERE key LIKE 'nopergunta:%'").all().map(r => r.key.slice(11)));
-  const yearOf = p => Number((String(p.birth || '').match(/\d{4}/) || [])[0]) || 9999;
-  return db.prepare('SELECT * FROM people').all().map(personOut)
-    .filter(p => ep[p.id] && (!ep[p.id].f || !ep[p.id].m) && !off.has(p.id) && !skip.has(p.id) && !p.private && !isMinor(p))
-    .map(p => ({ p, falta: !ep[p.id].f && !ep[p.id].m ? 'pais' : !ep[p.id].f ? 'pai' : 'mae', dead: isDeceased(p), y: yearOf(p) }))
+  // o administrador pode tirar alguém da pergunta (cada tipo à parte): 'nopergunta:ID' (pais) e 'nolembranca:ID'
+  const pre = tipo === 'lembranca' ? 'nolembranca:' : 'nopergunta:';
+  const skip = new Set(db.prepare('SELECT key FROM settings WHERE key LIKE ?').all(pre + '%').map(r => r.key.slice(pre.length)));
+  const ok = p => ep[p.id] && !skip.has(p.id) && !p.private && !isMinor(p);
+  const people = db.prepare('SELECT * FROM people').all().map(personOut);
+  if (tipo === 'lembranca') {
+    const lemb = {}; for (const r of db.prepare("SELECT person_id, COUNT(*) n FROM notes WHERE kind='memory' GROUP BY person_id").all()) lemb[r.person_id] = r.n;
+    return people.filter(p => ok(p) && isDeceased(p))
+      .map(p => ({ p, tipo, lembrancas: lemb[p.id] || 0, buracos: faltaNaFicha(p).length, y: anoDe(p) }))
+      .sort((a, b) => (a.lembrancas - b.lembrancas) || (b.buracos - a.buracos) || (a.y - b.y) || a.p.name.localeCompare(b.p.name, 'pt'));
+  }
+  return people.filter(p => ok(p) && (!ep[p.id].f || !ep[p.id].m) && !off.has(p.id))
+    .map(p => ({ p, tipo, falta: !ep[p.id].f && !ep[p.id].m ? 'pais' : !ep[p.id].f ? 'pai' : 'mae', dead: isDeceased(p), y: anoDe(p) }))
     .sort((a, b) => (b.dead - a.dead) || (a.y - b.y) || a.p.name.localeCompare(b.p.name, 'pt'));
 }
 function perguntaTexto(c) {
   const p = c.p, quem = p.nick ? `${p.name} (${p.nick})` : p.name;
-  const q = c.falta === 'pais' ? `Quem eram os pais de ${quem}?` : c.falta === 'pai' ? `Quem era o pai de ${quem}?` : `Quem era a mãe de ${quem}?`;
+  const q = c.tipo === 'lembranca' ? `O que você se lembra de ${quem}?`
+    : c.falta === 'pais' ? `Quem eram os pais de ${quem}?` : c.falta === 'pai' ? `Quem era o pai de ${quem}?` : `Quem era a mãe de ${quem}?`;
   const y = (String(p.birth || '').match(/\d{4}/) || [])[0];
-  const sobre = [y && `nasceu em ${y}`, p.birthPlace && `em ${p.birthPlace}`].filter(Boolean).join(', ');
-  return { pergunta: q, sobre: sobre ? `${p.name.split(' ')[0]} ${sobre}.` : '' };
+  let sobre = [y && `nasceu em ${y}`, p.birthPlace && `em ${p.birthPlace}`].filter(Boolean).join(', ');
+  sobre = sobre ? `${p.name.split(' ')[0]} ${sobre}.` : '';
+  if (c.tipo === 'lembranca') sobre = (sobre + ' ' + (c.lembrancas ? `A ficha tem ${c.lembrancas === 1 ? 'só uma lembrança' : c.lembrancas + ' lembranças'}.` : 'A ficha ainda não tem nenhuma lembrança.')).trim();
+  const falta = faltaNaFicha(p);
+  if (falta.length) sobre = (sobre + ` Na ficha ainda falta: ${falta.length > 1 ? falta.slice(0, -1).join(', ') + ' e ' + falta.at(-1) : falta[0]}.`).trim();
+  return { pergunta: q, sobre };
 }
-// A pergunta da semana fica guardada; muda na segunda-feira seguinte, ou quando é respondida
-// (a pessoa ganhou pai e mãe) ou o administrador pede outra.
-function perguntaDaSemana(ms = Date.now()) {
-  const cands = perguntaCandidatos(); if (!cands.length) return null;
-  const wk = weekNo(ms); let cur = {}; try { cur = JSON.parse(getSetting('pergunta') || '{}'); } catch {}
-  let c = cur.week === wk && cands.find(x => x.p.id === cur.pid);
+// A pergunta de cada um fica guardada a semana toda (settings 'pergunta:<usuário>'); muda na segunda-feira
+// seguinte, quando é respondida (a pessoa ganhou pai e mãe) ou quando o administrador pede outra.
+// Gira por todos os antepassados antes de repetir ('perguntas_feitas:<usuário>').
+function perguntaPara(u, ms = Date.now(), ep) {
+  if (!u) return null;
+  ep = ep || effectiveParents();
+  const wk = weekNo(ms), pid = u.person_id || u.personId || '';
+  const meus = pid && ep[pid] ? antepassados(pid, ep) : null;
+  const daqui = tipo => perguntaCandidatos(tipo, ep).filter(c => meus ? meus.has(c.p.id) : u.role === 'admin');
+  const prim = tipoDaSemana(wk);
+  let cands = daqui(prim); if (!cands.length) cands = daqui(prim === 'pais' ? 'lembranca' : 'pais');
+  if (!cands.length && u.role === 'admin' && meus) { cands = perguntaCandidatos(prim, ep); if (!cands.length) cands = perguntaCandidatos(prim === 'pais' ? 'lembranca' : 'pais', ep); }
+  if (!cands.length) return null;
+  const key = 'pergunta:' + u.id; let cur = {}; try { cur = JSON.parse(getSetting(key) || '{}'); } catch {}
+  let c = cur.week === wk && cands.find(x => x.p.id === cur.pid && x.tipo === cur.tipo), nova = false;
   if (!c) {
-    // a próxima da fila, depois da última que foi perguntada (gira por todas antes de repetir)
-    const asked = new Set(String(getSetting('perguntas_feitas') || '').split(',').filter(Boolean));
-    c = cands.find(x => !asked.has(x.p.id)) || cands[0];
-    if (!cands.some(x => !asked.has(x.p.id))) asked.clear();
-    asked.add(c.p.id); setSetting('perguntas_feitas', [...asked].join(','));
-    setSetting('pergunta', JSON.stringify({ week: wk, pid: c.p.id }));
-    const t = perguntaTexto(c), ep = effectiveParents();
-    const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,NULL,?)');
-    for (const u of db.prepare("SELECT id,person_id FROM users WHERE active=1 AND person_id<>''").all())
-      if (u.person_id !== c.p.id && kinOf(u.person_id, ep).has(c.p.id)) ins.run(u.id, c.p.id, `Pergunta da semana: ${t.pergunta} Se você sabe, conte na ficha (escrevendo ou falando).`, now());
+    const fk = 'perguntas_feitas:' + u.id;
+    const asked = new Set(String(getSetting(fk) || '').split(',').filter(Boolean));
+    const k = x => x.tipo + ':' + x.p.id;
+    c = cands.find(x => !asked.has(k(x))) || cands[0];
+    if (!cands.some(x => !asked.has(k(x)))) for (const x of cands) asked.delete(k(x));
+    asked.add(k(c)); setSetting(fk, [...asked].join(','));
+    setSetting(key, JSON.stringify({ week: wk, pid: c.p.id, tipo: c.tipo }));
+    nova = true;
   }
-  return { personId: c.p.id, falta: c.falta, semana: wk, ...perguntaTexto(c) };
+  return { personId: c.p.id, tipo: c.tipo, falta: c.falta || '', semana: wk, nova, ...perguntaTexto(c) };
 }
-app.get('/api/pergunta', noGuest, (req, res) => {
-  const q = perguntaDaSemana();
-  res.json({ pergunta: q && (() => { const row = db.prepare('SELECT * FROM people WHERE id=?').get(q.personId); return row && canSeeDetails(req, row) ? q : null; })() });
-});
+// Uma vez por semana (na primeira visita), escolhe a pergunta de cada um e avisa (também vai no resumo por e-mail).
+function perguntasDaSemana(ms = Date.now()) {
+  const wk = weekNo(ms);
+  if (getSetting('pergunta_avisos') === String(wk)) return;
+  setSetting('pergunta_avisos', String(wk));
+  const ep = effectiveParents(), ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,NULL,?)');
+  for (const u of db.prepare("SELECT id,role,person_id FROM users WHERE active=1 AND person_id<>''").all()) {
+    const q = perguntaPara(u, ms, ep);
+    if (q && q.nova) ins.run(u.id, q.personId, `Pergunta da semana: ${q.pergunta} Se você ${q.tipo === 'lembranca' ? 'lembra' : 'sabe'}, conte na ficha (escrevendo ou falando).`, now());
+  }
+}
+function perguntaDoUsuario(req) {
+  perguntasDaSemana();
+  const u = db.prepare('SELECT id,role,person_id FROM users WHERE id=?').get(req.user.id);
+  const q = perguntaPara(u); if (!q) return null;
+  const row = db.prepare('SELECT * FROM people WHERE id=?').get(q.personId);
+  if (!row || !canSeeDetails(req, row)) return null;
+  delete q.nova; return q;
+}
+app.get('/api/pergunta', noGuest, (req, res) => res.json({ pergunta: perguntaDoUsuario(req) }));
 app.post('/api/admin/pergunta/outra', needAdmin, (req, res) => {
-  const q = perguntaDaSemana(); if (q) setSetting('nopergunta:' + q.personId, '1');
-  setSetting('pergunta', '{}');
-  res.json({ pergunta: perguntaDaSemana() });
+  const q = perguntaDoUsuario(req); if (q) setSetting((q.tipo === 'lembranca' ? 'nolembranca:' : 'nopergunta:') + q.personId, '1');
+  setSetting('pergunta:' + req.user.id, '{}');
+  res.json({ pergunta: perguntaDoUsuario(req) });
 });
 
 // ---------- mapa dos lugares ----------

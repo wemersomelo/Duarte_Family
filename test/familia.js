@@ -103,10 +103,16 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.equal((await tia('POST', `/api/people/${oculto}/versions`, { field: 'birth', value: '1982' })).status, 403);
 
   // ---------- pergunta da semana ----------
+  // Semana dos pais. Cada um só recebe pergunta sobre os próprios antepassados (escolha do Leo).
+  process.env.PERGUNTA_TIPO = 'pais';
+  const estranha = await add({ name: 'Bisa de Outro Ramo', birth: '1850', death: '1920' }); // mais antiga, mas não é antepassada da tia
   const pg = (await tia('GET', '/api/pergunta')).data.pergunta;
-  assert.equal(pg.personId, clemente, 'primeiro os falecidos mais antigos sem pai ou mãe');
+  assert.equal(pg.personId, clemente, 'o antepassado falecido mais antigo sem pai ou mãe');
+  assert.notEqual(pg.personId, estranha, 'não pergunta de quem não é antepassado');
+  assert.equal(pg.tipo, 'pais');
   assert.equal(pg.pergunta, 'Quem eram os pais de Clemente Duarte (Seu Clemente)?');
-  assert.equal(pg.sobre, 'Clemente nasceu em 1890, em Itaipé, MG.');
+  assert.equal(pg.sobre, 'Clemente nasceu em 1890, em Itaipé, MG. Na ficha ainda falta: uma foto.', 'mostra o que falta na ficha');
+  assert.equal((await leitor('GET', '/api/pergunta')).data.pergunta, null, 'quem não disse qual é a sua ficha não recebe pergunta');
   assert.equal((await guest('GET', '/api/pergunta')).status, 401, 'visitante não vê a pergunta');
   const avisos = db.prepare("SELECT user_id FROM notifications WHERE text LIKE 'Pergunta da semana:%'").all().map(r => r.user_id);
   const uid = email => db.prepare('SELECT id FROM users WHERE email=?').get(email).id;
@@ -117,6 +123,19 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.equal((await tia('POST', '/api/admin/pergunta/outra')).status, 403);
   const outra = (await admin('POST', '/api/admin/pergunta/outra')).data.pergunta;
   assert.notEqual(outra.personId, clemente, 'o administrador troca a pergunta');
+  assert.equal(outra.personId, sebastiao, 'a outra também é antepassado dele');
+  // Semana das lembranças: um falecido da própria família, com menos lembranças e mais lacunas primeiro.
+  process.env.PERGUNTA_TIPO = 'lembranca';
+  db.prepare("DELETE FROM settings WHERE key LIKE 'pergunta:%'").run();
+  const lt = (await tia('GET', '/api/pergunta')).data.pergunta;
+  assert.equal(lt.tipo, 'lembranca');
+  assert.equal(lt.pergunta, 'O que você se lembra de Clemente Duarte (Seu Clemente)?', 'a tia só tem Clemente de antepassado');
+  assert.match(lt.sobre, /A ficha ainda não tem nenhuma lembrança\. Na ficha ainda falta: uma foto\./);
+  const la = (await admin('GET', '/api/pergunta')).data.pergunta;
+  assert.equal(la.personId, sebastiao, 'sem lembranças nos dois: primeiro quem tem mais lacunas (Sebastião)');
+  assert.match(la.sobre, /falta: onde faleceu e uma foto/);
+  assert.equal((await tia('POST', `/api/people/${clemente}/notes`, { kind: 'memory', text: 'Ele contava causos na venda.' })).status, 200);
+  delete process.env.PERGUNTA_TIPO;
 
   // ---------- quem é esse na foto? ----------
   const up = await tia('POST', '/api/fotos-sem-nome', foto('casamento.png', { caption: 'Casamento em Catuji, uns 1960' }));

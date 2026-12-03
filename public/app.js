@@ -1482,7 +1482,7 @@ function sayText(key, btn) {
     'dlg:link': () => 'Aqui você guarda o link de um vídeo ou de uma página sobre esta pessoa, por exemplo do YouTube ou do WhatsApp. Cole o link e toque em Salvar.',
     'dlg:files': () => 'Aqui você manda fotos e documentos desta pessoa. Toque em escolher arquivos e escolha as fotos no celular. Documentos, como certidões e carteiras, só o administrador vê. Depois toque em Enviar.',
     'dlg:env': () => 'Aqui você coloca na árvore uma conversa com um parente. Se não quiser escrever, toque em Gravar falando e conte tudo falando.',
-    pergunta: () => pergunta ? `Pergunta da semana. ${pergunta.pergunta} ${pergunta.sobre || ''} ${$('#pgDet').open ? '' : 'Para participar, toque em Pergunta da semana para abrir. '}Se você sabe, toque em Eu sei, vou contar${canWrite() && canRecord() ? ', ou em Contar falando' : ''}. Se não sabe, toque em Não sei, fechar: ela some até a semana que vem.` : '',
+    pergunta: () => pergunta ? `Pergunta da semana. ${pergunta.pergunta} ${pergunta.sobre || ''} ${$('#pgDet').open ? '' : 'Para participar, toque em Pergunta da semana para abrir. '}${pergunta.tipo === 'lembranca' ? 'Se você lembra, toque em Eu lembro, vou contar' : 'Se você sabe, toque em Eu sei, vou contar'}${canWrite() && canRecord() ? ', ou em Contar falando' : ''}. ${pergunta.tipo === 'lembranca' ? 'Se não lembra, toque em Não lembro, fechar' : 'Se não sabe, toque em Não sei, fechar'}: ela some até a semana que vem.` : '',
     'sec:versoes': () => { const v = p ? versoesDe(p).list : []; return [[`Aqui ficam as versões diferentes que a família contou sobre ${nm}. Todas ficam guardadas.`, head], ...v.map(x => [`${x.label}: ${x.value}${x.teller ? ', segundo ' + x.teller : ''}.`, null])]; },
     'sec:cozinha': () => { const l = p ? cozinha.filter(c => c.personId === p.id) : []; return `Receitas, ditados e músicas que ${nm} ensinou: ${l.map(c => c.title).join(', ')}. Toque num nome para ver.`; },
     'dlg:versao': () => 'Aqui você guarda uma versão diferente do que está na ficha. Escolha o que é diferente, por exemplo o local de nascimento, escreva a outra versão e quem contou. Depois toque em Salvar. A versão da ficha continua guardada.',
@@ -1611,6 +1611,10 @@ async function loadPergunta() {
   if (!pergunta || !P(pergunta.personId)) return;
   try { if (localStorage.getItem(pgChave()) === pgMarca(pergunta)) return; } catch {}
   $('#pgText').textContent = pergunta.pergunta; $('#pgSobre').textContent = pergunta.sobre || '';
+  // uma semana pergunta os pais, na outra o que a família se lembra de um falecido
+  const lemb = pergunta.tipo === 'lembranca';
+  $('#pgAnswer').textContent = lemb ? 'Eu lembro, vou contar' : 'Eu sei, vou contar';
+  $('#pgFechar').textContent = lemb ? 'Não lembro, fechar' : 'Não sei, fechar';
   $('#pgVoice').hidden = !(canWrite() && canRecord());
   $('#pgOther').hidden = me.role !== 'admin';
   $('#pergunta').hidden = false;
@@ -1623,8 +1627,9 @@ $('#pgFechar').addEventListener('click', () => {
 });
 $('#pgAnswer').addEventListener('click', () => {
   if (!pergunta) return;
-  go(pergunta.personId); openNote(pergunta.personId, canWrite() ? 'info' : 'memory');
-  nform.elements.text.value = pergunta.pergunta + ' ';
+  const lemb = pergunta.tipo === 'lembranca';
+  go(pergunta.personId); openNote(pergunta.personId, lemb || !canWrite() ? 'memory' : 'info');
+  if (!lemb) nform.elements.text.value = pergunta.pergunta + ' ';
 });
 $('#pgVoice').addEventListener('click', () => pergunta && openVoice(pergunta.personId, 'Pergunta da semana: ' + pergunta.pergunta));
 $('#pgOther').addEventListener('click', async () => { try { await api('/api/admin/pergunta/outra', { method: 'POST' }); await loadPergunta(); $('#pgDet').open = true; } catch (err) { alertStatus(err); } });
