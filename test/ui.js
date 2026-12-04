@@ -249,6 +249,15 @@ async function setupData() {
   await page.waitForSelector('#ndlg[open]');
   assert.match(await page.locator('#nform [name=text]').inputValue(), /^Quem era a mãe de Pai Teste\? /);
   await page.locator('#ndlg .closeDlg').click();
+  // "Não sei, fechar": some neste aparelho e continua fechada ao recarregar; volta na semana seguinte.
+  assert.match(await said('[data-say="pergunta"]'), /Não sei, fechar/);
+  await page.locator('#pgFechar').click();
+  assert.ok(await page.locator('#pergunta').isHidden(), 'pergunta fechada');
+  await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
+  await page.waitForTimeout(300);
+  assert.ok(await page.locator('#pergunta').isHidden(), 'continua fechada depois de recarregar');
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('pgFechada')) localStorage.setItem(k, '0:' + localStorage.getItem(k).split(':').slice(1).join(':')); });
+  await page.reload(); await page.waitForSelector('#pergunta:not([hidden])');
 
   // Versões da família: guarda a outra versão com quem contou; "usar esta na ficha" troca, e a de antes continua lá.
   await page.locator('#slip [data-act="versao"]').click();
