@@ -47,6 +47,8 @@ const db = openDb(path.join(DATA_DIR, 'arvore.db'));
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+// Endereço antigo (DOMINIOS_ANTIGOS) leva ao novo (DOMAIN), com o login junto. Antes dos livros: vale para /CÓDIGO também.
+if (!BOOK_CODE) app.use(require('./src/dominio').criar().middleware);
 // Site principal: /CÓDIGO/... vai para o livro daquela família (processo separado).
 const books = BOOK_CODE ? null : require('./src/books')({ db, dataDir: DATA_DIR, serverFile: __filename });
 if (books) app.use(books.middleware);
