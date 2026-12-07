@@ -18,6 +18,7 @@ services:
     environment:
       DOMAIN: ${DOMAIN}
       DOMINIOS_ANTIGOS: ${DOMINIOS_ANTIGOS:-}
+      BLOG_HOST: ${BLOG_HOST:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./livros-caddy:/etc/caddy/livros:ro

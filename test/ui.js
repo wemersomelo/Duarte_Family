@@ -578,7 +578,9 @@ async function setupData() {
   const bl = await anonCtx.newPage();
   bl.on('pageerror', e => errors.push('blog: ' + e.message));
   await bl.goto(base + '/');
-  await bl.locator('.lphead a[href="/blog"]').click();
+  assert.ok(await bl.locator('#dicas a[href="/blog"]').isVisible(), 'a página de entrada tem o portal para o blog');
+  assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'portal do blog sem rolagem para o lado no celular');
+  await bl.locator('#dicas a[href="/blog"]').click();
   await bl.waitForSelector('.bcard');
   assert.equal(await bl.locator('.bcard h2').first().textContent(), 'Como começar a árvore');
   await bl.locator('.bcard [data-blogsay]').first().click();
@@ -634,7 +636,7 @@ async function setupData() {
   assert.ok(tops2[0] < tops2[1] && tops2[1] < tops2[2], 'um embaixo do outro');
   assert.ok(await lp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'sem rolagem para o lado no celular');
   // O botão principal leva ao formulário de pedido, que continua funcionando.
-  await lp.locator('.lpcta').click();
+  await lp.locator('.lphero .lpcta').click();
   await lp.fill('#bookform [name=name]', 'Maria Teste');
   await lp.fill('#bookform [name=email]', 'maria@ex.com');
   await lp.fill('#bookform [name=family]', 'Família Teste');

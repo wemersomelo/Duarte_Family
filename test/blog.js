@@ -170,6 +170,39 @@ function client() {
   const { db } = require('../server');
   assert.equal(db.prepare('SELECT status FROM blog_posts WHERE id=?').get(b.id).status, 'apagado', 'nada é apagado de verdade');
 
+  // Blog no endereço próprio (BLOG_HOST): blog.../ é a lista, blog.../SLUG é o texto, /blog do site principal leva para lá.
+  await admin('POST', `/api/blog/posts/${post.id}/publicar`);
+  process.env.BLOG_HOST = 'blog.localhost';
+  const porta = server.address().port;
+  const pedir = (host, url, cookie) => new Promise((ok, falha) => require('http').get({ host: '127.0.0.1', port: porta, path: url, headers: { host: `${host}:${porta}`, ...(cookie ? { cookie } : {}) } }, r => { let d = ''; r.on('data', c => d += c); r.on('end', () => ok({ status: r.statusCode, headers: r.headers, data: d })); }).on('error', falha));
+  let b2 = await pedir('blog.localhost', '/');
+  assert.equal(b2.status, 200);
+  assert.match(b2.data, /href="\/como-comecar-a-arvore-da-familia"/, 'no endereço do blog, os links não têm /blog');
+  assert.match(b2.data, new RegExp(`<link rel="canonical" href="http://blog\\.localhost:${porta}/">`));
+  assert.match(b2.data, new RegExp(`class="btn lpenter" href="http://localhost:${porta}/entrar">Entrar no livro da família`), 'no topo, a entrada para o livro');
+  b2 = await pedir('blog.localhost', '/como-comecar-a-arvore-da-familia');
+  assert.equal(b2.status, 200);
+  assert.equal(b2.headers['x-robots-tag'], 'index, follow');
+  assert.match(b2.data, new RegExp(`<link rel="canonical" href="http://blog\\.localhost:${porta}/como-comecar-a-arvore-da-familia">`));
+  assert.match(b2.data, new RegExp(`og:image" content="http://blog\\.localhost:${porta}/brand/icon-512\\.png"`));
+  assert.equal((await pedir('blog.localhost', '/blog/img/' + img.id)).status, 200, 'fotos abrem no endereço do blog');
+  assert.equal((await pedir('blog.localhost', '/style.css')).status, 200);
+  b2 = await pedir('blog.localhost', '/entrar');
+  assert.equal(b2.status, 302); assert.equal(b2.headers.location, `http://localhost:${porta}/entrar`, 'o resto vai para o site principal');
+  assert.equal((await pedir('blog.localhost', '/api/tree')).status, 302, 'a árvore nunca abre no endereço do blog');
+  assert.match((await pedir('blog.localhost', '/robots.txt')).data, new RegExp(`Allow: /\n\nSitemap: http://blog\\.localhost:${porta}/sitemap.xml`));
+  assert.match((await pedir('blog.localhost', '/sitemap.xml')).data, new RegExp(`<loc>http://blog\\.localhost:${porta}/como-comecar-a-arvore-da-familia</loc>`));
+  assert.match((await pedir('localhost', '/robots.txt')).data, /^User-agent: \*\nDisallow: \/\n$/, 'site principal: nada para o Google');
+  b2 = await pedir('localhost', '/blog');
+  assert.equal(b2.status, 301); assert.equal(b2.headers.location, `http://blog.localhost:${porta}/`);
+  b2 = await pedir('localhost', '/blog/como-comecar-a-arvore-da-familia');
+  assert.equal(b2.status, 301); assert.equal(b2.headers.location, `http://blog.localhost:${porta}/como-comecar-a-arvore-da-familia`);
+  const rasc = (await admin('POST', '/api/blog/posts', { title: 'Rascunho do Leo' })).data.post;
+  assert.equal((await pedir('localhost', '/blog/' + rasc.slug)).status, 404, 'rascunho não vai para o blog: fica no site principal');
+  assert.equal((await pedir('localhost', '/blog/escrever')).status, 302);
+  assert.equal((await pedir('localhost', '/blog/escrever')).headers.location, '/entrar', 'tela de escrever continua no site principal');
+  delete process.env.BLOG_HOST;
+
   // A página de entrada leva ao blog.
   assert.match((await anon('GET', '/')).data, /href="\/blog"/);
 

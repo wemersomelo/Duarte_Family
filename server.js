@@ -49,6 +49,8 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 // Endereço antigo (DOMINIOS_ANTIGOS) leva ao novo (DOMAIN), com o login junto. Antes dos livros: vale para /CÓDIGO também.
 if (!BOOK_CODE) app.use(require('./src/dominio').criar().middleware);
+// Blog no endereço próprio (BLOG_HOST, ex.: blog.dequem.com.br): antes dos livros, porque blog.../K7P2Q seria um texto, não um livro.
+if (!BOOK_CODE) app.use(require('./src/blog').host({ db }));
 // Site principal: /CÓDIGO/... vai para o livro daquela família (processo separado).
 const books = BOOK_CODE ? null : require('./src/books')({ db, dataDir: DATA_DIR, serverFile: __filename });
 if (books) app.use(books.middleware);
@@ -2366,7 +2368,7 @@ function sendHome(req, res) {
   sendIndex(req, res);
 }
 // Blog de dicas: só no site principal, aberto para todos (src/blog.js).
-if (!BOOK_CODE) require('./src/blog')({ app, db, dataDir: DATA_DIR, sharp, needAdmin, siteUrl: baseUrl, maxMb: MAX_UPLOAD_MB, log });
+if (!BOOK_CODE) require('./src/blog').montar({ app, db, dataDir: DATA_DIR, sharp, needAdmin, siteUrl: baseUrl, maxMb: MAX_UPLOAD_MB, log });
 app.get(['/', '/index.html'], sendHome);
 app.get(['/entrar', '/entrar/'], sendIndex);
 app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').set('Cache-Control', 'no-cache').send(JSON.stringify({
@@ -2399,6 +2401,7 @@ app.get('/familia/:token', (req, res) => {
 if (!BOOK_CODE) app.get(/^\/[A-Za-z0-9]{5}\/?$/, (req, res) => res.redirect(302, '/?livro=naoencontrado'));
 // O Google só olha o blog (no site principal). A árvore, a entrada e os livros das famílias ficam fora da busca.
 app.get('/robots.txt', (req, res) => res.type('text/plain').send(BOOK_CODE ? 'User-agent: *\nDisallow: /\n'
+  : process.env.BLOG_HOST ? 'User-agent: *\nDisallow: /\n' // o blog tem endereço próprio, com o seu robots.txt
   : `User-agent: *\nAllow: /blog\nAllow: /style.css\nAllow: /fonts/\nAllow: /brand/\nDisallow: /blog/escrever\nDisallow: /\n\nSitemap: ${baseUrl(req)}/sitemap.xml\n`));
 app.get(/^\/((convite|senha)\/[\w-]+)?$/, sendIndex);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Não encontrado.' }));

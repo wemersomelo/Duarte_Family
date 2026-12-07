@@ -1,6 +1,7 @@
 # DOMINIOS_ANTIGOS (no .env, separados por espaço): endereços que continuam funcionando
 # e levam ao principal. O próprio site faz o redirecionamento (src/dominio.js), com o login junto.
-{$DOMAIN} {$DOMINIOS_ANTIGOS} {
+# BLOG_HOST (no .env): endereço próprio do blog, ex.: blog.dequem.com.br. O mesmo app responde (src/blog.js).
+{$DOMAIN} {$DOMINIOS_ANTIGOS} {$BLOG_HOST} {
 	encode gzip
 	request_body {
 		max_size 220MB

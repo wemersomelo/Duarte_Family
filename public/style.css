@@ -644,3 +644,9 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bsharelogo img{width:64px;height:64px}
 .bshare>div:last-child{padding:8px 12px}
 .bshare b{display:block;font-size:15px;color:light-dark(#111,#eee);margin:2px 0}
+.lpportal{max-width:46rem;margin:12px auto 28px;padding:22px 24px;background:var(--paper);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:16px 24px;flex-wrap:wrap}
+.lpportal>div{flex:1 1 22rem}
+.lpportal h2{font-size:24px;margin:0 0 6px}
+.lpportal p{margin:6px 0;color:var(--mute)}
+.lpportalkicker{font:600 12px var(--sans)!important;letter-spacing:.2em;text-transform:uppercase;color:var(--green-text)!important;margin:0!important}
+.lpportal .btn{border-radius:999px;padding:0 24px;font-size:16px;justify-content:center}
