@@ -81,6 +81,9 @@
   // Palavras de verdade (sem as marcas e os endereços das fotos e links) e minutos de leitura, 200 por minuto.
   const palavras = src => (String(src || '').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\]\([^)]*\)/g, ' ').match(/[\p{L}\p{N}]+/gu) || []).length;
   const minutos = src => Math.max(1, Math.round(palavras(src) / 200));
-  const api = { blocos, html, slug, fotos, esc, lerArquivo, palavras, minutos };
+  // O contrário de lerArquivo: o arquivo .md do texto, no mesmo modelo (docs/MODELO-blog.md), pronto para abrir de novo.
+  const aspas = v => '"' + String(v || '').replace(/\s+/g, ' ').trim().replace(/"/g, '”') + '"';
+  const paraArquivo = ({ title, summary, body }) => `---\ntítulo: ${aspas(title)}\nresumo: ${aspas(summary)}\n---\n\n${String(body || '').trim()}\n`;
+  const api = { blocos, html, slug, fotos, esc, lerArquivo, paraArquivo, palavras, minutos };
   if (typeof module === 'object' && module.exports) module.exports = api; else g.BlogTexto = api;
 })(typeof window !== 'undefined' ? window : globalThis);

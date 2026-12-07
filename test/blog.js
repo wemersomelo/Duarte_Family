@@ -51,6 +51,12 @@ function client() {
   assert.equal(T.palavras('## Oi gente\n\n**Duas** palavras e [um link](https://a.com/x-y-z)\n\n![legenda longa aqui](/blog/img/0123456789abcdef)'), 7, 'conta só as palavras do texto');
   assert.equal(T.minutos('palavra '.repeat(1000)), 5);
   assert.equal(T.minutos(''), 1);
+  // Baixar .md e abrir de novo dá o mesmo texto; o modelo do repositório abre certo.
+  const ida = { title: 'Irmãos com "sobrenomes" diferentes', summary: 'Por que acontece.', body: '## Cartório\n\nTexto **forte**.' };
+  const volta = T.lerArquivo(T.paraArquivo(ida));
+  assert.deepEqual(volta, { title: 'Irmãos com ”sobrenomes” diferentes', summary: 'Por que acontece.', body: ida.body });
+  const modelo = T.lerArquivo(fs.readFileSync(path.join(__dirname, '..', 'docs', 'MODELO-blog.md'), 'utf8'));
+  assert.match(modelo.title, /^Título do texto/); assert.match(modelo.summary, /^Uma ou duas frases/); assert.match(modelo.body, /^Primeiro parágrafo/);
   assert.equal(T.lerArquivo('# Só título\n\nTexto').title, 'Só título', 'sem cabeçalho, o título vem do # ');
   assert.match(T.html('# Título grande'), /<h2>Título grande<\/h2>/, '# no meio do texto vira subtítulo');
 

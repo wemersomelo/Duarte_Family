@@ -575,6 +575,9 @@ async function setupData() {
   await bw.waitForSelector('#bList .bbadge.publicado');
   assert.match(await bw.locator('#bState').textContent(), /Publicado/);
   assert.equal(await bw.locator('#bView').getAttribute('href'), '/blog/como-comecar-a-arvore');
+  const [baixado] = await Promise.all([bw.waitForEvent('download'), bw.locator('#bBaixar').click()]);
+  assert.equal(baixado.suggestedFilename(), 'como-comecar-a-arvore.md');
+  assert.match(fs.readFileSync(await baixado.path(), 'utf8'), /^---\ntítulo: "Como começar a árvore"\nresumo: "Converse com os mais velhos e anote tudo\."\n---\n\nComece por você/);
   // Contador de palavras, prévia do Google e do WhatsApp, guardar sozinho e foto arrastada para dentro do texto.
   await bw.locator('#bNew').click();
   await bw.locator('#bForm input[name="title"]').fill('Sobrenomes diferentes');

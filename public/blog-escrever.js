@@ -66,6 +66,14 @@
   const erro = err => { if (err.message !== 'sem título') $('#bErr').textContent = err.message; };
 
   $('#bNew').addEventListener('click', () => abrir(null));
+  // Baixar o texto como arquivo .md, no modelo do blog: só título, resumo e texto.
+  $('#bBaixar').addEventListener('click', () => {
+    if (visual) body.value = V.paraTexto(vis);
+    const t = f.elements.title.value.trim() || 'texto';
+    const blob = new Blob([window.BlogTexto.paraArquivo({ title: t, summary: f.elements.summary.value, body: body.value })], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = window.BlogTexto.slug(t) + '.md';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
   // Arquivo .md pronto: abre como texto novo (ainda não salvo), com título e resumo do cabeçalho.
   $('#bMdFile').addEventListener('change', async e => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
