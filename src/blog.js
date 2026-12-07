@@ -111,7 +111,7 @@ ${body}
   <div class="lpwrap">
     <nav aria-label="Links do site">
       <a href="${M(req)}/">Conheça o Dequem</a>
-      <a href="${lista(req)}">Dicas de genealogia</a>
+      <a href="${lista(req)}">Blog</a>
       <a href="${M(req)}/termos">Termos e privacidade</a>
       <button type="button" class="link" data-cookies hidden>Cookies</button>
       <button type="button" class="link" data-themebtn>Tema</button>
@@ -138,9 +138,9 @@ ${body}
   </div>
 </article>`).join('\n')}</div>` : '<p class="bnone">Os primeiros textos estão sendo escritos. Volte daqui a pouco.</p>';
     publico(res).type('html').send(pagina({
-      req, title: 'Dicas de genealogia · Dequem', canonical: '',
+      req, title: 'Blog do Dequem · Dicas de genealogia', canonical: '',
       desc: 'Dicas simples para montar a árvore da sua família e pesquisar os antepassados: conversar com os mais velhos, achar certidões, registros de igreja e imigração.',
-      body: `<section class="bhead"><h1>Dicas de genealogia ${sayBtn('Ouvir')}</h1>
+      body: `<section class="bhead"><h1>Blog do Dequem ${sayBtn('Ouvir')}</h1>
 <p class="lplead">Como montar a árvore da família e pesquisar os antepassados, passo a passo, do jeito simples.</p></section>
 ${lista}
 <section class="lpstory bcta"><h2>Comece a árvore da sua família</h2><p>O Dequem guarda as prosas dos mais velhos numa árvore da família, com fotos e lembranças. Cada família tem o seu livro, fechado.</p><p><a class="btn primary lpcta" href="${M(req)}/#pedir">Quero a árvore da minha família</a></p></section>`
@@ -170,7 +170,7 @@ ${lista}
       req, title: `${p.title} · Dequem`, desc: p.summary || p.title, canonical: '/' + p.slug, image: p.cover ? imgUrl(p.cover) : '', robots: !rascunho,
       body: `<article class="bpost">
 ${rascunho ? `<p class="bdraft">Rascunho: só você vê esta página. <a href="/blog/escrever#${p.id}">Voltar a escrever</a></p>` : ''}
-<p class="bback"><a href="${lista(req)}">‹ Todas as dicas</a></p>
+<p class="bback"><a href="${lista(req)}">‹ Voltar ao blog</a></p>
 <h1>${esc(p.title)}</h1>
 <p class="bdate">${autor}${esc(dataBR(p.published_at || p.updated_at || p.created_at))} · ${T.minutos(p.body)} min de leitura</p>
 <p class="sayrow"><button type="button" class="say" data-blogsay="texto" aria-label="Ouvir o texto"></button> <span>Ouvir o texto</span></p>
@@ -188,7 +188,7 @@ ${T.html(p.body)}
   app.get('/blog/:slug', (req, res) => {
     res.status(404).set('X-Robots-Tag', 'noindex').type('html').send(pagina({
       req, title: 'Texto não encontrado · Dequem', desc: 'Texto não encontrado.', canonical: '', robots: false,
-      body: `<article class="bpost"><h1>Texto não encontrado</h1><p>Este texto não existe ou ainda não foi publicado.</p>${req.user ? '' : `<p>Se ele é seu e ainda é rascunho, <a href="${M(req)}/entrar?volta=${encodeURIComponent('/blog/' + T.slug(req.params.slug))}">entre na sua conta</a>. Depois de entrar, o texto abre sozinho.</p>`}<p><a href="${lista(req)}">Ver todas as dicas</a></p></article>`
+      body: `<article class="bpost"><h1>Texto não encontrado</h1><p>Este texto não existe ou ainda não foi publicado.</p>${req.user ? '' : `<p>Se ele é seu e ainda é rascunho, <a href="${M(req)}/entrar?volta=${encodeURIComponent('/blog/' + T.slug(req.params.slug))}">entre na sua conta</a>. Depois de entrar, o texto abre sozinho.</p>`}<p><a href="${lista(req)}">Ver o blog</a></p></article>`
     }));
   });
 

@@ -578,9 +578,9 @@ async function setupData() {
   const bl = await anonCtx.newPage();
   bl.on('pageerror', e => errors.push('blog: ' + e.message));
   await bl.goto(base + '/');
-  assert.ok(await bl.locator('#dicas a[href="/blog"]').isVisible(), 'a página de entrada tem o portal para o blog');
+  assert.ok(await bl.locator('#blog a[href="/blog"]').isVisible(), 'a página de entrada tem o portal para o blog');
   assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'portal do blog sem rolagem para o lado no celular');
-  await bl.locator('#dicas a[href="/blog"]').click();
+  await bl.locator('#blog a[href="/blog"]').click();
   await bl.waitForSelector('.bcard');
   assert.equal(await bl.locator('.bcard h2').first().textContent(), 'Como começar a árvore');
   await bl.locator('.bcard [data-blogsay]').first().click();

@@ -62,7 +62,7 @@ function client() {
   // Lista vazia: aberta para todos e liberada para o Google.
   let r = await anon('GET', '/blog');
   assert.equal(r.status, 200);
-  assert.match(r.data, /Dicas de genealogia/);
+  assert.match(r.data, /<h1>Blog do Dequem/);
   assert.match(r.data, /Os primeiros textos estão sendo escritos/);
   assert.equal(r.headers.get('x-robots-tag'), 'index, follow', 'blog aparece no Google');
   assert.match((await anon('GET', '/')).headers.get('x-robots-tag'), /noindex/, 'o resto continua fora do Google');
