@@ -17,6 +17,9 @@
   function titulo(p) {
     if (/\/termos|\/privacidade/.test(p)) return 'Termos e privacidade';
     if (/\/comecar/.test(p)) return 'Página de entrada';
+    if (/^\/blog\/escrever/.test(p)) return 'Blog: escrever';
+    if (/^\/blog\/./.test(p)) return 'Blog: texto';
+    if (/^\/blog/.test(p)) return 'Blog';
     if (/\/convite\//.test(p)) return 'Convite';
     if (/\/senha\//.test(p)) return 'Nova senha';
     if (/\/entrar/.test(p)) return 'Entrar';

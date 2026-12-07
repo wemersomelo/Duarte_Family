@@ -2365,6 +2365,8 @@ function sendHome(req, res) {
   }
   sendIndex(req, res);
 }
+// Blog de dicas: só no site principal, aberto para todos (src/blog.js).
+if (!BOOK_CODE) require('./src/blog')({ app, db, dataDir: DATA_DIR, sharp, needAdmin, siteUrl: baseUrl, maxMb: MAX_UPLOAD_MB, log });
 app.get(['/', '/index.html'], sendHome);
 app.get(['/entrar', '/entrar/'], sendIndex);
 app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').set('Cache-Control', 'no-cache').send(JSON.stringify({
@@ -2395,7 +2397,9 @@ app.get('/familia/:token', (req, res) => {
 });
 // Código de livro que não existe: volta para a entrada com um aviso.
 if (!BOOK_CODE) app.get(/^\/[A-Za-z0-9]{5}\/?$/, (req, res) => res.redirect(302, '/?livro=naoencontrado'));
-app.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nDisallow: /\n'));
+// O Google só olha o blog (no site principal). A árvore, a entrada e os livros das famílias ficam fora da busca.
+app.get('/robots.txt', (req, res) => res.type('text/plain').send(BOOK_CODE ? 'User-agent: *\nDisallow: /\n'
+  : `User-agent: *\nAllow: /blog\nAllow: /style.css\nAllow: /fonts/\nAllow: /brand/\nDisallow: /blog/escrever\nDisallow: /\n\nSitemap: ${baseUrl(req)}/sitemap.xml\n`));
 app.get(/^\/((convite|senha)\/[\w-]+)?$/, sendIndex);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Não encontrado.' }));
 // Erros: resposta simples, sem detalhes internos.

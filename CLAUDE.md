@@ -25,7 +25,7 @@ O propósito, que está nos termos, é ter conversas de família, juntar as pros
 ```
 npm install
 npx playwright install chromium   # só na primeira vez
-npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, som, pesquisa, familia, fotos, dominio, ui: tudo precisa passar
+npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, som, pesquisa, familia, fotos, dominio, cookies, blog, ui: tudo precisa passar
 DATA_DIR=/tmp/x PORT=3000 node server.js
 ```
 Os testes usam pasta temporária e `SMTP_HOST=test` (os e-mails ficam em `mail.sent`). Toda funcionalidade nova ganha teste em `test/`. Mudança de tela (HTML/CSS/app.js) ganha teste em `test/ui.js`
@@ -56,6 +56,7 @@ Backup diário: `scripts/backup.sh`, que guarda 30 dias em /root/backups-arvore 
 - `src/mapa.js`: mapa dos lugares. Procura a posição de cada cidade das fichas no Nominatim (OpenStreetMap), 1 por segundo, só o nome do lugar; guarda na tabela `places`. `GEOCODER=off` desliga (os testes usam). O mapa na tela usa Leaflet, servido de `node_modules/leaflet/dist` em `/vendor/leaflet`; as imagens do mapa vêm de `tile.openstreetmap.org` (liberado no CSP só para imagens).
 - `src/dominio.js`: troca de domínio. `DOMINIOS_ANTIGOS` (espaço entre eles) são endereços que levam ao `DOMAIN` com 302, mesmo caminho; quem tinha entrado ganha os cookies de volta no endereço novo por um código de uso único (`/_passar/CÓDIGO`, 2 min, só na memória). Pedidos que não abrem página (api, fotos) são atendidos no antigo, para abas abertas não quebrarem. Teste em `test/dominio.js`.
 - `src/livro.js`: livro para imprimir (`/livro`, só o administrador), uma página por pessoa, mais antigos primeiro. Cada áudio guardado numa ficha ganha um QR para `/ouvir/CÓDIGO` (tabela `listen_tokens`), que toca sem conta.
+- `src/blog.js`: blog de dicas de genealogia, só no site principal e **aberto para todos e para o Google** (a árvore e os livros continuam fechados e fora da busca). `/blog` (lista), `/blog/SLUG` (texto, com "Ouvir o texto"), `/blog/escrever` (só o administrador: rascunho, publicar, tirar do ar, apagar, que só esconde), `/blog/img/ID` (fotos limpas, máx. 1600 px, cópia pequena com `?mini=1`), `/sitemap.xml`. `robots.txt` libera só `/blog`. Tabelas `blog_posts` e `blog_images`. O texto é escrito num jeito simples (`## subtítulo`, `- lista`, `> dica`, `**negrito**`, `[link](https://...)`), transformado por `public/blog-texto.js` (o mesmo no servidor e na prévia), que escapa todo HTML. Por decisão do Leo (dez/2026), só ele escreve por enquanto; uma conta de autora (a pesquisadora) pode vir depois. Teste em `test/blog.js` e `test/ui.js`.
 - `public/comecar.html/.js`: página pública para pedir um livro. `public/termos.html`: termos e privacidade (GDPR + LGPD), versão `TERMS_VERSION`.
 - `scripts/novo-livro.sh`: método antigo, um site por subdomínio. Ainda funciona, mas o normal agora é o livro por código.
 

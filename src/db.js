@@ -293,6 +293,20 @@ function openDb(file) {
       token TEXT PRIMARY KEY, file_id TEXT NOT NULL UNIQUE, created_by INTEGER, created_at TEXT NOT NULL
     );
   `);
+  // Blog de dicas (só no site principal, aberto para todos). Por enquanto só o administrador escreve.
+  db.exec(`
+    -- status: rascunho | publicado | apagado (some do site, mas fica guardado)
+    CREATE TABLE IF NOT EXISTS blog_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, summary TEXT DEFAULT '',
+      body TEXT DEFAULT '', cover TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'rascunho',
+      author_id INTEGER, author_name TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT, published_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS blog_posts_status ON blog_posts(status, published_at);
+    -- Fotos do blog: públicas (aparecem para todos). Arquivos em uploads/blog.
+    CREATE TABLE IF NOT EXISTS blog_images (
+      id TEXT PRIMARY KEY, file TEXT NOT NULL, mini TEXT DEFAULT '', mime TEXT NOT NULL, created_by INTEGER, created_at TEXT NOT NULL
+    );
+  `);
   db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
   return db;
 }

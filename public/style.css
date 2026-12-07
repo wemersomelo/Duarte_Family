@@ -567,3 +567,65 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .cookiebar a{color:var(--ink-blue)}
 .cookiebtns{display:flex;gap:10px;flex-wrap:wrap}
 .cookiebtns button{flex:1 1 140px;min-height:44px;font-size:15px}
+
+/* ---------- Blog de dicas (páginas abertas e tela de escrever) ---------- */
+.blognav{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;justify-content:flex-end}
+.blognav a:not(.btn){color:var(--ink-blue);font-weight:600}
+.blog .bhead{max-width:46rem;margin:0 auto;text-align:center;padding:clamp(24px,5vw,48px) 0 12px}
+.blog .bhead h1{font-size:clamp(30px,5vw,44px);line-height:1.15}
+.bposts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr));gap:18px;margin:12px 0 32px}
+.bcard{background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.bcover{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--soft)}
+.bcardtxt{padding:16px 18px;display:flex;flex-direction:column;flex:1}
+.bcardtxt h2{font-size:21px;line-height:1.25;margin:0 0 4px}
+.bcardtxt h2 a{color:var(--ink);text-decoration:none}
+.bcardtxt h2 a:hover{text-decoration:underline}
+.bcardtxt p{margin:6px 0;color:var(--mute)}
+.bmore{margin-top:auto!important;padding-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bmore a{color:var(--ink-blue);font-weight:600}
+.bdate{font-size:14px;color:var(--mute)}
+.bnone{text-align:center;color:var(--mute);margin:24px 0 36px}
+.bpost{max-width:44rem;margin:0 auto;padding:clamp(16px,4vw,36px) 0 8px}
+.bpost h1{font-size:clamp(30px,5.5vw,46px);line-height:1.15;text-wrap:balance;margin:6px 0 8px}
+.bback a{color:var(--ink-blue)}
+.bpost .sayrow{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:15px;margin:4px 0 16px}
+.bpost .sayrow .say{margin:0}
+.bcoverbig{display:block;width:100%;max-height:30rem;object-fit:cover;border-radius:12px;margin:8px 0 18px;background:var(--soft)}
+.bsummary{font-size:19px;color:var(--mute);line-height:1.6}
+.btext{font-size:18px;line-height:1.75}
+.btext h2{font-size:26px;margin:32px 0 8px}
+.btext h3{font-size:21px;margin:24px 0 6px}
+.btext p{margin:0 0 16px}
+.btext ul,.btext ol{margin:0 0 16px;padding-left:1.4em}
+.btext li{margin:6px 0}
+.btext a{color:var(--ink-blue)}
+.btext figure{margin:22px 0}
+.btext figure img{display:block;max-width:100%;height:auto;border-radius:10px;margin:0 auto}
+.btext figcaption{font-size:15px;color:var(--mute);text-align:center;margin-top:6px}
+.bdica{background:var(--soft);border-left:4px solid var(--accent);border-radius:8px;padding:12px 16px;margin:0 0 18px}
+.bdica p{margin:4px 0}
+.bdraft{background:light-dark(#fbe3a6,#5b4f1e);border-radius:8px;padding:8px 12px;font-size:15px}
+.bcta{text-align:center}
+.bwrite{max-width:52rem}
+.bwrite h1{font-size:32px;margin:24px 0 4px}
+.bminehead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.bminehead h2{font-size:22px;margin:16px 0 8px}
+.blist{list-style:none;padding:0;margin:0 0 20px}
+.blist li{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.blist li.on{background:var(--soft);border-radius:8px}
+.blist small{color:var(--mute)}
+.bbadge{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--soft);color:var(--mute)}
+.bbadge.publicado{background:light-dark(#dcebd6,#2f4a2c);color:light-dark(#2d5a27,#b8e0b0)}
+.bform{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:32px}
+.bform .f>span{display:block;margin-bottom:4px}
+.bform textarea#bBody{font:400 16px/1.6 var(--sans);min-height:22rem}
+.bstate{font-size:15px;margin:0 0 12px}
+.btools{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+.btools button,.btools .btn{min-height:38px;font-size:14px;padding:0 12px}
+.bfilebtn{cursor:pointer}
+.bcoverbox img{display:block;max-width:min(100%,22rem);border-radius:8px;margin:4px 0}
+.bhelp{font-size:14px;color:var(--mute);margin-top:6px}
+.bhelp code{background:var(--soft);padding:1px 5px;border-radius:4px}
+.bactions{flex-wrap:wrap;gap:8px}
+.bprev{border-top:2px dashed var(--line);margin-top:20px}
+@media(max-width:560px){.lpheadrow{flex-wrap:wrap}.blognav{gap:4px 12px}}

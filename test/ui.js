@@ -511,6 +511,67 @@ async function setupData() {
   assert.ok(await lv.locator('.lvp h2:has-text("Pai Teste")').count(), 'a ficha está no livro');
   await lv.close();
 
+  // Blog de dicas: o administrador abre pelo Administrar, escreve com os botões, vê a prévia e publica.
+  // Quem não tem conta lê a lista e o texto, e ouve em voz alta, sem rolagem para o lado no celular.
+  await page.locator('#adminBtn').click();
+  assert.equal(await page.locator('.asec[data-sec="blog"] a[href="/blog/escrever"]').count(), 1);
+  await page.locator('#adlg .closeDlg').first().click();
+  const bw = await context.newPage();
+  bw.on('pageerror', e => errors.push('blog escrever: ' + e.message));
+  bw.on('dialog', d => d.accept(d.type() === 'prompt' ? (/https/.test(d.defaultValue()) ? 'https://www.familysearch.org' : 'Vó Maria') : undefined));
+  await bw.goto(base + '/blog/escrever');
+  await bw.locator('#bNew').click();
+  await bw.locator('#bForm input[name="title"]').fill('Como começar a árvore');
+  await bw.locator('#bForm textarea[name="summary"]').fill('Converse com os mais velhos e anote tudo.');
+  await bw.locator('#bBody').fill('Comece por você e pelos seus pais.');
+  await bw.locator('#bBody').press('End');
+  await bw.locator('[data-tool="h2"]').click();
+  await bw.keyboard.type('Onde procurar');
+  await bw.locator('#bBody').press('ControlOrMeta+End');
+  await bw.locator('[data-tool="dica"]').click();
+  await bw.keyboard.type('Anote sempre quem contou.');
+  await bw.locator('#bBody').press('ControlOrMeta+End');
+  await bw.locator('[data-tool="link"]').click();
+  const corpo = await bw.locator('#bBody').inputValue();
+  assert.match(corpo, /\n\n## Onde procurar\n\n/);
+  assert.match(corpo, /\n> Anote sempre quem contou\./);
+  assert.match(corpo, /\[texto do link\]\(https:\/\/www\.familysearch\.org\)/);
+  await bw.locator('#bCoverFile').setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: png });
+  await bw.waitForSelector('#bCoverImg:not([hidden])');
+  await bw.locator('#bPrevBtn').click();
+  assert.equal(await bw.locator('#bPrev h2').textContent(), 'Onde procurar', 'a prévia mostra o subtítulo');
+  assert.equal(await bw.locator('#bPrev .bdica').count(), 1);
+  await bw.locator('#bSave').click();
+  await bw.waitForSelector('#bList .bbadge.rascunho');
+  await bw.locator('#bPub').click();
+  await bw.waitForSelector('#bList .bbadge.publicado');
+  assert.match(await bw.locator('#bState').textContent(), /Publicado/);
+  assert.equal(await bw.locator('#bView').getAttribute('href'), '/blog/como-comecar-a-arvore');
+  await bw.close();
+  const anonCtx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  await anonCtx.addInitScript(() => {
+    window.__said = []; window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+    Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => { if (u.onstart) u.onstart(); if (u.onend) u.onend(); }, 0); }, cancel() {}, getVoices: () => [{ lang: 'pt-BR', name: 'teste' }] } });
+  });
+  const bl = await anonCtx.newPage();
+  bl.on('pageerror', e => errors.push('blog: ' + e.message));
+  await bl.goto(base + '/');
+  await bl.locator('.lphead a[href="/blog"]').click();
+  await bl.waitForSelector('.bcard');
+  assert.equal(await bl.locator('.bcard h2').first().textContent(), 'Como começar a árvore');
+  await bl.locator('.bcard [data-blogsay]').first().click();
+  await bl.waitForFunction(() => window.__said.length >= 2);
+  assert.deepEqual(await bl.evaluate(() => window.__said), ['Como começar a árvore.', 'Converse com os mais velhos e anote tudo.']);
+  await bl.locator('.bcard h2 a').first().click();
+  await bl.waitForSelector('.bpost h1');
+  assert.equal(await bl.locator('.btext h2').textContent(), 'Onde procurar');
+  assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'texto do blog sem rolagem para o lado no celular');
+  await bl.evaluate(() => { window.__said = []; });
+  await bl.locator('[data-blogsay="texto"]').click();
+  await bl.waitForFunction(() => window.__said.includes('Dica: Anote sempre quem contou.'));
+  assert.equal(await bl.evaluate(() => window.__said[0]), 'Como começar a árvore.');
+  await anonCtx.close();
+
   // Página de entrada (/comecar): cabeçalho com Entrar, chamada, três cartões e rodapé.
   // No computador os cartões ficam lado a lado; no celular, empilhados, sem rolagem para o lado.
   const lp = await browser.newPage({ viewport: { width: 1200, height: 900 } });
@@ -646,7 +707,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), pergunta da semana, versões da família, outros apelidos, quem é esse na foto, cozinha e ditados, mapa dos lugares, livro para imprimir, página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), pergunta da semana, versões da família, outros apelidos, quem é esse na foto, cozinha e ditados, mapa dos lugares, livro para imprimir, blog de dicas (escrever, publicar, ler e ouvir), página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);

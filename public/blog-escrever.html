@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F8EFE6">
+<title>Escrever no blog · Dequem</title>
+<link rel="icon" href="/brand/icon-32.png" type="image/png" sizes="32x32">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="landing blogpage">
+<header class="lphead">
+  <div class="lpwrap lpheadrow">
+    <a class="lpbrand" href="/"><img src="/brand/logo.png" alt="" class="lpbrandlogo"><span><b>Dequem</b><small>Genealogia</small></span></a>
+    <nav class="blognav" aria-label="Menu"><a href="/blog">Ver o blog</a><a class="btn lpenter" href="/">Minha árvore</a></nav>
+  </div>
+</header>
+<main class="lp blog bwrite">
+  <h1>Escrever no blog</h1>
+  <p class="note">O blog é aberto para todo mundo, inclusive para o Google. Não escreva aqui nada da árvore da família, nem dados de pessoas vivas.</p>
+
+  <section class="bmine" aria-labelledby="bMineTitle">
+    <div class="bminehead"><h2 id="bMineTitle">Seus textos</h2><button type="button" class="primary" id="bNew">Novo texto</button></div>
+    <ul id="bList" class="blist"></ul>
+  </section>
+
+  <form id="bForm" class="bform" hidden>
+    <p id="bState" class="bstate"></p>
+    <label class="f">Título<input name="title" required maxlength="160" autocomplete="off" placeholder="ex.: Como começar a árvore da sua família"></label>
+    <label class="f">Resumo (aparece na lista e no Google; uma ou duas frases)<textarea name="summary" maxlength="400" rows="2" autocomplete="off"></textarea></label>
+
+    <div class="f">
+      <span>Foto de capa (opcional)</span>
+      <div class="bcoverbox"><img id="bCoverImg" alt="" hidden><span id="bCoverNone" class="note">Sem foto de capa.</span></div>
+      <div class="actions"><label class="btn bfilebtn">Escolher foto<input type="file" id="bCoverFile" accept="image/*" hidden></label><button type="button" id="bCoverRm" class="link" hidden>tirar a foto de capa</button></div>
+    </div>
+
+    <div class="f">
+      <span id="bBodyLabel">Texto</span>
+      <div class="btools" role="toolbar" aria-label="Formatar o texto">
+        <button type="button" data-tool="h2">Subtítulo</button>
+        <button type="button" data-tool="b">Negrito</button>
+        <button type="button" data-tool="ul">Lista</button>
+        <button type="button" data-tool="dica">Dica em destaque</button>
+        <button type="button" data-tool="link">Link</button>
+        <label class="btn bfilebtn">Foto no texto<input type="file" id="bImgFile" accept="image/*" hidden></label>
+      </div>
+      <textarea name="body" id="bBody" rows="18" aria-labelledby="bBodyLabel" autocomplete="off"></textarea>
+      <details class="bhelp"><summary>Como escrever</summary>
+        <ul>
+          <li>Deixe uma <b>linha em branco</b> entre os parágrafos.</li>
+          <li><code>## Título</code> no começo da linha vira subtítulo.</li>
+          <li><code>- item</code> vira lista; <code>1. item</code> vira lista numerada.</li>
+          <li><code>&gt; texto</code> vira uma dica em destaque.</li>
+          <li><code>**palavra**</code> fica em negrito; <code>*palavra*</code> em itálico.</li>
+          <li><code>[texto](https://endereço)</code> vira link.</li>
+          <li>Os botões acima fazem isso para você.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="err" id="bErr" role="alert"></div>
+    <div class="actions bactions">
+      <button type="button" id="bSave">Salvar rascunho</button>
+      <button type="button" class="primary" id="bPub">Publicar</button>
+      <button type="button" id="bPrevBtn">Prévia</button>
+      <a class="btn" id="bView" target="_blank" rel="noopener" hidden>Abrir a página</a>
+      <button type="button" class="link" id="bUnpub" hidden>tirar do ar</button>
+      <button type="button" class="link danger" id="bDel" hidden>apagar</button>
+    </div>
+    <section id="bPrev" class="bpost bprev" hidden aria-label="Prévia"></section>
+  </form>
+</main>
+<script src="/cookies.js"></script>
+<script src="/blog-texto.js"></script>
+<script src="/blog.js"></script>
+<script src="/blog-escrever.js"></script>
+</body>
+</html>

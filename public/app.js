@@ -204,6 +204,7 @@ async function start() {
   $('#addBtn').hidden = !canWrite();
   $('#extraBtns').hidden = isGuest();
   $('#livroLink').href = BASE + '/livro';
+  $('.asec[data-sec="blog"]').hidden = isBook; // o blog é só do site principal
   // A pergunta da semana e o número de fotos sem nome entram antes de a página aparecer: assim nada pula.
   try { await load(); await Promise.race([Promise.all([document.fonts?.ready, loadPergunta(), loadFotos()]), new Promise(r => setTimeout(r, 1500))]); }
   finally { $('#main').classList.remove('abrindo'); }
