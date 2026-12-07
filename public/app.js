@@ -367,7 +367,7 @@ function versoesHtml(p, vs, ed) {
   const canRm = v => !!me && !isGuest() && v.id && (me.role === 'admin' || (canWrite() && v.createdBy === me.id) || (!!p.managedBy && p.managedBy === me.id));
   return `<h4>Versões da família (${vs.length}) ${sayBtn('sec:versoes')}</h4><ul class="versoes">${[...groups].map(([f, list]) => {
     const cur = fieldNow(p, f), src = cur ? fonteDe(p, list[0].label) : '';
-    return `<li><span class="vf">${esc(list[0].label)}</span><ul>${cur ? `<li class="vmain">Na ficha: ${esc(cur)}${src ? ` <small>(segundo ${esc(src)})</small>` : ''}</li>` : ''}${list.map(v => `<li>${esc(v.value)}${v.teller ? ` <small>(segundo ${esc(v.teller)})</small>` : ''}${v.id && ed && !['father', 'mother', 'outro'].includes(v.field) ? ` · <button type="button" class="link" data-veruse="${v.id}">usar esta na ficha</button>` : ''}${canRm(v) ? ` · <button type="button" class="link" data-verrm="${v.id}">remover</button>` : ''}</li>`).join('')}</ul></li>`;
+    return `<li><span class="vf">${esc(list[0].label)}</span><ul>${cur ? `<li class="vmain">Na ficha: ${esc(cur)}${src ? ` <small>(segundo ${esc(src)})</small>` : ''}</li>` : ''}${list.map(v => `<li>${esc(v.value)}${v.teller ? ` <small>(segundo ${esc(v.teller)})</small>` : ''}${v.id && ed && !['father', 'mother', 'outro'].includes(v.field) ? ` · <button type="button" class="link" data-veruse="${v.id}">usar esta na ficha</button>` : ''}${v.id && me?.role === 'admin' && ['father', 'mother'].includes(v.field) && !(v.field === 'father' ? p.fatherId : p.motherId) ? ` · <button type="button" class="link" data-veruse="${v.id}">ligar como ${v.field === 'father' ? 'pai' : 'mãe'}</button>` : ''}${canRm(v) ? ` · <button type="button" class="link" data-verrm="${v.id}">remover</button>` : ''}</li>`).join('')}</ul></li>`;
   }).join('')}</ul>`;
 }
 function renderRecord() {
@@ -1482,7 +1482,8 @@ function sayText(key, btn) {
     'dlg:link': () => 'Aqui você guarda o link de um vídeo ou de uma página sobre esta pessoa, por exemplo do YouTube ou do WhatsApp. Cole o link e toque em Salvar.',
     'dlg:files': () => 'Aqui você manda fotos e documentos desta pessoa. Toque em escolher arquivos e escolha as fotos no celular. Documentos, como certidões e carteiras, só o administrador vê. Depois toque em Enviar.',
     'dlg:env': () => 'Aqui você coloca na árvore uma conversa com um parente. Se não quiser escrever, toque em Gravar falando e conte tudo falando.',
-    pergunta: () => pergunta ? `Pergunta da semana. ${pergunta.pergunta} ${pergunta.sobre || ''} Se você sabe, toque em Eu sei, vou contar${canWrite() && canRecord() ? ', ou em Contar falando' : ''}. Se não sabe, toque em Não sei, fechar: ela some até a semana que vem.` : '',
+    pergunta: () => pergunta ? `Pergunta da semana. ${pergunta.pergunta} ${pergunta.sobre || ''} ${$('#pgDet').open ? '' : 'Para participar, toque em Pergunta da semana para abrir. '}${pergunta.tipo === 'lembranca' ? 'Se você lembra, toque em Eu lembro, vou contar' : 'Se você sabe, toque em Eu sei, vou contar'}${canWrite() && canRecord() ? ', ou em Contar falando' : ''}. ${pergunta.tipo === 'lembranca' ? 'Se não lembra, toque em Não lembro, fechar' : 'Se não sabe, toque em Não sei, fechar'}: ela some até a semana que vem.` : '',
+    'dlg:pergunta': () => 'Aqui você responde a pergunta da semana. Escreva só o que você sabe: o nome do pai, da mãe, o ano e o lugar. O que está em branco na ficha entra na hora, com o seu nome. Pai e mãe o administrador confere antes. Depois toque em Enviar resposta.',
     'sec:versoes': () => { const v = p ? versoesDe(p).list : []; return [[`Aqui ficam as versões diferentes que a família contou sobre ${nm}. Todas ficam guardadas.`, head], ...v.map(x => [`${x.label}: ${x.value}${x.teller ? ', segundo ' + x.teller : ''}.`, null])]; },
     'sec:cozinha': () => { const l = p ? cozinha.filter(c => c.personId === p.id) : []; return `Receitas, ditados e músicas que ${nm} ensinou: ${l.map(c => c.title).join(', ')}. Toque num nome para ver.`; },
     'dlg:versao': () => 'Aqui você guarda uma versão diferente do que está na ficha. Escolha o que é diferente, por exemplo o local de nascimento, escreva a outra versão e quem contou. Depois toque em Salvar. A versão da ficha continua guardada.',
@@ -1605,12 +1606,18 @@ let pergunta = null;
 const pgChave = () => 'pgFechada' + BASE + ':' + (me?.id || '');
 const pgMarca = q => q.semana + ':' + q.personId;
 async function loadPergunta() {
-  pergunta = null; $('#pergunta').hidden = true;
+  pergunta = null; $('#pergunta').hidden = true; $('#pgDet').open = false;
   if (!me || isGuest()) return;
   try { pergunta = (await api('/api/pergunta')).pergunta; } catch { return; }
   if (!pergunta || !P(pergunta.personId)) return;
   try { if (localStorage.getItem(pgChave()) === pgMarca(pergunta)) return; } catch {}
   $('#pgText').textContent = pergunta.pergunta; $('#pgSobre').textContent = pergunta.sobre || '';
+  // uma semana pergunta os pais, na outra o que a família se lembra de um falecido
+  const lemb = pergunta.tipo === 'lembranca';
+  $('#pgAnswer').textContent = lemb ? 'Eu lembro, vou contar' : 'Eu sei, vou contar';
+  $('#pgFechar').textContent = lemb ? 'Não lembro, fechar' : 'Não sei, fechar';
+  // "Completar a ficha": formulário com o que falta (na semana dos pais, é o próprio "Eu sei, vou contar")
+  $('#pgFill').hidden = !(lemb && canWrite() && (pergunta.campos || []).length);
   $('#pgVoice').hidden = !(canWrite() && canRecord());
   $('#pgOther').hidden = me.role !== 'admin';
   $('#pergunta').hidden = false;
@@ -1623,11 +1630,37 @@ $('#pgFechar').addEventListener('click', () => {
 });
 $('#pgAnswer').addEventListener('click', () => {
   if (!pergunta) return;
-  go(pergunta.personId); openNote(pergunta.personId, canWrite() ? 'info' : 'memory');
-  nform.elements.text.value = pergunta.pergunta + ' ';
+  const lemb = pergunta.tipo === 'lembranca';
+  go(pergunta.personId);
+  if (!lemb && canWrite()) return openResposta();
+  openNote(pergunta.personId, lemb || !canWrite() ? 'memory' : 'info');
+  if (!lemb) nform.elements.text.value = pergunta.pergunta + ' ';
+});
+$('#pgFill').addEventListener('click', () => { if (pergunta) { go(pergunta.personId); openResposta(); } });
+// Formulário de resposta: só os campos que faltam na ficha; o que estava vazio entra na hora.
+const pgform = $('#pgform');
+function openResposta() {
+  const campos = pergunta.campos || [];
+  pgform.reset(); $('#pgErr').textContent = '';
+  for (const l of pgform.querySelectorAll('[data-pg]')) l.hidden = !campos.includes(l.dataset.pg);
+  $('#pgdTitle').textContent = pergunta.tipo === 'lembranca' ? 'Completar a ficha de ' + P(pergunta.personId).name : pergunta.pergunta;
+  pgform.elements.teller.value = me.name || '';
+  $('#pgdlg').showModal();
+  (pgform.querySelector('[data-pg]:not([hidden]) input') || pgform.elements.texto).focus();
+}
+pgform.addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(pgform)); body.personId = pergunta.personId;
+  try {
+    const r = await api('/api/pergunta/responder', { method: 'POST', body });
+    $('#pgdlg').close();
+    const partes = [r.preenchido.length && 'Entrou na ficha: ' + r.preenchido.join(', ') + '.', r.versao.length && 'Ficou guardado como outra versão: ' + r.versao.join(', ') + '.', r.aprovar.length && 'O administrador vai conferir: ' + r.aprovar.join(' e ') + '.'].filter(Boolean);
+    await load(); await loadPergunta();
+    $('#status').textContent = 'Obrigado! ' + (partes.join(' ') || 'Sua resposta ficou na ficha.');
+  } catch (err) { $('#pgErr').textContent = err.message || 'Não deu certo. Tente de novo.'; }
 });
 $('#pgVoice').addEventListener('click', () => pergunta && openVoice(pergunta.personId, 'Pergunta da semana: ' + pergunta.pergunta));
-$('#pgOther').addEventListener('click', async () => { try { await api('/api/admin/pergunta/outra', { method: 'POST' }); await loadPergunta(); } catch (err) { alertStatus(err); } });
+$('#pgOther').addEventListener('click', async () => { try { await api('/api/admin/pergunta/outra', { method: 'POST' }); await loadPergunta(); $('#pgDet').open = true; } catch (err) { alertStatus(err); } });
 
 /* ---------- quem é esse na foto? ---------- */
 let fotos = [];

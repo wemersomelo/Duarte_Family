@@ -9,7 +9,7 @@ const assert = require('assert');
 const { chromium } = require('playwright');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-ui-'));
-Object.assign(process.env, { DATA_DIR: dir, SMTP_HOST: 'test', SMTP_USER: 'site@ex.com', SMTP_PASS: 'x', GEOCODER: 'off' });
+Object.assign(process.env, { DATA_DIR: dir, SMTP_HOST: 'test', SMTP_USER: 'site@ex.com', SMTP_PASS: 'x', GEOCODER: 'off', PERGUNTA_TIPO: 'pais' });
 const { app, db } = require('../server');
 const server = app.listen(0);
 const port = server.address().port;
@@ -243,12 +243,28 @@ async function setupData() {
   await page.setViewportSize({ width: 390, height: vp.height });
   assert.ok(!(await ladoALado()) && await page.evaluate(() => document.querySelector('#pergunta').getBoundingClientRect().top >= document.querySelector('#how').getBoundingClientRect().bottom), 'no celular, pergunta embaixo das instruções');
   await page.setViewportSize(vp);
+  // Chega fechada: só "Pergunta da semana, toque para participar". Abre quem quiser participar.
+  assert.ok(await page.locator('#pgText').isHidden() && await page.locator('#pgAnswer').isHidden(), 'pergunta chega fechada');
+  assert.match(await page.locator('#pgDet > summary').innerText(), /Pergunta da semana\s+toque para participar/);
+  assert.match(await said('[data-say="pergunta"]'), /Pergunta da semana\. Quem era a mãe de Pai Teste\?.*toque em Pergunta da semana para abrir/);
+  await page.locator('#pgDet > summary').click();
+  assert.ok(await page.locator('#pgText').isVisible() && await page.locator('#pgAnswer').isVisible(), 'abre ao tocar');
   assert.equal(await page.locator('#pgText').textContent(), 'Quem era a mãe de Pai Teste?');
-  assert.match(await said('[data-say="pergunta"]'), /Pergunta da semana\. Quem era a mãe de Pai Teste\?/);
+  assert.doesNotMatch(await said('[data-say="pergunta"]'), /para abrir/);
+  // "Eu sei, vou contar" abre o formulário só com o que falta (aqui, a mãe); a resposta espera o administrador.
   await page.locator('#pgAnswer').click();
-  await page.waitForSelector('#ndlg[open]');
-  assert.match(await page.locator('#nform [name=text]').inputValue(), /^Quem era a mãe de Pai Teste\? /);
-  await page.locator('#ndlg .closeDlg').click();
+  await page.waitForSelector('#pgdlg[open]');
+  assert.equal(await page.locator('#pgdTitle').textContent(), 'Quem era a mãe de Pai Teste?');
+  assert.ok(await page.locator('#pgform [name=mae]').isVisible() && await page.locator('#pgform [name=pai]').isHidden(), 'só pergunta o que falta');
+  assert.ok(await page.locator('#pgform [name=teller]').inputValue(), 'quem contou já vem com o nome da conta');
+  await page.fill('#pgform [name=mae]', 'Mãe Inventada');
+  await page.locator('#pgform button[type=submit]').click();
+  await page.waitForFunction(() => /O administrador vai conferir: mãe/.test(document.querySelector('#status').textContent));
+  assert.equal(await page.locator('#pgdlg').evaluate(d => d.open), false);
+  await page.waitForSelector('#slip [data-veruse]');
+  assert.match(await page.locator('#slip .versoes').innerText(), /Mãe Inventada.*ligar como mãe/s, 'o administrador liga com um toque');
+  db.prepare("DELETE FROM versions WHERE value='Mãe Inventada'").run(); await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
+  await page.waitForSelector('#pergunta:not([hidden])'); await page.locator('#pgDet > summary').click();
   // "Não sei, fechar": some neste aparelho e continua fechada ao recarregar; volta na semana seguinte.
   assert.match(await said('[data-say="pergunta"]'), /Não sei, fechar/);
   await page.locator('#pgFechar').click();
@@ -258,6 +274,25 @@ async function setupData() {
   assert.ok(await page.locator('#pergunta').isHidden(), 'continua fechada depois de recarregar');
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('pgFechada')) localStorage.setItem(k, '0:' + localStorage.getItem(k).split(':').slice(1).join(':')); });
   await page.reload(); await page.waitForSelector('#pergunta:not([hidden])');
+  assert.ok(await page.locator('#pgText').isHidden(), 'na semana seguinte volta, fechada de novo');
+  // Semana das lembranças: "O que você se lembra de...?"; "Eu lembro, vou contar" abre "Deixar uma lembrança" em branco.
+  const antes = await page.evaluate(() => location.hash);
+  process.env.PERGUNTA_TIPO = 'lembranca'; db.prepare("DELETE FROM settings WHERE key LIKE 'pergunta:%'").run();
+  db.prepare("UPDATE people SET death='1990' WHERE id=?").run(ids.avo); // precisa de um falecido na família
+  await page.reload(); await page.waitForSelector('#pergunta:not([hidden])');
+  await page.locator('#pgDet > summary').click();
+  assert.match(await page.locator('#pgText').textContent(), /^O que você se lembra de .+\?$/);
+  assert.equal(await page.locator('#pgAnswer').textContent(), 'Eu lembro, vou contar');
+  assert.equal(await page.locator('#pgFechar').textContent(), 'Não lembro, fechar');
+  assert.ok(await page.locator('#pgFill').isVisible(), 'na semana das lembranças, "Completar a ficha" aparece quando falta algo');
+  assert.match(await said('[data-say="pergunta"]'), /Se você lembra, toque em Eu lembro, vou contar/);
+  await page.locator('#pgAnswer').click();
+  await page.waitForSelector('#ndlg[open]');
+  assert.equal(await page.locator('#nform [name=text]').inputValue(), '', 'a lembrança começa em branco');
+  await page.locator('#ndlg .closeDlg').click();
+  process.env.PERGUNTA_TIPO = 'pais'; db.prepare("DELETE FROM settings WHERE key LIKE 'pergunta:%'").run();
+  db.prepare("UPDATE people SET death='' WHERE id=?").run(ids.avo);
+  await page.goto(base + '/' + antes); await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
 
   // Versões da família: guarda a outra versão com quem contou; "usar esta na ficha" troca, e a de antes continua lá.
   await page.locator('#slip [data-act="versao"]').click();
@@ -415,6 +450,21 @@ async function setupData() {
   await page.goto(base + '/#' + encodeURIComponent(ids.avo));
   await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Avô Teste');
   assert.equal(await page.locator('#slip .docs .doc').count(), 1, 'a foto que era sem nome está na ficha do avô');
+  // A legenda das fotos se lê bem nos três temas (contraste de pelo menos 4,5).
+  for (const t of ['light', 'dark', 'green']) {
+    const cts = await page.evaluate(t => {
+      document.documentElement.dataset.theme = t;
+      const rgb = s => s.match(/[\d.]+/g).map(Number);
+      const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
+      return [...document.querySelectorAll('#slip .doc small')].map(e => {
+        const [a, b] = [lum(rgb(getComputedStyle(e).color)), lum(rgb(getComputedStyle(e.closest('.doc')).backgroundColor))].sort((x, y) => y - x);
+        return [e.textContent, (a + .05) / (b + .05)];
+      });
+    }, t);
+    assert.ok(cts.length, 'a ficha mostra a legenda da foto');
+    for (const [txt, ct] of cts) assert.ok(ct >= 4.5, `legenda "${txt}" legível no tema ${t}: contraste ${ct.toFixed(2)}`);
+  }
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
   await page.locator('#cozBtn').click();
   await page.waitForSelector('#cozdlg[open]');
   await page.locator('#cozNew').click();
