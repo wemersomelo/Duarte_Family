@@ -2,7 +2,7 @@
 # Cria um "livro" (site separado) para uma família de teste, no mesmo servidor.
 # Uso:  scripts/novo-livro.sh <apelido> <endereço> "<Nome sugerido da família>" <e-mail do responsável> ["<cidade, UF>"]
 # O nome é só uma sugestão: a família confirma ou troca na instalação e pode mudar depois em Administrar.
-# Ex.:  scripts/novo-livro.sh silva-itaipe silva-itaipe.familiaduartemelo.de "Família Silva · Itaipé" ana@exemplo.com "Itaipé, MG"
+# Ex.:  scripts/novo-livro.sh silva-itaipe silva-itaipe.dequem.com.br "Família Silva · Itaipé" ana@exemplo.com "Itaipé, MG"
 # Usar o lugar no apelido e no nome evita confundir famílias diferentes com o mesmo sobrenome.
 # Cada livro tem os seus próprios dados, contas e senha de instalação. Nada é misturado com a sua árvore.
 set -euo pipefail

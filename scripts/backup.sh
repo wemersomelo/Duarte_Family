@@ -22,7 +22,7 @@ for d in "$APP_DIR"/livros/*/; do
   tar czf "$DEST/livro-$s-$STAMP.tgz" -C "$d/data" backup-temp.db $( [ -d "$d/data/uploads" ] && echo uploads )
   rm -f "$d/data/backup-temp.db"; chmod 600 "$DEST/livro-$s-$STAMP.tgz"
 done
-# Livros por código (familiaduartemelo.de/K7P2Q): ficam dentro de data/livros-codigo
+# Livros por código (dequem.com.br/K7P2Q): ficam dentro de data/livros-codigo
 for d in "$APP_DIR"/data/livros-codigo/*/; do
   [ -f "$d/arvore.db" ] || continue
   c=$(basename "$d")

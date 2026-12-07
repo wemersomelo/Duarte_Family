@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SERVIDOR: familiaduartemelo.de
+  SERVIDOR: dequem.com.br
   PORTA_SSH: 22
 
 jobs:
