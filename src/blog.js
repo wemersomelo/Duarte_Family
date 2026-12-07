@@ -141,6 +141,14 @@ ${T.html(p.body)}
     }));
   });
 
+  // Texto que não existe, ou rascunho visto por quem não entrou: página simples, em vez de "Cannot GET".
+  app.get('/blog/:slug', (req, res) => {
+    res.status(404).set('X-Robots-Tag', 'noindex').type('html').send(pagina({
+      req, title: 'Texto não encontrado · Dequem', desc: 'Texto não encontrado.', canonical: '/blog', robots: false,
+      body: `<article class="bpost"><h1>Texto não encontrado</h1><p>Este texto não existe ou ainda não foi publicado.</p>${req.user ? '' : '<p>Se ele é seu e ainda é rascunho, <a href="/entrar">entre na sua conta</a> e abra de novo.</p>'}<p><a href="/blog">Ver todas as dicas</a></p></article>`
+    }));
+  });
+
   // Para o Google achar as páginas abertas.
   app.get('/sitemap.xml', (req, res) => {
     const url = siteUrl(req);

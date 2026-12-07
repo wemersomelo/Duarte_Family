@@ -90,6 +90,7 @@ function client() {
 
   // Rascunho: não aparece para ninguém além do administrador.
   assert.equal((await anon('GET', '/blog/como-comecar-a-arvore')).status, 404);
+  assert.match((await anon('GET', '/blog/como-comecar-a-arvore')).data, /entre na sua conta/, 'rascunho: página explica que precisa entrar');
   assert.equal((await membro('GET', '/blog/como-comecar-a-arvore')).status, 404);
   assert.doesNotMatch((await anon('GET', '/blog')).data, /Como começar a árvore/);
   r = await admin('GET', '/blog/como-comecar-a-arvore');
