@@ -41,17 +41,21 @@
     <div class="f">
       <span id="bBodyLabel">Texto</span>
       <div class="btools" role="toolbar" aria-label="Formatar o texto">
-        <button type="button" data-tool="h2">Subtítulo</button>
-        <button type="button" data-tool="b">Negrito</button>
+        <button type="button" data-tool="h2" title="Subtítulo">Subtítulo</button>
+        <button type="button" data-tool="b" title="Negrito"><b>N</b>egrito</button>
+        <button type="button" data-tool="i" title="Itálico"><i>Itálico</i></button>
         <button type="button" data-tool="ul">Lista</button>
+        <button type="button" data-tool="ol">Lista 1, 2, 3</button>
         <button type="button" data-tool="dica">Dica em destaque</button>
         <button type="button" data-tool="link">Link</button>
         <label class="btn bfilebtn">Foto no texto<input type="file" id="bImgFile" accept="image/*" hidden></label>
       </div>
-      <textarea name="body" id="bBody" rows="18" aria-labelledby="bBodyLabel" autocomplete="off"></textarea>
+      <div id="bVisual" class="btext bvisual" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="bBodyLabel" spellcheck="true" data-placeholder="Escreva aqui. Use os botões acima para subtítulo, negrito, lista, dica e foto."></div>
+      <textarea name="body" id="bBody" rows="18" aria-labelledby="bBodyLabel" autocomplete="off" hidden></textarea>
       <p class="bcount"><span id="bCount"></span> <span id="bAuto" class="bauto" aria-live="polite"></span></p>
-      <p class="note">Para pôr uma foto no meio do texto, também dá para arrastar o arquivo para dentro do texto ou colar (Ctrl+V).</p>
-      <details class="bhelp"><summary>Como escrever</summary>
+      <p class="note">Escreva como num caderno: o texto já aparece do jeito que vai ficar. Para pôr uma foto, use o botão, arraste o arquivo para dentro do texto ou cole (Ctrl+V). Colar um texto pronto com ## e ** também funciona: ele já entra formatado.</p>
+      <p class="note"><button type="button" class="link" id="bModo">ver o texto com as marcas (## e **)</button></p>
+      <details class="bhelp" id="bHelp" hidden><summary>Como escrever com as marcas</summary>
         <ul>
           <li>Deixe uma <b>linha em branco</b> entre os parágrafos.</li>
           <li><code>## Título</code> no começo da linha vira subtítulo.</li>
@@ -59,7 +63,6 @@
           <li><code>&gt; texto</code> vira uma dica em destaque.</li>
           <li><code>**palavra**</code> fica em negrito; <code>*palavra*</code> em itálico.</li>
           <li><code>[texto](https://endereço)</code> vira link.</li>
-          <li>Os botões acima fazem isso para você.</li>
         </ul>
       </details>
     </div>
@@ -83,6 +86,7 @@
 <script src="/cookies.js"></script>
 <script src="/blog-texto.js"></script>
 <script src="/blog.js"></script>
+<script src="/blog-visual.js"></script>
 <script src="/blog-escrever.js"></script>
 </body>
 </html>

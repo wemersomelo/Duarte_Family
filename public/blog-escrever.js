@@ -3,7 +3,11 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const esc = window.BlogTexto.esc;
-  const f = $('#bForm'), body = $('#bBody');
+  const f = $('#bForm'), body = $('#bBody'), vis = $('#bVisual');
+  let visual = true; // escrever vendo o resultado; o outro modo mostra o texto com as marcas (## e **)
+  const V = window.BlogVisual;
+  const mostraNoVisual = () => { vis.innerHTML = V.paraTela(body.value); };
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
   let posts = [], atual = null, cover = '', mudou = false;
 
   async function api(url, opt = {}) {
@@ -41,7 +45,7 @@
   function abrir(p) {
     if (mudou && !confirm('Você tem mudanças não salvas. Sair mesmo assim?')) return;
     atual = p || null; cover = p ? p.cover : '';
-    f.elements.title.value = p ? p.title : ''; f.elements.summary.value = p ? p.summary : ''; body.value = p ? p.body : '';
+    f.elements.title.value = p ? p.title : ''; f.elements.summary.value = p ? p.summary : ''; body.value = p ? p.body : ''; mostraNoVisual();
     f.hidden = false; $('#bErr').textContent = ''; $('#bPrev').hidden = true; mudou = false;
     mostraCapa(); estado(); lista(); contar(); previa(); clearTimeout(timer); $('#bAuto').textContent = '';
     history.replaceState(null, '', p ? '#' + p.id : location.pathname);
@@ -67,7 +71,7 @@
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
     const d = window.BlogTexto.lerArquivo(await file.text());
     abrir(null); if (f.hidden) return;
-    f.elements.title.value = d.title; f.elements.summary.value = d.summary; body.value = d.body; mexeu();
+    f.elements.title.value = d.title; f.elements.summary.value = d.summary; body.value = d.body; mostraNoVisual(); mexeu();
     $('#bState').innerHTML = `Texto novo, vindo do arquivo <b>${esc(file.name)}</b>. Confira e toque em Salvar rascunho.`;
   });
   $('#bList').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) abrir(posts.find(p => p.id === +b.dataset.open)); });
@@ -108,7 +112,15 @@
     catch (err) { $('#bAuto').textContent = 'Não consegui guardar agora. Vou tentar de novo.'; timer = setTimeout(autoSalvar, 10000); }
     finally { salvando = false; }
   }
-  f.addEventListener('input', mexeu);
+  f.addEventListener('input', e => { if (e.target === vis) body.value = V.paraTexto(vis); mexeu(); });
+  // Trocar de modo: o texto com as marcas é sempre o mesmo que está guardado.
+  $('#bModo').addEventListener('click', () => {
+    visual = !visual;
+    if (visual) mostraNoVisual();
+    vis.hidden = !visual; body.hidden = visual; $('#bHelp').hidden = visual;
+    $('#bModo').textContent = visual ? 'ver o texto com as marcas (## e **)' : 'voltar a escrever vendo o resultado';
+    (visual ? vis : body).focus();
+  });
   // Palavras e tempo de leitura (cerca de 200 palavras por minuto).
   function contar() {
     const n = window.BlogTexto.palavras(body.value);
@@ -132,17 +144,71 @@
     body.focus(); mexeu();
   }
   const comecoDeLinha = () => { const a = body.selectionStart; return a === 0 || body.value[a - 1] === '\n' ? '' : '\n\n'; };
+  // No modo visual, os botões mexem no texto da tela. Guarda onde estava o cursor, porque a pergunta do link tira o foco.
+  let guardado = null;
+  const lembra = () => { const sel = getSelection(); if (sel.rangeCount && vis.contains(sel.anchorNode)) guardado = sel.getRangeAt(0).cloneRange(); };
+  const volta = () => { vis.focus(); if (guardado) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(guardado); } };
+  document.addEventListener('selectionchange', lembra);
+  const blocoAtual = () => { let n = getSelection().anchorNode; while (n && n !== vis) { if (n.nodeType === 1 && /^(P|H2|H3|LI|BLOCKQUOTE|ASIDE|DIV)$/.test(n.tagName)) { const q = n.closest('blockquote,aside'); return q && vis.contains(q) ? q : n; } n = n.parentNode; } return null; };
+  const sincroniza = () => { body.value = V.paraTexto(vis); mexeu(); };
+  function comando(t) {
+    volta();
+    const b = blocoAtual();
+    if (t === 'h2') document.execCommand('formatBlock', false, b && b.tagName === 'H2' ? 'p' : 'h2');
+    if (t === 'b') document.execCommand('bold');
+    if (t === 'i') document.execCommand('italic');
+    if (t === 'ul') document.execCommand('insertUnorderedList');
+    if (t === 'ol') document.execCommand('insertOrderedList');
+    if (t === 'dica') {
+      if (b && /^(BLOCKQUOTE|ASIDE)$/.test(b.tagName)) { // tirar o destaque: volta a ser parágrafo
+        const ps = [...b.querySelectorAll('p')]; if (!ps.length) { const p = document.createElement('p'); p.innerHTML = b.innerHTML; ps.push(p); }
+        b.replaceWith(...ps);
+      } else document.execCommand('formatBlock', false, 'blockquote');
+    }
+    if (t === 'link') {
+      const u = prompt('Endereço do link (começando com https://)', 'https://'); volta();
+      if (!u || !/^https?:\/\/\S+$/.test(u.trim())) return;
+      if (getSelection().isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(u.trim())}">${esc(u.trim())}</a>`);
+      else document.execCommand('createLink', false, u.trim());
+    }
+    sincroniza();
+  }
+  $('.btools').addEventListener('mousedown', e => { if (visual && e.target.closest('[data-tool]')) e.preventDefault(); }); // o cursor fica no texto
   $('.btools').addEventListener('click', e => {
     const b = e.target.closest('[data-tool]'); if (!b) return;
     const t = b.dataset.tool;
+    if (visual) return comando(t);
     if (t === 'h2') inserir(comecoDeLinha() + '## ', '\n\n', 'Subtítulo');
     if (t === 'b') inserir('**', '**', 'palavra');
+    if (t === 'i') inserir('*', '*', 'palavra');
     if (t === 'ul') inserir(comecoDeLinha() + '- ', '\n- \n\n', 'primeiro item');
+    if (t === 'ol') inserir(comecoDeLinha() + '1. ', '\n2. \n\n', 'primeiro item');
     if (t === 'dica') inserir(comecoDeLinha() + '> ', '\n\n', 'Dica importante');
     if (t === 'link') {
       const u = prompt('Endereço do link (começando com https://)', 'https://'); if (!u || !/^https?:\/\/\S+$/.test(u.trim())) return;
       inserir('[', `](${u.trim()})`, 'texto do link');
     }
+  });
+  // Colar no modo visual: fotos sobem para o blog; texto de outro lugar entra limpo (só as formatações do blog);
+  // texto pronto com ## e ** (por exemplo, de uma IA) já entra formatado.
+  vis.addEventListener('paste', async e => {
+    const fotos = [...(e.clipboardData?.files || [])].filter(x => /^image\//.test(x.type));
+    e.preventDefault();
+    if (fotos.length) { for (const x of fotos) await fotoNoTexto(x); return; }
+    const html = e.clipboardData.getData('text/html'), txt = e.clipboardData.getData('text/plain');
+    const md = html ? V.paraTexto(new DOMParser().parseFromString(html, 'text/html').body) : txt;
+    if (!/\n/.test(md.trim()) && !/^(#{1,3}|>|-|\d+\.)\s|\*\*|\]\(/.test(md.trim())) document.execCommand('insertText', false, md.trim());
+    else document.execCommand('insertHTML', false, V.paraTela(md));
+    sincroniza();
+  });
+  vis.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); vis.classList.add('soltar'); } });
+  vis.addEventListener('dragleave', () => vis.classList.remove('soltar'));
+  vis.addEventListener('drop', async e => {
+    const fotos = [...e.dataTransfer.files].filter(x => /^image\//.test(x.type)); vis.classList.remove('soltar');
+    if (!fotos.length) return; e.preventDefault();
+    const r = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
+    if (r && vis.contains(r.startContainer)) guardado = r;
+    for (const x of fotos) await fotoNoTexto(x);
   });
   async function enviarFoto(file) {
     const fd = new FormData(); fd.append('foto', file);
@@ -154,9 +220,14 @@
     $('#bErr').textContent = 'Enviando a foto...';
     try {
       const r = await enviarFoto(file); $('#bErr').textContent = '';
-      const leg = prompt('Legenda da foto (opcional)', '') || '';
+      const leg = (prompt('Legenda da foto (opcional)', '') || '').replace(/[\[\]\n]/g, '');
+      if (visual) {
+        volta();
+        document.execCommand('insertHTML', false, `<figure contenteditable="false"><img src="${r.url}" alt="${esc(leg)}">${leg ? `<figcaption>${esc(leg)}</figcaption>` : ''}</figure><p><br></p>`);
+        sincroniza(); return;
+      }
       body.setSelectionRange(body.selectionEnd, body.selectionEnd);
-      inserir(comecoDeLinha() + `![${leg.replace(/[\[\]\n]/g, '')}](${r.url})\n\n`);
+      inserir(comecoDeLinha() + `![${leg}](${r.url})\n\n`);
       mexeu();
     } catch (err) { $('#bErr').textContent = err.message; }
   }
