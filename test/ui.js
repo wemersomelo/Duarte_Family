@@ -574,6 +574,15 @@ async function setupData() {
   await bl.locator('[data-blogsay="texto"]').click();
   await bl.waitForFunction(() => window.__said.includes('Dica: Anote sempre quem contou.'));
   assert.equal(await bl.evaluate(() => window.__said[0]), 'Como começar a árvore.');
+  // Rascunho aberto sem ter entrado: a página manda entrar e, depois de entrar, o texto abre sozinho.
+  await bl.goto(base + '/blog/rascunho-que-nao-existe');
+  assert.match(await bl.locator('.bpost a[href^="/entrar"]').getAttribute('href'), /volta=%2Fblog%2Frascunho-que-nao-existe/);
+  await bl.locator('.bpost a[href^="/entrar"]').click();
+  await bl.waitForSelector('#authForm');
+  await bl.locator('#authForm input[name="email"]').fill('leo@ex.com');
+  await bl.locator('#authForm input[name="password"]').fill('senha-forte-1');
+  await bl.locator('#authForm button[type="submit"]').click();
+  await bl.waitForURL(base + '/blog/rascunho-que-nao-existe');
   await anonCtx.close();
 
   // Página de entrada (/comecar): cabeçalho com Entrar, chamada, três cartões e rodapé.
