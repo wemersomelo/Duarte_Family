@@ -25,7 +25,7 @@ O propósito, que está nos termos, é ter conversas de família, juntar as pros
 ```
 npm install
 npx playwright install chromium   # só na primeira vez
-npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, som, pesquisa, familia, fotos, ui: tudo precisa passar
+npm test        # static, migration, smoke, security, books, crosslinks, guia, ouvir, som, pesquisa, familia, fotos, dominio, ui: tudo precisa passar
 DATA_DIR=/tmp/x PORT=3000 node server.js
 ```
 Os testes usam pasta temporária e `SMTP_HOST=test` (os e-mails ficam em `mail.sent`). Toda funcionalidade nova ganha teste em `test/`. Mudança de tela (HTML/CSS/app.js) ganha teste em `test/ui.js`
@@ -54,6 +54,7 @@ Backup diário: `scripts/backup.sh`, que guarda 30 dias em /root/backups-arvore 
 - `src/sugestoes.js`: sugestões de ligações para o administrador. `src/gedcom.js`: exportação GEDCOM.
 - `src/pesquisa.js`: assistente de pesquisa genealógica (seção "Pesquisa genealógica" em Administrar). Acha quem na árvore não tem pai ou mãe (`pontasAbertas`, calculado, não guardado) e monta o link pronto para cada pessoa em cada fonte externa (FamilySearch, Hemeroteca Digital Brasileira, Matricula Online, Museu da Imigração, Arquivo Público Mineiro, Arquivo Distrital de Portugal/DigitArq). Não busca nada sozinho: nenhum desses sites deixa robô raspando. Guarda só o que o administrador marcou (`research_leads`, `research_checks`).
 - `src/mapa.js`: mapa dos lugares. Procura a posição de cada cidade das fichas no Nominatim (OpenStreetMap), 1 por segundo, só o nome do lugar; guarda na tabela `places`. `GEOCODER=off` desliga (os testes usam). O mapa na tela usa Leaflet, servido de `node_modules/leaflet/dist` em `/vendor/leaflet`; as imagens do mapa vêm de `tile.openstreetmap.org` (liberado no CSP só para imagens).
+- `src/dominio.js`: troca de domínio. `DOMINIOS_ANTIGOS` (espaço entre eles) são endereços que levam ao `DOMAIN` com 302, mesmo caminho; quem tinha entrado ganha os cookies de volta no endereço novo por um código de uso único (`/_passar/CÓDIGO`, 2 min, só na memória). Pedidos que não abrem página (api, fotos) são atendidos no antigo, para abas abertas não quebrarem. Teste em `test/dominio.js`.
 - `src/livro.js`: livro para imprimir (`/livro`, só o administrador), uma página por pessoa, mais antigos primeiro. Cada áudio guardado numa ficha ganha um QR para `/ouvir/CÓDIGO` (tabela `listen_tokens`), que toca sem conta.
 - `public/comecar.html/.js`: página pública para pedir um livro. `public/termos.html`: termos e privacidade (GDPR + LGPD), versão `TERMS_VERSION`.
 - `scripts/novo-livro.sh`: método antigo, um site por subdomínio. Ainda funciona, mas o normal agora é o livro por código.
@@ -98,6 +99,12 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 - Documentos (`files.doc=1`), como certidões e carteira de trabalho, só o administrador vê. Os outros veem só os dados que entraram na ficha.
 - A foto de perfil (`files.profile=1`) não se repete na galeria.
 - Fotos leves: bolinhas e miniaturas pedem `/api/files/ID?mini=1` (`miniUrl()` no app.js), uma cópia de até 480 px feita na primeira vez e guardada em `uploads/mini`. A original fica inteira e abre ao tocar. Teste em `test/fotos.js`.
+
+**Contagem de visitas (Google Analytics 4)**
+- Só com `GA_ID` no .env (ex.: `G-ABC123XYZ`). Sem ele, nada do Google aparece, nem o aviso, e os termos dizem que não há contagem.
+- `public/cookies.js` (servido por `/cookies.js`, com o código posto pelo servidor) pergunta antes: "Pode contar" ou "Não, obrigado", com o mesmo peso. Nada do Google carrega antes do sim. Escolha no aparelho (`localStorage`, chave `cookiesGA`). "Cookies" no rodapé e nos termos (`data-cookies`) muda a escolha; recusar apaga os cookies `_ga`.
+- O Google recebe só o tipo de página: sem ?parâmetros, sem #pessoa, sem os códigos de convite, senha, link da família e áudio, e com título fixo. Sinais de publicidade desligados. Na conta do GA, a "medição otimizada" fica desligada.
+- O CSP só libera o Google quando há `GA_ID`. Os textos dos termos ficam entre `<!--GA-->` e `<!--SEMGA-->`. Teste em `test/cookies.js`.
 
 **Proteções dos termos**
 - Contas só para maiores de 18 anos.

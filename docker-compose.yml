@@ -17,6 +17,7 @@ services:
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN}
+      DOMINIOS_ANTIGOS: ${DOMINIOS_ANTIGOS:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./livros-caddy:/etc/caddy/livros:ro

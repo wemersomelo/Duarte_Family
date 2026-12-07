@@ -1,4 +1,6 @@
-{$DOMAIN} {
+# DOMINIOS_ANTIGOS (no .env, separados por espaço): endereços que continuam funcionando
+# e levam ao principal. O próprio site faz o redirecionamento (src/dominio.js), com o login junto.
+{$DOMAIN} {$DOMINIOS_ANTIGOS} {
 	encode gzip
 	request_body {
 		max_size 220MB

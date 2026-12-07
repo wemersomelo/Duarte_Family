@@ -212,6 +212,10 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   const hdr = (await tia('GET', '/api/tree')).headers.get('content-security-policy');
   assert.match(hdr, /img-src 'self' data: blob: https:\/\/tile\.openstreetmap\.org;/, 'só as imagens do mapa vêm de fora');
   assert.match(hdr, /script-src 'self';/, 'nenhum script de fora');
+  // Sem GA_ID no .env: nada do Google, nem aviso de cookies, e os termos dizem que não há contagem de visitas.
+  assert.ok((await (await fetch(base + '/cookies.js')).text()).includes("var GA_ID = '';"), 'aviso de cookies desligado');
+  const termosSemGa = await (await fetch(base + '/termos')).text();
+  assert.ok(!termosSemGa.includes('Google Analytics') && termosSemGa.includes('Não usamos cookies de rastreamento'));
   const cid = await (await fetch(base + '/cidades-br.json')).json();
   assert.equal(cid.length, 5570, 'todas as cidades do Brasil para sugerir ao escrever um lugar');
   assert.ok(['Itaipé, MG', 'Catuji, MG', 'Teófilo Otoni, MG', 'São Paulo, SP'].every(c => cid.includes(c)));

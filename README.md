@@ -73,6 +73,19 @@ No GitHub: **Settings → Secrets and variables → Actions → New repository s
 Para testar: **Actions → Publicar → Run workflow**. A chave só consegue rodar `publicar.sh`, nada mais.
 Para desligar: apague a linha `github-publicar` de `/root/.ssh/authorized_keys`.
 
+### Mudar o endereço (domínio) sem atrapalhar ninguém
+O site pode responder por mais de um endereço. O principal fica em `DOMAIN`; os outros, em `DOMINIOS_ANTIGOS`
+(no `.env`, separados por espaço). Quem abre uma página por um endereço antigo vai para o mesmo lugar no
+principal, e quem já tinha entrado continua dentro (o site passa o login junto, `src/dominio.js`). Links velhos
+de e-mail e os QR do livro impresso continuam valendo, enquanto o domínio antigo apontar para o servidor.
+1. No painel do domínio novo, crie as entradas **A** (nome vazio e `www`) com o IP do servidor. Espere valer:
+   `ping -c 1 dominio-novo.com.br` precisa mostrar o mesmo IP do antigo.
+2. No servidor, no `.env`: `DOMAIN=dominio-novo.com.br` e
+   `DOMINIOS_ANTIGOS=dominio-antigo.de www.dominio-novo.com.br` (ponha o `www.` do antigo só se ele existir no DNS).
+3. `cd ~/arvore && docker compose up -d`. O Caddy pede o certificado HTTPS dos endereços novos sozinho.
+Para voltar atrás: devolva o `.env` como estava e rode o mesmo comando. Mantenha o domínio antigo pago:
+a publicação automática (`SERVIDOR` em `publicar.yml`) e os QR impressos usam ele.
+
 ### Proteger o servidor (uma vez)
 ```bash
 cd ~/arvore && sudo bash scripts/proteger-servidor.sh

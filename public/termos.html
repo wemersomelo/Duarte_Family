@@ -110,6 +110,7 @@
 <li><b>Hospedagem:</b> Strato AG, servidor na Alemanha (União Europeia). Todos os dados do site e as cópias de segurança ficam lá.</li>
 <li><b>Envio de e-mails:</b> Google (Gmail), usado para mandar convites, aprovações e o resumo diário de novidades. O Google pode processar os e-mails fora da UE, com as garantias previstas em lei (EU-US Data Privacy Framework e cláusulas contratuais padrão).</li>
 <li><b>Mapa dos lugares:</b> OpenStreetMap Foundation (Reino Unido). Para pôr no mapa as cidades das fichas, o site manda ao OpenStreetMap só o nome do lugar (por exemplo, "Catuji, MG"), nunca o nome de uma pessoa. Quando você abre o mapa, o seu navegador baixa as imagens do mapa dos servidores do OpenStreetMap, que recebem o seu endereço IP, como em qualquer site.</li>
+<!--GA--><li><b>Contagem de visitas:</b> Google Analytics 4 (Google Ireland Limited), só para quem permitir. Veja a seção 3.9.</li><!--/GA-->
 <li><b>Organização de relatos com inteligência artificial:</b> Anthropic (Claude), nos Estados Unidos. Quando a família envia um relato, o texto da conversa é processado pelo Claude só para ser organizado em fichas e ligações de família. O uso segue as condições de privacidade da Anthropic.</li>
 </ul>
 <h3>3.5 Transferência entre países</h3>
@@ -125,8 +126,11 @@
 </ul>
 <h3>3.8 Segurança</h3>
 <p>Conexão sempre cifrada (HTTPS), senhas cifradas, fotos limpas da localização GPS ao serem enviadas, documentos restritos ao administrador, registro de alterações e cópias de segurança diárias. Nenhum sistema é 100% seguro. Se houver um incidente que coloque os seus dados em risco, você e as autoridades serão avisados nos prazos da lei.</p>
-<h3>3.9 Cookies</h3>
-<p>Usamos só o cookie necessário para manter você conectado (e um para acompanhar um pedido de acesso). A escolha de tema (claro, escuro, verde) fica guardada no seu próprio aparelho. Não usamos cookies de publicidade nem de rastreamento.</p>
+<h3 id="cookies">3.9 Cookies</h3>
+<p>Usamos o cookie necessário para manter você conectado (e um para acompanhar um pedido de acesso). A escolha de tema (claro, escuro, verde) fica guardada no seu próprio aparelho. Não usamos cookies de publicidade.</p>
+<!--GA--><p><b>Contagem de visitas (Google Analytics), só se você permitir.</b> Na primeira visita o site pergunta se pode contar as visitas. Só se você tocar em <b>Pode contar</b> o site carrega o Google Analytics 4, do Google (Google Ireland Limited), que guarda cookies no seu aparelho (os que começam com "_ga", por até 2 anos) e manda ao Google: a página aberta, sem códigos de convite, de senha ou do link da família e sem os nomes das pessoas da árvore; o tipo de aparelho, navegador e tela; a cidade ou o país aproximado; e o seu endereço IP, que o Google usa para isso e não guarda. Serve só para sabermos quantas pessoas usam o site, de onde e de que aparelho, e melhorar o site. Os sinais de publicidade do Google ficam desligados. Os dados ficam no Google por 14 meses. O Google pode processá-los fora da UE, com as garantias previstas em lei (EU-US Data Privacy Framework e cláusulas contratuais padrão).</p>
+<p>A base legal é o seu consentimento (GDPR art. 6.1.a; LGPD art. 7, I; lei dinamarquesa de cookies). Se você tocar em <b>Não, obrigado</b>, nada é enviado ao Google e o site funciona igual. Você pode mudar de ideia a qualquer momento: <button type="button" class="link" data-cookies hidden>mudar minha escolha sobre cookies</button> (também em <b>Cookies</b>, no rodapé do site).</p><!--/GA-->
+<!--SEMGA--><p>Não usamos cookies de rastreamento nem contagem de visitas de outras empresas.</p><!--/SEMGA-->
 
 <h2 id="direitos">4. Seus direitos</h2>
 <p>Pelo GDPR e pela LGPD, você pode pedir, sem custo:</p>
@@ -136,7 +140,7 @@
 <li><b>exclusão</b> ou anonimização de dados sobre você, inclusive se um parente o cadastrou sem você querer;</li>
 <li><b>oposição</b> a que os seus dados de pessoa viva apareçam na árvore;</li>
 <li><b>portabilidade:</b> uma cópia dos seus dados em formato aberto;</li>
-<li><b>retirada do consentimento</b> (dados sensíveis, e-mails), sem prejuízo do que foi feito antes;</li>
+<li><b>retirada do consentimento</b> (dados sensíveis, e-mails, contagem de visitas), sem prejuízo do que foi feito antes;</li>
 <li>informação sobre com quem os seus dados foram compartilhados.</li>
 </ul>
 <p>Várias coisas você faz sozinho no site: em <b>Senha → Meus dados e minha conta</b>, <b>baixar meus dados</b> e <b>apagar minha conta</b>; na sua ficha, <b>ocultar meus dados</b> dos outros membros (eles passam a ver só o seu nome e as ligações de família). Para o resto, escreva para <b>{{LEGAL_EMAIL}}</b>. Respondemos em até 15 dias (LGPD) e no máximo em 30 dias (GDPR). Você também pode reclamar à autoridade de proteção de dados: na Dinamarca, a Datatilsynet (datatilsynet.dk); no Brasil, a ANPD (gov.br/anpd).</p>
@@ -145,6 +149,7 @@
 <p>{{LEGAL_NAME}} · {{LEGAL_EMAIL}} · {{LEGAL_ADDRESS}}</p>
 <p class="lpfoot"><a href="/">Voltar ao {{BRAND_NAME}}</a> · <button type="button" class="link" data-themebtn>Tema</button></p>
 </main>
+<script src="/cookies.js"></script>
 <script src="/comecar.js"></script>
 </body>
 </html>
