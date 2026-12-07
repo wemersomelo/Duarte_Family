@@ -53,6 +53,12 @@ if (!BOOK_CODE) app.use(require('./src/dominio').criar().middleware);
 const books = BOOK_CODE ? null : require('./src/books')({ db, dataDir: DATA_DIR, serverFile: __filename });
 if (books) app.use(books.middleware);
 
+// ---------- contagem de visitas (Google Analytics 4) ----------
+// GA_ID no .env (ex.: G-ABC123XYZ). Vazio: nada do Google aparece no site, nem o aviso de cookies.
+// Com código: public/cookies.js pergunta antes; só quem tocar em "Pode contar" carrega o Google.
+const GA_ID = /^G-[A-Z0-9]{4,20}$/.test(String(process.env.GA_ID || '').trim().toUpperCase()) ? String(process.env.GA_ID).trim().toUpperCase() : '';
+const GA_CSP = GA_ID ? { script: ' https://www.googletagmanager.com', img: ' https://*.google-analytics.com https://*.googletagmanager.com', connect: " connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com;" } : { script: '', img: '', connect: '' };
+
 // ---------- segurança básica ----------
 app.use((req, res, next) => {
   res.set({
@@ -62,7 +68,7 @@ app.use((req, res, next) => {
     'X-Robots-Tag': 'noindex, nofollow',
     'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()', // microfone: gravar conversa falando
     'Cross-Origin-Opener-Policy': 'same-origin',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    'Content-Security-Policy': `default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org${GA_CSP.img};${GA_CSP.connect} media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'${GA_CSP.script}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`
   });
   if (COOKIE_SECURE) res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
@@ -577,6 +583,7 @@ app.get(['/termos', '/privacidade'], (req, res) => {
   const L = legal();
   const html = fs.readFileSync(path.join(__dirname, 'public', 'termos.html'), 'utf8')
     .replace(/\{\{BRAND_NAME\}\}/g, escHtml(BRAND.name)).replace(/\{\{VERSION\}\}/g, TERMS_VERSION)
+    .replace(GA_ID ? /<!--SEMGA-->[\s\S]*?<!--\/SEMGA-->/g : /<!--GA-->[\s\S]*?<!--\/GA-->/g, '') // texto do Google Analytics só quando está ligado
     .replace(/\{\{LEGAL_NAME\}\}/g, escHtml(L.name)).replace(/\{\{LEGAL_EMAIL\}\}/g, escHtml(L.email)).replace(/\{\{LEGAL_ADDRESS\}\}/g, escHtml(L.address));
   res.set('Cache-Control', 'no-cache').type('html').send(req.path === '/privacidade' ? html.replace('<main class="lp legal">', '<main class="lp legal" data-goto="privacidade">') : html);
 });
@@ -2238,6 +2245,12 @@ app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+js
     { src: '/brand/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
   ]
 }, null, 2)));
+// Aviso de cookies e Google Analytics, com o código da conta (GA_ID). Sem GA_ID o arquivo não faz nada.
+let cookiesJs = null;
+app.get('/cookies.js', (req, res) => {
+  if (!cookiesJs || process.env.NODE_ENV === 'development') cookiesJs = fs.readFileSync(path.join(__dirname, 'public', 'cookies.js'), 'utf8');
+  res.type('application/javascript').set('Cache-Control', 'no-cache').send(cookiesJs.replace("'{{GA_ID}}'", `'${GA_ID}'`));
+});
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', setHeaders: res => res.set('Cache-Control', 'no-cache') }));
 // Mapa: a biblioteca Leaflet, servida daqui mesmo (nada de script de outro site).
 app.use('/vendor/leaflet', express.static(path.join(__dirname, 'node_modules', 'leaflet', 'dist'), { setHeaders: res => res.set('Cache-Control', 'public, max-age=86400') }));
