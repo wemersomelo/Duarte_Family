@@ -1593,8 +1593,8 @@ app.post('/api/admin/pergunta/outra', needAdmin, (req, res) => {
 // ---------- mapa dos lugares ----------
 const mapa = require('./src/mapa').create(db, {
   enabled: process.env.GEOCODER !== 'off',
-  userAgent: `Dequem-genealogia/1.0 (+https://${process.env.DOMAIN || 'familiaduartemelo.de'})`,
-  referer: `https://${process.env.DOMAIN || 'familiaduartemelo.de'}/`
+  userAgent: `Dequem-genealogia/1.0 (+https://${process.env.DOMAIN || 'dequem.com.br'})`,
+  referer: `https://${process.env.DOMAIN || 'dequem.com.br'}/`
 });
 app.get('/api/mapa', noGuest, (req, res) => {
   const out = mapa.list();

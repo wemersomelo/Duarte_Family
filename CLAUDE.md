@@ -3,7 +3,7 @@
 Guia para quem for trabalhar neste código (pessoa ou IA). Leia antes de mexer.
 
 ## O que é
-Site privado de árvore genealógica da família Duarte Melo, em https://familiaduartemelo.de, com a marca **Dequem** (linha "GENEALOGIA", frase "Ocê é fi dequem?").
+Site privado de árvore genealógica da família Duarte Melo, em https://dequem.com.br (desde dezembro de 2026; o endereço antigo familiaduartemelo.de leva ao novo, ver `src/dominio.js`), com a marca **Dequem** (linha "GENEALOGIA", frase "Ocê é fi dequem?").
 O dono é o Leo (Wemerson Duarte Melo), que mora em Copenhague e fala português do Brasil.
 A ideia é abrir para outras famílias: cada família tem o próprio "livro", separado dos outros.
 O propósito, que está nos termos, é ter conversas de família, juntar as prosas num lugar só, unir as famílias e salvar as lembranças dos que se foram.
@@ -36,7 +36,7 @@ No GitHub, `.github/workflows/test.yml` roda `npm test` sozinho a cada push e pu
 
 ## Atualizar o servidor (o Leo faz)
 ```
-ssh root@familiaduartemelo.de          # pule se já estiver em root@ubuntu
+ssh root@dequem.com.br                 # pule se já estiver em root@ubuntu
 cd ~/arvore && git pull && docker compose up -d --build
 ```
 Publicação automática: depois de cada merge na `main` com os testes verdes, `.github/workflows/publicar.yml`
@@ -60,9 +60,9 @@ Backup diário: `scripts/backup.sh`, que guarda 30 dias em /root/backups-arvore 
 - `scripts/novo-livro.sh`: método antigo, um site por subdomínio. Ainda funciona, mas o normal agora é o livro por código.
 
 ## Arquitetura dos livros (várias famílias)
-- O site principal (`familiaduartemelo.de/`) é o livro da Família Duarte Melo, e o administrador é o Leo.
+- O site principal (`dequem.com.br/`) é o livro da Família Duarte Melo, e o administrador é o Leo.
 - Pedido em `/comecar` → aviso ao administrador → botão **Aprovar e criar o livro** → `books.create()` gera um código de 5 caracteres, sem I, L, O, 0 e 1 (ex.: `K7P2Q`).
-- O livro fica em `familiaduartemelo.de/K7P2Q`, com dados em `data/livros-codigo/K7P2Q/`.
+- O livro fica em `dequem.com.br/K7P2Q`, com dados em `data/livros-codigo/K7P2Q/`.
 - A pessoa recebe por e-mail o link com `?chave=` (a chave de instalação) e cria a conta de administrador daquele livro.
 - Cada livro roda como **processo separado** (fork do mesmo `server.js` com `BOOK_CODE`, `DATA_DIR`, `PORT`=socket unix).
   - O principal repassa `/K7P2Q/...` para ele (proxy em `src/books.js`).
@@ -165,7 +165,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 - Repositório privado.
 - Registrar domínios (dequem.com, .com.br, .app) e a marca (EUIPO classes 9 e 42; INPI).
 - LEGAL_EMAIL: hoje é arvorefamiliaduarte@gmail.com (padrão no código, não cai mais no SMTP_USER). Falta um endereço no domínio próprio da marca.
-- Domínio próprio da marca: hoje tudo mora em familiaduartemelo.de.
+- Desligar familiaduartemelo.de (o Leo quer, daqui a uns 6 meses): antes, reimprimir livros com QR antigo e conferir se a caixa de e-mail do site (SMTP_USER) não é desse domínio.
 - Conferir no celular a ficha com meio-irmãos (feito por último, testado só automaticamente).
 
 ## Material da pesquisa (fora do código)
