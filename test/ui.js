@@ -551,6 +551,24 @@ async function setupData() {
   await bw.waitForSelector('#bList .bbadge.publicado');
   assert.match(await bw.locator('#bState').textContent(), /Publicado/);
   assert.equal(await bw.locator('#bView').getAttribute('href'), '/blog/como-comecar-a-arvore');
+  // Contador de palavras, prévia do Google e do WhatsApp, guardar sozinho e foto arrastada para dentro do texto.
+  await bw.locator('#bNew').click();
+  await bw.locator('#bForm input[name="title"]').fill('Sobrenomes diferentes');
+  await bw.locator('#bForm textarea[name="summary"]').fill('Por que irmãos têm sobrenomes diferentes.');
+  await bw.locator('#bBody').fill('Uma duas três quatro.');
+  assert.equal(await bw.locator('#bCount').textContent(), '4 palavras · 1 min de leitura');
+  assert.match(await bw.locator('.bgoogle').textContent(), /\/blog\/sobrenomes-diferentes.*Sobrenomes diferentes · Dequem.*Por que irmãos/s);
+  assert.match(await bw.locator('.bshare').textContent(), /Sobrenomes diferentes/);
+  await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
+  assert.equal(await bw.locator('#bList li:has-text("Sobrenomes diferentes") .bbadge.rascunho').count(), 1, 'rascunho guardado sozinho');
+  await bw.evaluate(async b64 => {
+    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), dt = new DataTransfer();
+    dt.items.add(new File([bin], 'vo.png', { type: 'image/png' }));
+    const t = document.querySelector('#bBody'); t.setSelectionRange(t.value.length, t.value.length);
+    t.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, png.toString('base64'));
+  await bw.waitForFunction(() => /!\[Vó Maria\]\(\/blog\/img\/[a-f0-9]{16}\)/.test(document.querySelector('#bBody').value));
+  await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
   await bw.close();
   const anonCtx = await browser.newContext({ viewport: { width: 360, height: 800 } });
   await anonCtx.addInitScript(() => {

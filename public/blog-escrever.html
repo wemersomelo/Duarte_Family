@@ -49,6 +49,8 @@
         <label class="btn bfilebtn">Foto no texto<input type="file" id="bImgFile" accept="image/*" hidden></label>
       </div>
       <textarea name="body" id="bBody" rows="18" aria-labelledby="bBodyLabel" autocomplete="off"></textarea>
+      <p class="bcount"><span id="bCount"></span> <span id="bAuto" class="bauto" aria-live="polite"></span></p>
+      <p class="note">Para pôr uma foto no meio do texto, também dá para arrastar o arquivo para dentro do texto ou colar (Ctrl+V).</p>
       <details class="bhelp"><summary>Como escrever</summary>
         <ul>
           <li>Deixe uma <b>linha em branco</b> entre os parágrafos.</li>
@@ -62,6 +64,10 @@
       </details>
     </div>
 
+    <details class="bseobox" open><summary>Como aparece no Google e no WhatsApp</summary>
+      <div id="bSeo" class="bseo"></div>
+      <p class="note">O título e o resumo aparecem assim na busca do Google. Quando alguém compartilha o link, aparecem com a foto de capa.</p>
+    </details>
     <div class="err" id="bErr" role="alert"></div>
     <div class="actions bactions">
       <button type="button" id="bSave">Salvar rascunho</button>

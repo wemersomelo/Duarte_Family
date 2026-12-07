@@ -28,6 +28,7 @@
   function mostraCapa() {
     $('#bCoverImg').hidden = !cover; $('#bCoverNone').hidden = !!cover; $('#bCoverRm').hidden = !cover;
     if (cover) $('#bCoverImg').src = `/blog/img/${cover}?mini=1`;
+    previa();
   }
   function estado() {
     const pub = atual && atual.status === 'publicado';
@@ -42,7 +43,7 @@
     atual = p || null; cover = p ? p.cover : '';
     f.elements.title.value = p ? p.title : ''; f.elements.summary.value = p ? p.summary : ''; body.value = p ? p.body : '';
     f.hidden = false; $('#bErr').textContent = ''; $('#bPrev').hidden = true; mudou = false;
-    mostraCapa(); estado(); lista();
+    mostraCapa(); estado(); lista(); contar(); previa(); clearTimeout(timer); $('#bAuto').textContent = '';
     history.replaceState(null, '', p ? '#' + p.id : location.pathname);
     f.elements.title.focus();
   }
@@ -66,7 +67,7 @@
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
     const d = window.BlogTexto.lerArquivo(await file.text());
     abrir(null); if (f.hidden) return;
-    f.elements.title.value = d.title; f.elements.summary.value = d.summary; body.value = d.body; mudou = true;
+    f.elements.title.value = d.title; f.elements.summary.value = d.summary; body.value = d.body; mexeu();
     $('#bState').innerHTML = `Texto novo, vindo do arquivo <b>${esc(file.name)}</b>. Confira e toque em Salvar rascunho.`;
   });
   $('#bList').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) abrir(posts.find(p => p.id === +b.dataset.open)); });
@@ -90,7 +91,37 @@
     pv.innerHTML = `<p class="bdraft">Prévia: é assim que o texto vai aparecer.</p><h1>${esc(f.elements.title.value)}</h1>${cover ? `<img class="bcoverbig" src="/blog/img/${cover}" alt="">` : ''}${s ? `<p class="bsummary">${esc(s)}</p>` : ''}<div class="btext">${window.BlogTexto.html(body.value)}</div>`;
     pv.scrollIntoView({ block: 'start' });
   });
-  f.addEventListener('input', () => { mudou = true; });
+  // Guardar sozinho: rascunho com título é salvo 3 segundos depois de parar de escrever.
+  // Texto já publicado não se salva sozinho (cada mudança ia direto para quem está lendo): use "Salvar as mudanças".
+  let timer = null, salvando = false;
+  const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  function mexeu() {
+    mudou = true; contar(); previa();
+    clearTimeout(timer);
+    if (atual && atual.status === 'publicado') { $('#bAuto').textContent = 'Mudanças ainda não salvas.'; return; }
+    timer = setTimeout(autoSalvar, 3000);
+  }
+  async function autoSalvar() {
+    if (!mudou || salvando || !f.elements.title.value.trim() || (atual && atual.status === 'publicado')) return;
+    salvando = true; $('#bAuto').textContent = 'Guardando...';
+    try { await salvar(); $('#bAuto').textContent = `Rascunho guardado às ${hora()}.`; }
+    catch (err) { $('#bAuto').textContent = 'Não consegui guardar agora. Vou tentar de novo.'; timer = setTimeout(autoSalvar, 10000); }
+    finally { salvando = false; }
+  }
+  f.addEventListener('input', mexeu);
+  // Palavras e tempo de leitura (cerca de 200 palavras por minuto).
+  function contar() {
+    const n = window.BlogTexto.palavras(body.value);
+    $('#bCount').textContent = `${n} ${n === 1 ? 'palavra' : 'palavras'} · ${window.BlogTexto.minutos(body.value)} min de leitura`;
+  }
+  // Como o texto aparece no Google e quando alguém compartilha o link (WhatsApp, Facebook).
+  function previa() {
+    const t = f.elements.title.value.trim() || 'Título do texto', s = f.elements.summary.value.trim();
+    const slug = atual && atual.status === 'publicado' ? atual.slug : window.BlogTexto.slug(t);
+    const url = `${location.host}/blog/${slug}`, corta = (x, n) => x.length > n ? x.slice(0, n - 1).trimEnd() + '…' : x;
+    $('#bSeo').innerHTML = `<div class="bgoogle"><small>${esc(url)}</small><b>${esc(corta(t + ' · Dequem', 60))}</b><p>${s ? esc(corta(s, 155)) : '<i>Escreva um resumo: é ele que aparece aqui.</i>'}</p></div>
+<div class="bshare">${cover ? `<img src="/blog/img/${cover}?mini=1" alt="">` : '<div class="bsharelogo"><img src="/brand/icon-192.png" alt=""></div>'}<div><small>${esc(location.host)}</small><b>${esc(corta(t, 70))}</b><p>${esc(corta(s || t, 110))}</p></div></div>`;
+  }
   addEventListener('beforeunload', e => { if (mudou) { e.preventDefault(); e.returnValue = ''; } });
 
   // Botões de formatar: põem as marcas no texto, onde está o cursor.
@@ -98,7 +129,7 @@
     const a = body.selectionStart, z = body.selectionEnd, sel = body.value.slice(a, z) || exemplo;
     body.setRangeText(antes + sel + depois, a, z, 'end');
     if (sel) body.setSelectionRange(a + antes.length, a + antes.length + sel.length); // o exemplo fica selecionado, pronto para trocar
-    body.focus(); mudou = true;
+    body.focus(); mexeu();
   }
   const comecoDeLinha = () => { const a = body.selectionStart; return a === 0 || body.value[a - 1] === '\n' ? '' : '\n\n'; };
   $('.btools').addEventListener('click', e => {
@@ -117,22 +148,37 @@
     const fd = new FormData(); fd.append('foto', file);
     return api('/api/blog/imagens', { method: 'POST', form: fd });
   }
-  $('#bImgFile').addEventListener('change', async e => {
-    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  // Foto no meio do texto: pelo botão, arrastando o arquivo para dentro do texto ou colando (Ctrl+V).
+  async function fotoNoTexto(file) {
+    if (!file || !/^image\//.test(file.type)) return;
     $('#bErr').textContent = 'Enviando a foto...';
     try {
       const r = await enviarFoto(file); $('#bErr').textContent = '';
       const leg = prompt('Legenda da foto (opcional)', '') || '';
       body.setSelectionRange(body.selectionEnd, body.selectionEnd);
       inserir(comecoDeLinha() + `![${leg.replace(/[\[\]\n]/g, '')}](${r.url})\n\n`);
+      mexeu();
     } catch (err) { $('#bErr').textContent = err.message; }
+  }
+  $('#bImgFile').addEventListener('change', e => { const file = e.target.files[0]; e.target.value = ''; fotoNoTexto(file); });
+  body.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); body.classList.add('soltar'); } });
+  body.addEventListener('dragleave', () => body.classList.remove('soltar'));
+  body.addEventListener('drop', async e => {
+    const fotos = [...e.dataTransfer.files].filter(x => /^image\//.test(x.type)); body.classList.remove('soltar');
+    if (!fotos.length) return; e.preventDefault();
+    for (const x of fotos) await fotoNoTexto(x);
+  });
+  body.addEventListener('paste', async e => {
+    const fotos = [...(e.clipboardData?.files || [])].filter(x => /^image\//.test(x.type));
+    if (!fotos.length) return; e.preventDefault();
+    for (const x of fotos) await fotoNoTexto(x);
   });
   $('#bCoverFile').addEventListener('change', async e => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
     $('#bErr').textContent = 'Enviando a foto...';
-    try { cover = (await enviarFoto(file)).id; $('#bErr').textContent = ''; mudou = true; mostraCapa(); } catch (err) { $('#bErr').textContent = err.message; }
+    try { cover = (await enviarFoto(file)).id; $('#bErr').textContent = ''; mostraCapa(); mexeu(); } catch (err) { $('#bErr').textContent = err.message; }
   });
-  $('#bCoverRm').addEventListener('click', () => { cover = ''; mudou = true; mostraCapa(); });
+  $('#bCoverRm').addEventListener('click', () => { cover = ''; mostraCapa(); mexeu(); });
 
   carregar().then(() => { const id = +location.hash.slice(1); const p = id && posts.find(x => x.id === id); if (p) abrir(p); }).catch(erro);
 })();

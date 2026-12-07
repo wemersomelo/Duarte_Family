@@ -129,7 +129,7 @@ ${lista}
 ${rascunho ? `<p class="bdraft">Rascunho: só você vê esta página. <a href="/blog/escrever#${p.id}">Voltar a escrever</a></p>` : ''}
 <p class="bback"><a href="/blog">‹ Todas as dicas</a></p>
 <h1>${esc(p.title)}</h1>
-<p class="bdate">${autor}${esc(dataBR(p.published_at || p.updated_at || p.created_at))}</p>
+<p class="bdate">${autor}${esc(dataBR(p.published_at || p.updated_at || p.created_at))} · ${T.minutos(p.body)} min de leitura</p>
 <p class="sayrow"><button type="button" class="say" data-blogsay="texto" aria-label="Ouvir o texto"></button> <span>Ouvir o texto</span></p>
 ${p.cover ? `<img class="bcoverbig" src="${imgUrl(p.cover)}" alt="">` : ''}
 ${p.summary ? `<p class="bsummary">${esc(p.summary)}</p>` : ''}

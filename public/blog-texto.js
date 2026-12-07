@@ -78,6 +78,9 @@
     if (h1) { if (!title) title = h1[1].trim(); if (h1[1].trim() === title) txt = txt.slice(h1[0].length).replace(/^\s+/, ''); }
     return { title, summary, body: txt.trimEnd() };
   }
-  const api = { blocos, html, slug, fotos, esc, lerArquivo };
+  // Palavras de verdade (sem as marcas e os endereços das fotos e links) e minutos de leitura, 200 por minuto.
+  const palavras = src => (String(src || '').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\]\([^)]*\)/g, ' ').match(/[\p{L}\p{N}]+/gu) || []).length;
+  const minutos = src => Math.max(1, Math.round(palavras(src) / 200));
+  const api = { blocos, html, slug, fotos, esc, lerArquivo, palavras, minutos };
   if (typeof module === 'object' && module.exports) module.exports = api; else g.BlogTexto = api;
 })(typeof window !== 'undefined' ? window : globalThis);

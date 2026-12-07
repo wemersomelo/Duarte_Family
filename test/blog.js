@@ -48,6 +48,9 @@ function client() {
   assert.equal(md.summary, 'Por que nasceu o Dequem');
   assert.ok(md.body.startsWith('Quem cresceu em Minas'), md.body);
   assert.match(T.html(md.body), /<ul><li><strong>conversa:<\/strong> cada relato<\/li><\/ul>/);
+  assert.equal(T.palavras('## Oi gente\n\n**Duas** palavras e [um link](https://a.com/x-y-z)\n\n![legenda longa aqui](/blog/img/0123456789abcdef)'), 7, 'conta só as palavras do texto');
+  assert.equal(T.minutos('palavra '.repeat(1000)), 5);
+  assert.equal(T.minutos(''), 1);
   assert.equal(T.lerArquivo('# Só título\n\nTexto').title, 'Só título', 'sem cabeçalho, o título vem do # ');
   assert.match(T.html('# Título grande'), /<h2>Título grande<\/h2>/, '# no meio do texto vira subtítulo');
 
@@ -136,6 +139,7 @@ function client() {
   assert.match(r.data, /<h1>Como começar a árvore da família<\/h1>/);
   assert.match(r.data, /<h2>Primeiro passo<\/h2>/);
   assert.match(r.data, /data-blogsay="texto"/, 'botão de ouvir em voz alta');
+  assert.match(r.data, /1 min de leitura/, 'tempo de leitura');
   assert.match(r.data, /<script src="\/cookies\.js"><\/script>/, 'mesmo aviso de cookies do resto do site');
   assert.match(r.data, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/blog\/img\//, 'foto aparece ao compartilhar no WhatsApp');
   assert.match(r.data, /&lt;script&gt;alert\(1\)/);
