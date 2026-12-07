@@ -61,6 +61,14 @@
   const erro = err => { if (err.message !== 'sem título') $('#bErr').textContent = err.message; };
 
   $('#bNew').addEventListener('click', () => abrir(null));
+  // Arquivo .md pronto: abre como texto novo (ainda não salvo), com título e resumo do cabeçalho.
+  $('#bMdFile').addEventListener('change', async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    const d = window.BlogTexto.lerArquivo(await file.text());
+    abrir(null); if (f.hidden) return;
+    f.elements.title.value = d.title; f.elements.summary.value = d.summary; body.value = d.body; mudou = true;
+    $('#bState').innerHTML = `Texto novo, vindo do arquivo <b>${esc(file.name)}</b>. Confira e toque em Salvar rascunho.`;
+  });
   $('#bList').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) abrir(posts.find(p => p.id === +b.dataset.open)); });
   $('#bSave').addEventListener('click', async e => { try { await salvar(); avisa(e.currentTarget, 'Salvo'); } catch (err) { erro(err); } });
   $('#bPub').addEventListener('click', async () => {

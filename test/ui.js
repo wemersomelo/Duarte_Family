@@ -520,6 +520,10 @@ async function setupData() {
   bw.on('pageerror', e => errors.push('blog escrever: ' + e.message));
   bw.on('dialog', d => d.accept(d.type() === 'prompt' ? (/https/.test(d.defaultValue()) ? 'https://www.familysearch.org' : 'Vó Maria') : undefined));
   await bw.goto(base + '/blog/escrever');
+  await bw.locator('#bMdFile').setInputFiles({ name: 'primeiro.md', mimeType: 'text/markdown', buffer: Buffer.from('---\ntítulo: "Ocê é fi dequem?"\nsubtítulo: "Por que nasceu o Dequem"\n---\n\n# Ocê é fi dequem?\n\nQuem cresceu em Minas já ouviu essa pergunta.\n') });
+  assert.equal(await bw.locator('#bForm input[name="title"]').inputValue(), 'Ocê é fi dequem?', 'arquivo .md abre com o título');
+  assert.equal(await bw.locator('#bForm textarea[name="summary"]').inputValue(), 'Por que nasceu o Dequem');
+  assert.equal(await bw.locator('#bBody').inputValue(), 'Quem cresceu em Minas já ouviu essa pergunta.');
   await bw.locator('#bNew').click();
   await bw.locator('#bForm input[name="title"]').fill('Como começar a árvore');
   await bw.locator('#bForm textarea[name="summary"]').fill('Converse com os mais velhos e anote tudo.');

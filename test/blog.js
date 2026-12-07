@@ -42,6 +42,14 @@ function client() {
   assert.ok(!/href="javascript/.test(h), 'link javascript: não vira link');
   assert.ok(!/outro\.site\/a\.jpg"/.test(h.replace(/&[^;]+;/g, '')) || !/<img src="https:\/\/outro/.test(h), 'foto de outro site não entra');
   assert.equal(T.slug('Como começar a Árvore, passo a passo!'), 'como-comecar-a-arvore-passo-a-passo');
+  // Arquivo .md pronto (com cabeçalho entre ---): título e resumo vão para os campos; o "# Título" sai do texto.
+  const md = T.lerArquivo('---\ntítulo: "Ocê é fi dequem?"\nsubtítulo: "Por que nasceu o Dequem"\nautor: Léo\n---\n\n# Ocê é fi dequem?\n\nQuem cresceu em Minas...\n\n## Começou numa conversa\n\n- **conversa:** cada relato\n');
+  assert.equal(md.title, 'Ocê é fi dequem?');
+  assert.equal(md.summary, 'Por que nasceu o Dequem');
+  assert.ok(md.body.startsWith('Quem cresceu em Minas'), md.body);
+  assert.match(T.html(md.body), /<ul><li><strong>conversa:<\/strong> cada relato<\/li><\/ul>/);
+  assert.equal(T.lerArquivo('# Só título\n\nTexto').title, 'Só título', 'sem cabeçalho, o título vem do # ');
+  assert.match(T.html('# Título grande'), /<h2>Título grande<\/h2>/, '# no meio do texto vira subtítulo');
 
   const admin = client(), membro = client(), anon = client();
   assert.equal((await admin('POST', '/api/setup', { name: 'Leo', email: 'leo@ex.com', password: 'senha-forte-1', terms: true, adult: true })).status, 200);

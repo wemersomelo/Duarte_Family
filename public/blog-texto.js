@@ -1,7 +1,7 @@
 /* Texto do blog: um jeito simples de escrever, que vira página.
    Usado no servidor (página pública do blog) e no navegador (prévia ao escrever).
      linha em branco     separa parágrafos
-     ## Título           subtítulo        ### Título  subtítulo menor
+     ## Título           subtítulo        ### Título  subtítulo menor   (# Título também vira subtítulo)
      - item              lista            1. item     lista numerada
      > texto             dica em destaque
      **negrito**  *itálico*  [texto](https://endereço)
@@ -36,7 +36,7 @@
       const l = bruta.trim();
       let m;
       if (!l) { fechaPar(); fechaLista(); continue; }
-      if ((m = l.match(/^(#{2,3})\s+(.+)$/))) { fechaPar(); fechaLista(); const h = m[1].length === 2 ? 'h2' : 'h3'; out.push({ tipo: h, html: `<${h}>${inline(m[2])}</${h}>`, texto: limpo(m[2]) }); continue; }
+      if ((m = l.match(/^(#{1,3})\s+(.+)$/))) { fechaPar(); fechaLista(); const h = m[1].length < 3 ? 'h2' : 'h3'; out.push({ tipo: h, html: `<${h}>${inline(m[2])}</${h}>`, texto: limpo(m[2]) }); continue; }
       if ((m = l.match(IMG))) { fechaPar(); fechaLista(); out.push({ tipo: 'figure', html: `<figure><img src="${m[2]}" alt="${esc(m[1])}" loading="lazy">${m[1] ? `<figcaption>${esc(m[1])}</figcaption>` : ''}</figure>`, texto: m[1] ? 'Foto: ' + m[1] : '' }); continue; }
       if ((m = l.match(/^>\s?(.*)$/))) { fechaPar(); fechaLista(); const ult = out[out.length - 1];
         if (ult && ult.tipo === 'dica') { ult.partes.push(m[1]); ult.html = `<aside class="bdica">${ult.partes.map(x => `<p>${inline(x)}</p>`).join('')}</aside>`; ult.texto = 'Dica: ' + ult.partes.map(limpo).join(' '); }
@@ -58,6 +58,26 @@
   const slug = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'texto';
   // Fotos citadas no texto (para saber quais são do texto).
   const fotos = src => [...String(src || '').matchAll(/\/blog\/img\/([a-f0-9]{16})/g)].map(m => m[1]);
-  const api = { blocos, html, slug, fotos, esc };
+  // Arquivo .md pronto (por exemplo, escrito com a ajuda de uma IA), com ou sem cabeçalho entre linhas ---:
+  //   título: "..."   subtítulo: "..."   (também title, summary, resumo, subtitle)
+  // Vira { title, summary, body }. O "# Título" do começo sai do texto, porque o título já aparece em cima.
+  function lerArquivo(md) {
+    let txt = String(md || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), title = '', summary = '';
+    const fm = txt.match(/^---\n([\s\S]*?)\n---\n?/);
+    if (fm) {
+      txt = txt.slice(fm[0].length);
+      for (const linha of fm[1].split('\n')) {
+        const m = linha.match(/^\s*([\wÀ-ÿ]+)\s*:\s*(.*)$/); if (!m) continue;
+        const k = m[1].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), v = m[2].trim().replace(/^(["'])(.*)\1$/, '$2');
+        if (['titulo', 'title'].includes(k)) title = v;
+        if (['subtitulo', 'subtitle', 'resumo', 'summary', 'descricao', 'description'].includes(k)) summary = v;
+      }
+    }
+    txt = txt.replace(/^\s+/, '');
+    const h1 = txt.match(/^#\s+(.+)\n/);
+    if (h1) { if (!title) title = h1[1].trim(); if (h1[1].trim() === title) txt = txt.slice(h1[0].length).replace(/^\s+/, ''); }
+    return { title, summary, body: txt.trimEnd() };
+  }
+  const api = { blocos, html, slug, fotos, esc, lerArquivo };
   if (typeof module === 'object' && module.exports) module.exports = api; else g.BlogTexto = api;
 })(typeof window !== 'undefined' ? window : globalThis);
