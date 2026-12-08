@@ -134,7 +134,8 @@ ${body}
   function sobreAutor(p) {
     const a = autorDe(p.author_id);
     if (!a || !a.mostrar || !a.nome) return '';
-    return `<aside class="bautor" aria-label="Sobre o autor">${a.foto ? `<img src="${miniUrl(a.foto)}" alt="${esc(a.nome)}" loading="lazy">` : ''}<div><p class="bautorkicker">Sobre o autor</p><h2>${esc(a.nome)}</h2>${a.sobre ? a.sobre.split(/\n+/).map(x => `<p>${esc(x)}</p>`).join('') : ''}</div></aside>`;
+    const foto = fotoAutorUrl(p.author_id);
+    return `<aside class="bautor" aria-label="Sobre o autor">${foto ? `<img src="${foto}" alt="${esc(a.nome)}" loading="lazy">` : ''}<div><p class="bautorkicker">Sobre o autor</p><h2>${esc(a.nome)}</h2>${a.sobre ? a.sobre.split(/\n+/).map(x => `<p>${esc(x)}</p>`).join('') : ''}</div></aside>`;
   }
   app.get(['/blog', '/blog/'], (req, res) => {
     const posts = db.prepare("SELECT slug,title,summary,cover,cover_focus,published_at FROM blog_posts WHERE status='publicado' ORDER BY published_at DESC").all();
@@ -162,6 +163,23 @@ ${lista}
     res.set('Cache-Control', 'no-store').sendFile(path.join(__dirname, '..', 'public', 'blog-escrever.html'));
   });
 
+  // Foto do autor: sempre a foto de perfil da ficha dele na árvore (trocou lá, troca aqui). Sai uma cópia limpa,
+  // quadrada e pequena (sem GPS); a original da árvore continua fechada. Só aparece quando o autor ligou "Mostrar".
+  const fotoPerfil = uid => {
+    const p = fichaDe(uid), f = p && p.photo_file_id ? db.prepare('SELECT * FROM files WHERE id=?').get(p.photo_file_id) : null;
+    return f && /^image\//.test(f.mime) && /^[\w-]+$/.test(f.id) && fs.existsSync(path.join(dataDir, 'uploads', path.basename(f.stored_name))) ? f : null;
+  };
+  const fotoAutorUrl = uid => { const f = fotoPerfil(uid); return f ? `/blog/img/autor/${uid}?v=${f.id}` : ''; };
+  app.get('/blog/img/autor/:uid', async (req, res) => {
+    const uid = Number(req.params.uid) || 0, a = autorDe(uid);
+    if (!(a && a.mostrar) && !isAdmin(req)) return res.status(404).end();
+    const f = fotoPerfil(uid); if (!f || !sharp) return res.status(404).end();
+    const out = path.join(DIR, `autor-${f.id}.jpg`);
+    try {
+      if (!fs.existsSync(out)) await sharp(fs.readFileSync(path.join(dataDir, 'uploads', path.basename(f.stored_name))), { failOn: 'error' }).rotate().resize({ width: 400, height: 400, fit: 'cover', position: 'attention' }).jpeg({ quality: 80 }).toFile(out);
+    } catch { return res.status(404).end(); }
+    res.set({ 'Cache-Control': req.query.v === f.id ? 'public, max-age=31536000, immutable' : 'no-cache', 'X-Robots-Tag': 'all' }).type('jpg').sendFile(out);
+  });
   app.get('/blog/img/:id', (req, res) => {
     const im = /^[a-f0-9]{16}$/.test(req.params.id) && db.prepare('SELECT * FROM blog_images WHERE id=?').get(req.params.id);
     if (!im) return res.status(404).end();
@@ -302,10 +320,10 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
 
   // ---------- sobre o autor ----------
   // Um quadro no fim de cada texto: foto, nome e um resumo. Público (vai para o Google), então só aparece o que o autor
-  // escreveu e conferiu aqui. "Puxar da minha ficha" só SUGERE (nome e cidade natal, nada de datas nem de parentes);
-  // a foto da ficha só vira foto do blog quando ele pede, e sai como cópia limpa (sem GPS).
+  // escreveu e conferiu aqui. "Puxar da minha ficha" só SUGERE (nome e cidade natal, nada de datas nem de parentes).
+  // A foto é sempre a foto de perfil da ficha (escolha do Leo): veja /blog/img/autor/ID acima.
   const autorDe = id => db.prepare('SELECT * FROM blog_autores WHERE user_id=?').get(Number(id) || 0);
-  const autorSaida = a => ({ nome: a ? a.nome : '', sobre: a ? a.sobre : '', foto: a ? a.foto : '', mostrar: a ? !!a.mostrar : false });
+  const autorSaida = a => ({ nome: a ? a.nome : '', sobre: a ? a.sobre : '', mostrar: a ? !!a.mostrar : false });
   const fichaDe = userId => {
     const u = db.prepare('SELECT person_id FROM users WHERE id=?').get(userId);
     return u && u.person_id ? db.prepare('SELECT * FROM people WHERE id=?').get(u.person_id) : null;
@@ -314,27 +332,17 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     const p = fichaDe(req.user.id);
     const nome = p ? String(p.name || '').trim() : req.user.name, lugar = p ? String(p.birth_place || '').trim() : '';
     res.json({
-      autor: autorSaida(autorDe(req.user.id)),
-      sugestao: { nome, sobre: `${nome}${lugar ? ` nasceu em ${lugar} e` : ''} criou o Dequem para juntar as prosas da família num lugar só e guardar a lembrança dos que já se foram.`, temFoto: !!(p && p.photo_file_id) }
+      autor: autorSaida(autorDe(req.user.id)), foto: fotoAutorUrl(req.user.id),
+      sugestao: { nome, sobre: `${nome}${lugar ? ` nasceu em ${lugar} e` : ''} criou o Dequem para juntar as prosas da família num lugar só e guardar a lembrança dos que já se foram.` }
     });
   });
   app.put('/api/blog/autor', needAdmin, (req, res) => {
     const b = req.body || {};
-    const foto = /^[a-f0-9]{16}$/.test(String(b.foto || '')) ? String(b.foto) : '';
-    const a = { nome: String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 120), sobre: String(b.sobre || '').trim().slice(0, 700), foto, mostrar: b.mostrar ? 1 : 0 };
+    const a = { nome: String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 120), sobre: String(b.sobre || '').trim().slice(0, 700), foto: '', mostrar: b.mostrar ? 1 : 0 };
     if (a.mostrar && !a.nome) return res.status(400).json({ error: 'Escreva o seu nome.' });
     db.prepare('INSERT INTO blog_autores(user_id,nome,sobre,foto,mostrar,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET nome=excluded.nome,sobre=excluded.sobre,foto=excluded.foto,mostrar=excluded.mostrar,updated_at=excluded.updated_at')
       .run(req.user.id, a.nome, a.sobre, a.foto, a.mostrar, now());
     res.json({ autor: autorSaida(autorDe(req.user.id)) });
-  });
-  app.post('/api/blog/autor/foto-da-ficha', needAdmin, async (req, res) => {
-    const p = fichaDe(req.user.id);
-    const f = p && p.photo_file_id ? db.prepare('SELECT * FROM files WHERE id=?').get(p.photo_file_id) : null;
-    const arq = f && path.join(dataDir, 'uploads', path.basename(f.stored_name));
-    if (!f || !/^image\//.test(f.mime) || !fs.existsSync(arq)) return res.status(404).json({ error: 'A sua ficha na árvore não tem foto de perfil.' });
-    const id = await guardaFoto(fs.readFileSync(arq), f.mime, req.user.id);
-    if (!id) return res.status(400).json({ error: 'Não foi possível usar esta foto.' });
-    res.json({ id, url: imgUrl(id) });
   });
 
   // ---------- receber o texto da semana ----------

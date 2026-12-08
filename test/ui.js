@@ -650,8 +650,7 @@ async function setupData() {
   assert.ok(await bw.locator('#aMostrar').isChecked());
   await bw.locator('#aSobre').fill('Mineiro de Itaipé, mora em Copenhague.');
   assert.match(await bw.locator('#aPrev .bautor').textContent(), /Sobre o autor.*Mineiro de Itaipé, mora em Copenhague\./s);
-  await bw.locator('#aFotoFile').setInputFiles({ name: 'eu.png', mimeType: 'image/png', buffer: png });
-  await bw.waitForSelector('#aPrev .bautor img');
+  assert.match(await bw.locator('#aFotoNota').textContent(), /foto de perfil/);
   await bw.locator('#aSalvar').click();
   await bw.waitForFunction(() => /Salvo/.test(document.querySelector('#aOk').textContent));
   // Apagar na lista "Seus textos": marcar vários e apagar de uma vez, ou apagar um só. O publicado que fica não é tocado.

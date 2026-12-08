@@ -393,19 +393,21 @@
   $('#bCapaMeio').addEventListener('click', () => { foco = ''; enquadra(); mexeu(); });
 
   // Sobre o autor: quadro no fim de cada texto. "Puxar da minha ficha" só preenche os campos (nada vai ao ar antes de Salvar).
+  // A foto é sempre a de perfil da ficha na árvore (escolha do Leo): aqui só se mostra.
   const A = { foto: '' };
   function autorPrevia() {
     const nome = $('#aNome').value.trim(), sobre = $('#aSobre').value.trim();
-    $('#aFotoImg').hidden = !A.foto; $('#aFotoNone').hidden = !!A.foto; $('#aFotoRm').hidden = !A.foto;
-    if (A.foto) $('#aFotoImg').src = `/blog/img/${A.foto}?mini=1`;
+    $('#aFotoImg').hidden = !A.foto; if (A.foto) $('#aFotoImg').src = A.foto;
+    $('#aFotoNota').textContent = A.foto ? 'A foto é sempre a foto de perfil da sua ficha na árvore. Para trocar, troque a foto na sua ficha.'
+      : 'Sua ficha na árvore ainda não tem foto de perfil. Ponha uma lá, e ela aparece aqui sozinha.';
     $('#aPrev').innerHTML = !$('#aMostrar').checked ? '<p class="note">(Desligado: não aparece nos textos.)</p>'
-      : `<aside class="bautor">${A.foto ? `<img src="/blog/img/${A.foto}?mini=1" alt="">` : ''}<div><p class="bautorkicker">Sobre o autor</p><h2>${esc(nome || 'Seu nome')}</h2>${sobre.split(/\n+/).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('')}</div></aside>`;
+      : `<aside class="bautor">${A.foto ? `<img src="${esc(A.foto)}" alt="">` : ''}<div><p class="bautorkicker">Sobre o autor</p><h2>${esc(nome || 'Seu nome')}</h2>${sobre.split(/\n+/).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('')}</div></aside>`;
   }
   let sugestao = null;
   api('/api/blog/autor').then(d => {
-    sugestao = d.sugestao; A.foto = d.autor.foto;
+    sugestao = d.sugestao; A.foto = d.foto;
     $('#aNome').value = d.autor.nome; $('#aSobre').value = d.autor.sobre; $('#aMostrar').checked = d.autor.mostrar;
-    $('#aFotoFicha').hidden = !sugestao.temFoto; autorPrevia();
+    autorPrevia();
   }).catch(() => {});
   $('#aBox').addEventListener('input', autorPrevia);
   $('#aPuxar').addEventListener('click', () => {
@@ -414,20 +416,10 @@
     $('#aNome').value = sugestao.nome; $('#aSobre').value = sugestao.sobre; $('#aMostrar').checked = true; autorPrevia();
     $('#aSobre').focus();
   });
-  $('#aFotoFicha').addEventListener('click', async () => {
-    $('#aErr').textContent = 'Copiando a foto...';
-    try { A.foto = (await api('/api/blog/autor/foto-da-ficha', { method: 'POST' })).id; $('#aErr').textContent = ''; autorPrevia(); } catch (err) { $('#aErr').textContent = err.message; }
-  });
-  $('#aFotoFile').addEventListener('change', async e => {
-    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
-    $('#aErr').textContent = 'Enviando a foto...';
-    try { A.foto = (await enviarFoto(file)).id; $('#aErr').textContent = ''; autorPrevia(); } catch (err) { $('#aErr').textContent = err.message; }
-  });
-  $('#aFotoRm').addEventListener('click', () => { A.foto = ''; autorPrevia(); });
   $('#aSalvar').addEventListener('click', async () => {
     $('#aErr').textContent = ''; $('#aOk').textContent = '';
     try {
-      await api('/api/blog/autor', { method: 'PUT', body: { nome: $('#aNome').value, sobre: $('#aSobre').value, foto: A.foto, mostrar: $('#aMostrar').checked } });
+      await api('/api/blog/autor', { method: 'PUT', body: { nome: $('#aNome').value, sobre: $('#aSobre').value, mostrar: $('#aMostrar').checked } });
       $('#aOk').textContent = $('#aMostrar').checked ? 'Salvo. Já aparece no fim dos seus textos.' : 'Salvo.';
     } catch (err) { $('#aErr').textContent = err.message; }
   });

@@ -248,34 +248,41 @@ function client() {
   assert.equal((await receber(semana, 'k'.repeat(48))).status, 429, 'muitas chaves erradas fecham a porta');
   delete process.env.BLOG_CHAVE;
 
-  // Sobre o autor: só o administrador mexe; "puxar da ficha" só sugere (nome e cidade, sem datas); a foto da ficha vira cópia do blog só quando ele pede.
+  // Sobre o autor: só o administrador mexe; "puxar da ficha" só sugere (nome e cidade, sem datas);
+  // a foto é sempre a foto de perfil da ficha (cópia limpa, que troca sozinha), e só aparece com "Mostrar" ligado.
   assert.equal((await membro('GET', '/api/blog/autor')).status, 403);
   r = await admin('GET', '/api/blog/autor');
-  assert.deepEqual(r.data.autor, { nome: '', sobre: '', foto: '', mostrar: false });
+  assert.deepEqual(r.data.autor, { nome: '', sobre: '', mostrar: false });
+  assert.equal(r.data.foto, '', 'sem ficha, sem foto');
   assert.match(r.data.sugestao.sobre, /^Leo criou o Dequem/);
-  assert.equal((await admin('POST', '/api/blog/autor/foto-da-ficha')).status, 404, 'sem ficha com foto');
   const leoId = db.prepare("SELECT id FROM users WHERE email='leo@ex.com'").get().id;
+  const umPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   db.prepare("INSERT INTO people(id,name,birth,birth_place,photo_file_id,created_at,updated_at) VALUES('pleo','Wemerson Duarte Melo','12/03/1980','Itaipé','fleo',datetime('now'),datetime('now'))").run();
-  fs.writeFileSync(path.join(dir, 'uploads', 'fleo.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
-  db.prepare("INSERT INTO files(id,person_id,stored_name,original_name,mime,size,created_by,created_at) VALUES('fleo','pleo','fleo.png','eu.png','image/png',70,?,datetime('now'))").run(leoId);
+  for (const id of ['fleo', 'fleo2']) {
+    fs.writeFileSync(path.join(dir, 'uploads', id + '.png'), umPng);
+    db.prepare("INSERT INTO files(id,person_id,stored_name,original_name,mime,size,created_by,created_at) VALUES(?,'pleo',?,'eu.png','image/png',70,?,datetime('now'))").run(id, id + '.png', leoId);
+  }
   db.prepare("UPDATE users SET person_id='pleo' WHERE id=?").run(leoId);
   r = await admin('GET', '/api/blog/autor');
   assert.equal(r.data.sugestao.nome, 'Wemerson Duarte Melo');
   assert.match(r.data.sugestao.sobre, /^Wemerson Duarte Melo nasceu em Itaipé e criou o Dequem/);
   assert.ok(!/1980/.test(JSON.stringify(r.data)), 'nada de data de nascimento');
-  assert.equal(r.data.sugestao.temFoto, true);
-  const fotoAutor = (await admin('POST', '/api/blog/autor/foto-da-ficha')).data;
-  assert.match(fotoAutor.id, /^[a-f0-9]{16}$/);
-  assert.equal((await anon('GET', fotoAutor.url)).status, 200, 'a cópia é foto do blog');
-  assert.equal((await admin('GET', '/api/blog/autor')).data.autor.mostrar, false, 'puxar não publica nada');
+  assert.equal(r.data.foto, `/blog/img/autor/${leoId}?v=fleo`, 'a foto é a do perfil da ficha');
+  assert.equal((await admin('GET', r.data.foto)).status, 200, 'o autor vê a prévia');
+  assert.equal((await anon('GET', r.data.foto)).status, 404, 'com "Mostrar" desligado, a foto não abre para ninguém');
   assert.equal((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('bautor'), false);
   assert.equal((await admin('PUT', '/api/blog/autor', { nome: '', mostrar: true })).status, 400);
-  r = await admin('PUT', '/api/blog/autor', { nome: 'Léo Duarte', sobre: 'Mora em Copenhague.\n<b>Mineiro</b> de coração.', foto: fotoAutor.id, mostrar: true });
+  r = await admin('PUT', '/api/blog/autor', { nome: 'Léo Duarte', sobre: 'Mora em Copenhague.\n<b>Mineiro</b> de coração.', mostrar: true });
   assert.equal(r.data.autor.mostrar, true);
   r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
-  assert.match(r.data, new RegExp(`<aside class="bautor" aria-label="Sobre o autor"><img src="/blog/img/${fotoAutor.id}\\?mini=1" alt="Léo Duarte"[^>]*><div><p class="bautorkicker">Sobre o autor</p><h2>Léo Duarte</h2><p>Mora em Copenhague.</p><p>&lt;b&gt;Mineiro&lt;/b&gt; de coração.</p></div></aside>`));
+  assert.match(r.data, new RegExp(`<aside class="bautor" aria-label="Sobre o autor"><img src="/blog/img/autor/${leoId}\\?v=fleo" alt="Léo Duarte"[^>]*><div><p class="bautorkicker">Sobre o autor</p><h2>Léo Duarte</h2><p>Mora em Copenhague.</p><p>&lt;b&gt;Mineiro&lt;/b&gt; de coração.</p></div></aside>`));
+  const fotoPub = await fetch(base + `/blog/img/autor/${leoId}?v=fleo`);
+  assert.equal(fotoPub.status, 200); assert.equal(fotoPub.headers.get('content-type'), 'image/jpeg', 'cópia limpa em JPG');
+  db.prepare("UPDATE people SET photo_file_id='fleo2' WHERE id='pleo'").run();
+  assert.match((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data, new RegExp(`/blog/img/autor/${leoId}\\?v=fleo2`), 'trocou a foto da ficha, troca no blog');
   await admin('PUT', '/api/blog/autor', { nome: 'Léo Duarte', mostrar: false });
   assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('bautor'), 'desligado some');
+  db.prepare("UPDATE users SET person_id='' WHERE id=?").run(leoId);
 
   // A página de entrada leva ao blog.
   assert.match((await anon('GET', '/')).data, /href="\/blog"/);
