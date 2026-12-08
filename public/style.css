@@ -657,3 +657,7 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bvisual blockquote{background:var(--soft);border-left:4px solid var(--accent);border-radius:8px;padding:12px 16px;margin:0 0 18px}
 .bvisual h2:first-child,.bvisual p:first-child{margin-top:0}
 .bvisual figure{cursor:default}
+.blist .bmarca{width:22px;height:22px;margin:0 4px 0 0;flex:none;accent-color:var(--accent)}
+.blist .danger{margin-left:auto}
+.bbulk{display:flex;align-items:center;gap:10px;margin:-8px 0 20px}
+.bbulk button.danger{border-color:var(--danger)}

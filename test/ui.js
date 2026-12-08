@@ -597,6 +597,20 @@ async function setupData() {
   await bw.waitForFunction(() => /!\[Vó Maria\]\(\/blog\/img\/[a-f0-9]{16}\)/.test(document.querySelector('#bBody').value));
   assert.equal(await bw.locator('#bVisual figure img').count(), 1, 'a foto aparece no texto');
   await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
+  // Apagar na lista "Seus textos": marcar vários e apagar de uma vez, ou apagar um só. O publicado que fica não é tocado.
+  await bw.evaluate(async () => { for (const title of ['Apagar A', 'Apagar B']) await fetch('/api/blog/posts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title }) }); });
+  await bw.reload();
+  await bw.waitForSelector('#bList li:has-text("Apagar B")');
+  assert.ok(!(await bw.locator('#bBulk').isVisible()), 'o botão de apagar marcados só aparece com algo marcado');
+  await bw.locator('#bList li:has-text("Apagar A") [data-marca]').check();
+  await bw.locator('#bList li:has-text("Apagar B") [data-marca]').check();
+  assert.equal(await bw.locator('#bDelMarcados').textContent(), 'Apagar os 2 textos marcados');
+  await bw.locator('#bDelMarcados').click();
+  await bw.waitForFunction(() => !/Apagar A|Apagar B/.test(document.querySelector('#bList').textContent));
+  assert.ok(!(await bw.locator('#bBulk').isVisible()));
+  await bw.locator('#bList li:has-text("Sobrenomes diferentes") [data-apaga]').click();
+  await bw.waitForFunction(() => !/Sobrenomes diferentes/.test(document.querySelector('#bList').textContent));
+  assert.equal(await bw.locator('#bList li:has-text("Como começar a árvore") .bbadge.publicado').count(), 1);
   await bw.close();
   const anonCtx = await browser.newContext({ viewport: { width: 360, height: 800 } });
   await anonCtx.addInitScript(() => {

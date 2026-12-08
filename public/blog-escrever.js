@@ -24,8 +24,27 @@
   const ESTADO = { rascunho: 'Rascunho', publicado: 'Publicado' };
 
   function lista() {
-    $('#bList').innerHTML = posts.length ? posts.map(p => `<li${atual && atual.id === p.id ? ' class="on"' : ''}><button type="button" class="link" data-open="${p.id}">${esc(p.title)}</button> <span class="bbadge ${p.status}">${ESTADO[p.status] || p.status}</span> <small>${esc(dataCurta(p.updatedAt))}</small></li>`).join('')
+    const marcados = new Set([...document.querySelectorAll('[data-marca]:checked')].map(c => +c.dataset.marca));
+    $('#bList').innerHTML = posts.length ? posts.map(p => `<li${atual && atual.id === p.id ? ' class="on"' : ''}><input type="checkbox" class="bmarca" data-marca="${p.id}" aria-label="Marcar ${esc(p.title)} para apagar"${marcados.has(p.id) ? ' checked' : ''}><button type="button" class="link" data-open="${p.id}">${esc(p.title)}</button> <span class="bbadge ${p.status}">${ESTADO[p.status] || p.status}</span> <small>${esc(dataCurta(p.updatedAt))}</small> <button type="button" class="link danger" data-apaga="${p.id}">apagar</button></li>`).join('')
       : '<li class="note">Nenhum texto ainda. Toque em "Novo texto".</li>';
+    contaMarcados();
+  }
+  function contaMarcados() {
+    const n = document.querySelectorAll('[data-marca]:checked').length;
+    $('#bBulk').hidden = !n; $('#bDelMarcados').textContent = n === 1 ? 'Apagar o texto marcado' : `Apagar os ${n} textos marcados`;
+  }
+  // Apagar da lista (um, ou vários marcados): some do blog e da lista, mas fica guardado no banco.
+  async function apagarVarios(ids) {
+    if (!ids.length) return;
+    const nomes = ids.map(id => (posts.find(p => p.id === id) || {}).title).filter(Boolean);
+    const publicados = ids.filter(id => (posts.find(p => p.id === id) || {}).status === 'publicado').length;
+    if (!confirm(`Apagar ${ids.length === 1 ? 'este texto' : `estes ${ids.length} textos`}?\n\n${nomes.map(n => '- ' + n).join('\n')}${publicados ? '\n\nAtenção: ' + (publicados === 1 ? 'um deles está publicado e sai' : publicados + ' deles estão publicados e saem') + ' do blog.' : ''}`)) return;
+    try {
+      for (const id of ids) await api(`/api/blog/posts/${id}/apagar`, { method: 'POST' });
+      if (atual && ids.includes(atual.id)) { mudou = false; atual = null; f.hidden = true; history.replaceState(null, '', location.pathname); }
+      document.querySelectorAll('[data-marca]').forEach(c => { c.checked = false; });
+      await carregar();
+    } catch (err) { erro(err); await carregar(); }
   }
   async function carregar() { posts = (await api('/api/blog/posts')).posts; lista(); }
 
@@ -82,7 +101,13 @@
     f.elements.title.value = d.title; f.elements.summary.value = d.summary; body.value = d.body; mostraNoVisual(); mexeu();
     $('#bState').innerHTML = `Texto novo, vindo do arquivo <b>${esc(file.name)}</b>. Confira e toque em Salvar rascunho.`;
   });
-  $('#bList').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) abrir(posts.find(p => p.id === +b.dataset.open)); });
+  $('#bList').addEventListener('click', e => {
+    const b = e.target.closest('[data-open]'); if (b) return abrir(posts.find(p => p.id === +b.dataset.open));
+    const a = e.target.closest('[data-apaga]'); if (a) return apagarVarios([+a.dataset.apaga]);
+  });
+  $('#bList').addEventListener('change', e => { if (e.target.matches('[data-marca]')) contaMarcados(); });
+  $('#bDelMarcados').addEventListener('click', () => apagarVarios([...document.querySelectorAll('[data-marca]:checked')].map(c => +c.dataset.marca)));
+  $('#bDesmarcar').addEventListener('click', () => { document.querySelectorAll('[data-marca]').forEach(c => { c.checked = false; }); contaMarcados(); });
   $('#bSave').addEventListener('click', async e => { try { await salvar(); avisa(e.currentTarget, 'Salvo'); } catch (err) { erro(err); } });
   $('#bPub').addEventListener('click', async () => {
     if (!confirm('Publicar? O texto fica aberto para todo mundo e pode aparecer no Google.')) return;
