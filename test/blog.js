@@ -295,7 +295,7 @@ function client() {
   assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('bautor'), 'desligado some');
   db.prepare("UPDATE users SET person_id='' WHERE id=?").run(leoId);
 
-  // Partilhar e comentar: links simples para WhatsApp e Facebook; comentário só aparece depois da aprovação.
+  // Partilhar e comentar: links simples para WhatsApp e Facebook; comentário aparece na hora; preconceito sai.
   r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
   assert.match(r.data, /href="https:\/\/wa\.me\/\?text=T%C3%ADtulo%20novo%20http%3A%2F%2F[^"]+%2Fblog%2Fcomo-comecar-a-arvore-da-familia"/, 'WhatsApp com título e link');
   assert.match(r.data, /facebook\.com\/sharer\/sharer\.php\?u=http/);
@@ -304,21 +304,46 @@ function client() {
   assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, nome: '', texto: 'oi' })).status, 400);
   assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Robô', texto: 'compre', site: 'http://spam' })).status, 200, 'robô: finge que deu certo');
   assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Ana', texto: 'a https://x.com b https://y.com c https://z.com' })).status, 400, 'muitos links');
-  assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Dona <b>Lia</b>', texto: 'Minha vó contava assim.\nE eu anotei.' })).status, 200);
+  r = await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Dona <b>Lia</b>', texto: 'Minha vó contava assim.\nE eu anotei.' });
+  assert.equal(r.status, 200); assert.equal(r.data.publicado, true, 'comentário aparece na hora');
   assert.equal((await anon('POST', '/api/blog/comentar', { post: rasc.id, nome: 'Ana', texto: 'oi' })).status, 404, 'rascunho não recebe comentário');
-  assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('Minha vó contava'), 'esperando aprovação, não aparece');
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.match(r.data, /Comentários \(1\)<\/h2>/);
+  assert.match(r.data, /<b>Dona &lt;b&gt;Lia&lt;\/b&gt;<\/b>[\s\S]*<p>Minha vó contava assim\.<\/p><p>E eu anotei\.<\/p>/, 'aparece na hora, escapado');
   assert.ok(!JSON.stringify((await admin('GET', '/api/blog/comentarios')).data).includes('compre'), 'o do robô nem foi guardado');
   assert.match(JSON.stringify((await admin('GET', '/api/notifications')).data), /Dona <b>Lia<\/b> comentou no blog/);
   assert.equal((await membro('GET', '/api/blog/comentarios')).status, 403);
   const com = (await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.nome === 'Dona <b>Lia</b>');
-  assert.equal(com.status, 'pendente');
+  assert.equal(com.status, 'aprovado');
+  // Resposta: fica embaixo do comentário; resposta de resposta vai para o mesmo comentário de cima (um nível só).
+  assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, parent: com.id, nome: 'Zeca', texto: 'A minha também!' })).data.publicado, true);
+  const resp = (await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.nome === 'Zeca');
+  assert.equal(resp.parentId, com.id);
+  await anon('POST', '/api/blog/comentar', { post: postId, parent: resp.id, nome: 'Lia', texto: 'Que bom.' });
+  assert.equal((await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.nome === 'Lia').parentId, com.id);
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.match(r.data, /Comentários \(3\)/);
+  assert.match(r.data, /<ol class="bcomresp"><li id="c\d+"><p class="bcomquem"><b>Zeca<\/b>/, 'resposta embaixo do comentário');
+  // Palavra que pode ser preconceito: fica escondido até o administrador olhar.
+  r = await anon('POST', '/api/blog/comentar', { post: postId, nome: 'X', texto: 'Esse povo é tudo MACACO' });
+  assert.equal(r.data.publicado, false);
+  assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('MACACO'), 'suspeito não aparece');
+  const susp = (await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.nome === 'X');
+  assert.equal(susp.status, 'pendente'); assert.equal(susp.motivo, 'palavra suspeita');
+  // Denunciar: 3 pessoas diferentes escondem; a mesma pessoa conta uma vez só.
+  for (let k = 0; k < 3; k++) await anon('POST', `/api/blog/comentarios/${resp.id}/denunciar`);
+  assert.equal((await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.id === resp.id).denuncias, 1, 'mesma pessoa: uma denúncia');
+  require('../server').db.prepare('UPDATE blog_comentarios SET denuncias=2 WHERE id=?').run(com.id);
+  await anon('POST', `/api/blog/comentarios/${com.id}/denunciar`);
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.ok(!r.data.includes('Minha vó contava'), '3 denúncias: escondido');
+  assert.match(JSON.stringify((await admin('GET', '/api/notifications')).data), /3 denúncias/);
   assert.equal((await membro('POST', `/api/blog/comentarios/${com.id}/aprovar`)).status, 403);
   await admin('POST', `/api/blog/comentarios/${com.id}/aprovar`);
-  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
-  assert.match(r.data, /Comentários \(1\)<\/h2>/);
-  assert.match(r.data, /<b>Dona &lt;b&gt;Lia&lt;\/b&gt;<\/b>[\s\S]*<p>Minha vó contava assim\.<\/p><p>E eu anotei\.<\/p>/, 'aprovado aparece, escapado');
+  assert.ok((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('Minha vó contava'), '"Mostrar no blog" volta');
   await admin('POST', `/api/blog/comentarios/${com.id}/apagar`);
   assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('Minha vó contava'), 'apagado sai do blog');
+  assert.equal(require('../server').db.prepare('SELECT status FROM blog_comentarios WHERE id=?').get(com.id).status, 'apagado', 'apagado fica guardado');
   for (let i = 0; i < 4; i++) await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Zé', texto: 'oi ' + i });
   assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Zé', texto: 'mais' })).status, 429, '5 comentários seguidos e para');
 

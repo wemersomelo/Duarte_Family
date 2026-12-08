@@ -14,16 +14,35 @@
     const p = e.target.closest('[data-partilhar]');
     if (p) { try { await navigator.share({ title: p.getAttribute('data-titulo'), url: p.getAttribute('data-partilhar') }); } catch {} }
   });
-  // Comentário: vai para o autor aprovar; aparece depois.
+  // Responder (o formulário de baixo passa a responder aquele comentário) e Denunciar.
+  document.addEventListener('click', async e => {
+    const f = document.querySelector('[data-comentar]');
+    const r = e.target.closest('[data-responder]');
+    if (r && f) {
+      f.elements.parent.value = r.getAttribute('data-responder');
+      f.querySelector('[data-arespnome]').textContent = r.getAttribute('data-nome');
+      f.querySelector('[data-aresp]').hidden = false;
+      f.scrollIntoView({ block: 'center' }); f.elements.nome.value ? f.elements.texto.focus() : f.elements.nome.focus(); return;
+    }
+    if (e.target.closest('[data-semresp]') && f) { f.elements.parent.value = ''; f.querySelector('[data-aresp]').hidden = true; return; }
+    const d = e.target.closest('[data-denunciar]');
+    if (d) {
+      if (!confirm('Denunciar este comentário? Use quando tiver preconceito, racismo, ofensa ou dados de alguém. O autor do blog vai ler.')) return;
+      try { await fetch(`/api/blog/comentarios/${d.getAttribute('data-denunciar')}/denunciar`, { method: 'POST' }); } catch {}
+      d.textContent = 'Denunciado. Obrigado'; d.disabled = true;
+    }
+  });
+  // Comentário: aparece na hora (ou, com palavra suspeita, depois que o autor ler).
   document.addEventListener('submit', async e => {
     const f = e.target.closest('[data-comentar]'); if (!f) return;
     e.preventDefault();
     const erro = f.querySelector('[data-comerro]'), btn = f.querySelector('button[type=submit]');
     erro.textContent = ''; btn.disabled = true;
     try {
-      const r = await fetch('/api/blog/comentar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: f.getAttribute('data-comentar'), nome: f.elements.nome.value, texto: f.elements.texto.value, site: f.elements.site.value }) });
+      const r = await fetch('/api/blog/comentar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: f.getAttribute('data-comentar'), parent: f.elements.parent.value, nome: f.elements.nome.value, texto: f.elements.texto.value, site: f.elements.site.value }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'Não foi possível enviar. Tente de novo.');
+      if (d.publicado) { history.replaceState(null, '', '#comentarios'); location.reload(); return; }
       f.outerHTML = '<p class="bcomok" role="status"><b>Obrigado!</b> Seu comentário chegou. Ele aparece aqui depois que o autor ler.</p>';
     } catch (err) { erro.textContent = err.message; btn.disabled = false; }
   });

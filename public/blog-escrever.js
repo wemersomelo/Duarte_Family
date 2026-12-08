@@ -448,13 +448,14 @@
   });
   $('#bCapaMeio').addEventListener('click', () => { foco = ''; enquadra(); mexeu(); });
 
-  // Comentários: aprovar (aparece no blog) ou apagar. Os que esperam aprovação vêm primeiro.
+  // Comentários: aparecem na hora. Os escondidos (palavra suspeita ou 3 denúncias) e os denunciados vêm primeiro.
   async function comentarios() {
     try {
-      const cs = (await api('/api/blog/comentarios')).comentarios, pend = cs.filter(c => c.status === 'pendente').length;
-      $('#cTit').textContent = pend ? `Comentários: ${pend} para aprovar` : 'Comentários';
-      if (pend) $('#cBox').open = true;
-      $('#cList').innerHTML = cs.length ? cs.map(c => `<li><p><b>${esc(c.nome)}</b> em <a href="/blog/${esc(c.slug)}#comentarios" target="_blank" rel="noopener">${esc(c.title)}</a> <small>${esc(dataCurta(c.createdAt))}</small>${c.status === 'aprovado' ? ' <span class="bbadge publicado">Aprovado</span>' : ' <span class="bbadge rascunho">Esperando</span>'}</p>${esc(c.texto).split(/\n+/).map(x => `<p>${x}</p>`).join('')}<p class="actions">${c.status === 'pendente' ? `<button type="button" class="primary" data-com="aprovar" data-id="${c.id}">Aprovar</button>` : ''}<button type="button" class="danger" data-com="apagar" data-id="${c.id}">Apagar</button></p></li>`).join('')
+      const cs = (await api('/api/blog/comentarios')).comentarios, ver = cs.filter(c => c.status === 'pendente' || c.denuncias > 0).length;
+      $('#cTit').textContent = ver ? `Comentários: ${ver} para olhar` : 'Comentários';
+      if (ver) $('#cBox').open = true;
+      const selo = c => c.status === 'pendente' ? ` <span class="bbadge rascunho">Escondido${c.motivo ? ': ' + esc(c.motivo) : ''}</span>` : c.denuncias ? ` <span class="bbadge rascunho">${c.denuncias} ${c.denuncias === 1 ? 'denúncia' : 'denúncias'}</span>` : ' <span class="bbadge publicado">No blog</span>';
+      $('#cList').innerHTML = cs.length ? cs.map(c => `<li><p><b>${esc(c.nome)}</b>${c.parentId ? ' (resposta)' : ''} em <a href="/blog/${esc(c.slug)}#c${c.id}" target="_blank" rel="noopener">${esc(c.title)}</a> <small>${esc(dataCurta(c.createdAt))}</small>${selo(c)}</p>${esc(c.texto).split(/\n+/).map(x => `<p>${x}</p>`).join('')}<p class="actions">${c.status === 'pendente' || c.denuncias ? `<button type="button" class="primary" data-com="aprovar" data-id="${c.id}">${c.status === 'pendente' ? 'Mostrar no blog' : 'Está tudo bem'}</button>` : ''}<button type="button" class="danger" data-com="apagar" data-id="${c.id}">Apagar</button></p></li>`).join('')
         : '<li class="note">Nenhum comentário ainda.</li>';
     } catch {}
   }

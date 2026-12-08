@@ -24,6 +24,12 @@ const MIMES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp'
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const dataBR = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getUTCDate()} de ${MESES[d.getUTCMonth()]} de ${d.getUTCFullYear()}`; };
 
+// Palavras que podem ser preconceito, racismo ou ofensa: o comentário fica escondido até o administrador ler (não é apagado).
+// Lista curta de propósito; o resto fica por conta do "Denunciar" e do administrador.
+const SUSPEITAS = ['macaco', 'macaca', 'macacos', 'macacas', 'ticao', 'beicudo', 'beicuda', 'preto sujo', 'preta suja', 'preto imundo', 'raca inferior', 'sub raca', 'subraca',
+  'cabelo ruim', 'viado', 'baitola', 'sapatao', 'traveco', 'retardado', 'retardada', 'mongoloide', 'judeu safado', 'nordestino burro', 'puta', 'caralho', 'vagabunda'];
+const normal = t => ' ' + String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+const suspeita = t => { const n = normal(t); return SUSPEITAS.some(w => n.includes(' ' + w + ' ')); };
 const semPorta = h => String(h || '').toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
 const BLOG_HOST = () => semPorta(process.env.BLOG_HOST);
 const secure = () => process.env.COOKIE_SECURE === '1';
@@ -141,16 +147,26 @@ ${body}
 <button type="button" class="btn" data-copiar="${esc(url)}">Copiar o link</button>
 <button type="button" class="btn" data-partilhar="${esc(url)}" data-titulo="${esc(p.title)}" hidden>Partilhar...</button></p></section>`;
   }
-  // Comentários: qualquer pessoa escreve (nome e comentário); só aparecem depois que o administrador aprova.
+  // Comentários (como num fórum): aparecem na hora, com respostas (um nível, para ler fácil no celular) e "Denunciar".
+  // Preconceito, racismo ou ofensa: o administrador apaga; palavra suspeita ou 3 denúncias escondem até ele ler.
   function comentarios(req, p) {
-    const lista = db.prepare("SELECT nome,texto,created_at FROM blog_comentarios WHERE post_id=? AND status='aprovado' ORDER BY id").all(p.id);
-    return `<section class="bcomentarios" id="comentarios" aria-labelledby="bComTit"><h2 id="bComTit">${lista.length ? `Comentários (${lista.length})` : 'Comentários'}</h2>
-${lista.length ? `<ol class="bcomlista">${lista.map(c => `<li><p class="bcomquem"><b>${esc(c.nome)}</b> <small>${esc(dataBR(c.created_at))}</small></p>${c.texto.split(/\n+/).map(x => `<p>${esc(x)}</p>`).join('')}</li>`).join('')}</ol>` : '<p class="note">Ainda não tem comentário. Conte o que achou, ou uma história da sua família.</p>'}
+    const todos = db.prepare("SELECT id,parent_id,nome,texto,created_at FROM blog_comentarios WHERE post_id=? AND status='aprovado' ORDER BY id").all(p.id);
+    const raiz = todos.filter(c => !c.parent_id || !todos.some(x => x.id === c.parent_id));
+    const um = (c, resp) => `<li id="c${c.id}"><p class="bcomquem"><b>${esc(c.nome)}</b> <small>${esc(dataBR(c.created_at))}</small></p>${c.texto.split(/\n+/).map(x => `<p>${esc(x)}</p>`).join('')}
+<p class="bcomacoes">${resp ? `<button type="button" class="link" data-responder="${c.id}" data-nome="${esc(c.nome)}">Responder</button>` : ''}<button type="button" class="link" data-denunciar="${c.id}">Denunciar</button></p>`;
+    const lista = raiz.map(c => {
+      const filhos = todos.filter(x => x.parent_id === c.id);
+      return um(c, true) + (filhos.length ? `<ol class="bcomresp">${filhos.map(f => um(f, false) + '</li>').join('')}</ol>` : '') + '</li>';
+    }).join('');
+    return `<section class="bcomentarios" id="comentarios" aria-labelledby="bComTit"><h2 id="bComTit">${todos.length ? `Comentários (${todos.length})` : 'Comentários'}</h2>
+${todos.length ? `<ol class="bcomlista">${lista}</ol>` : '<p class="note">Ainda não tem comentário. Conte o que achou, ou uma história da sua família.</p>'}
 <form class="bcomform" data-comentar="${p.id}">
+  <p class="bcomaresp" data-aresp hidden>Respondendo a <b data-arespnome></b>. <button type="button" class="link" data-semresp>não responder</button></p>
+  <input type="hidden" name="parent" value="">
   <label class="f">Seu nome<input name="nome" maxlength="80" required autocomplete="name"></label>
   <label class="f">Comentário<textarea name="texto" rows="4" maxlength="2000" required></textarea></label>
   <label class="bhp" aria-hidden="true">Não preencha<input name="site" tabindex="-1" autocomplete="off"></label>
-  <p class="note">O comentário aparece aqui depois que o autor ler. Seu nome e o comentário ficam abertos para todos. Não escreva telefone, endereço nem dados de pessoas vivas. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
+  <p class="note">Seu nome e o comentário aparecem na hora, abertos para todos. Comentário com preconceito, racismo ou ofensa é retirado. Não escreva telefone, endereço nem dados de pessoas vivas. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
   <p class="err" role="alert" data-comerro></p>
   <p><button type="submit" class="primary">Enviar comentário</button></p>
 </form></section>`;
@@ -352,30 +368,54 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
 
   // ---------- comentários ----------
   const vezes = new Map(); // limite por endereço de internet: 5 comentários a cada 15 minutos (só na memória)
+  const denunciou = new Map(); // a mesma pessoa não denuncia o mesmo comentário duas vezes (só na memória)
+  const limite = (ip, n) => { const agora = Date.now(), v = (vezes.get(ip) || []).filter(t => agora - t < 15 * 60e3); if (v.length >= n) return false; v.push(agora); vezes.set(ip, v); return true; };
+  const avisaAdmin = texto => {
+    const aviso = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
+    for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) aviso.run(a.id, null, texto, null, now());
+  };
   app.post('/api/blog/comentar', (req, res) => {
-    const b = req.body || {}, ip = String(req.ip || ''), agora = Date.now();
-    const v = (vezes.get(ip) || []).filter(t => agora - t < 15 * 60e3);
-    if (v.length >= 5) return res.status(429).json({ error: 'Muitos comentários seguidos. Espere um pouco.' });
-    if (b.site) return res.json({ ok: true }); // robô: finge que deu certo
+    const b = req.body || {}, ip = String(req.ip || '');
+    if (b.site) return res.json({ ok: true, publicado: true }); // robô: finge que deu certo
     const p = db.prepare("SELECT id,title FROM blog_posts WHERE id=? AND status='publicado'").get(Number(b.post) || 0);
     if (!p) return res.status(404).json({ error: 'Texto não encontrado.' });
     const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80), texto = String(b.texto || '').replace(/\r\n?/g, '\n').trim().slice(0, 2000);
     if (!nome || !texto) return res.status(400).json({ error: 'Escreva o seu nome e o comentário.' });
     if ((texto.match(/https?:\/\//g) || []).length > 2) return res.status(400).json({ error: 'Muitos links no comentário.' });
-    v.push(agora); vezes.set(ip, v);
-    db.prepare("INSERT INTO blog_comentarios(post_id,nome,texto,status,created_at) VALUES(?,?,?,'pendente',?)").run(p.id, nome, texto, now());
-    const aviso = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
-    for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all())
-      aviso.run(a.id, null, `${nome} comentou no blog, em "${p.title}". Abra "Escrever no blog" para aprovar ou apagar.`, null, now());
+    // Resposta: sempre presa ao comentário de cima (um nível só).
+    let pai = null;
+    if (b.parent) {
+      const c = db.prepare("SELECT id,parent_id FROM blog_comentarios WHERE id=? AND post_id=? AND status='aprovado'").get(Number(b.parent) || 0, p.id);
+      if (!c) return res.status(404).json({ error: 'Esse comentário não está mais no blog.' });
+      pai = c.parent_id || c.id;
+    }
+    if (!limite(ip, 5)) return res.status(429).json({ error: 'Muitos comentários seguidos. Espere um pouco.' });
+    const susp = suspeita(nome + ' ' + texto);
+    db.prepare('INSERT INTO blog_comentarios(post_id,parent_id,nome,texto,status,motivo,created_at) VALUES(?,?,?,?,?,?,?)').run(p.id, pai, nome, texto, susp ? 'pendente' : 'aprovado', susp ? 'palavra suspeita' : '', now());
+    avisaAdmin(susp ? `${nome} comentou no blog, em "${p.title}", com palavra que pode ser ofensa. O comentário está escondido: abra "Escrever no blog" para mostrar ou apagar.`
+      : `${nome} ${pai ? 'respondeu um comentário' : 'comentou'} no blog, em "${p.title}". Se tiver preconceito ou ofensa, apague em "Escrever no blog".`);
+    res.json({ ok: true, publicado: !susp });
+  });
+  app.post('/api/blog/comentarios/:id/denunciar', (req, res) => {
+    const ip = String(req.ip || ''), c = db.prepare("SELECT c.*,p.title FROM blog_comentarios c JOIN blog_posts p ON p.id=c.post_id WHERE c.id=? AND c.status='aprovado'").get(Number(req.params.id) || 0);
+    if (!c) return res.json({ ok: true });
+    const chave = ip + ':' + c.id; if (denunciou.has(chave)) return res.json({ ok: true });
+    if (!limite(ip, 10)) return res.status(429).json({ error: 'Espere um pouco.' });
+    denunciou.set(chave, Date.now()); if (denunciou.size > 5000) denunciou.clear();
+    const n = c.denuncias + 1, esconde = n >= 3;
+    db.prepare('UPDATE blog_comentarios SET denuncias=?, status=?, motivo=? WHERE id=?').run(n, esconde ? 'pendente' : c.status, esconde ? 'denúncias' : c.motivo, c.id);
+    avisaAdmin(`Denunciaram o comentário de ${c.nome} em "${c.title}"${esconde ? ' (3 denúncias: ficou escondido até você ler)' : ''}. Abra "Escrever no blog" para ver.`);
     res.json({ ok: true });
   });
   app.get('/api/blog/comentarios', needAdmin, (req, res) => {
-    res.json({ comentarios: db.prepare("SELECT c.id,c.nome,c.texto,c.status,c.created_at createdAt,p.title,p.slug FROM blog_comentarios c JOIN blog_posts p ON p.id=c.post_id WHERE c.status<>'apagado' ORDER BY c.status='pendente' DESC, c.id DESC LIMIT 200").all() });
+    res.json({ comentarios: db.prepare("SELECT c.id,c.parent_id parentId,c.nome,c.texto,c.status,c.denuncias,c.motivo,c.created_at createdAt,p.title,p.slug FROM blog_comentarios c JOIN blog_posts p ON p.id=c.post_id WHERE c.status<>'apagado' ORDER BY (c.status='pendente' OR c.denuncias>0) DESC, c.id DESC LIMIT 200").all() });
   });
   app.post('/api/blog/comentarios/:id/:acao(aprovar|apagar)', needAdmin, (req, res) => {
     const c = db.prepare('SELECT * FROM blog_comentarios WHERE id=?').get(Number(req.params.id));
     if (!c) return res.status(404).json({ error: 'Comentário não encontrado.' });
-    db.prepare('UPDATE blog_comentarios SET status=? WHERE id=?').run(req.params.acao === 'aprovar' ? 'aprovado' : 'apagado', c.id);
+    if (req.params.acao === 'aprovar') db.prepare("UPDATE blog_comentarios SET status='aprovado', denuncias=0, motivo='' WHERE id=?").run(c.id);
+    else db.prepare("UPDATE blog_comentarios SET status='apagado' WHERE id=?").run(c.id);
+    log(req, req.params.acao === 'aprovar' ? 'mostrou comentário do blog' : 'apagou comentário do blog', 'comentario ' + c.id, { nome: c.nome });
     res.json({ ok: true });
   });
 
