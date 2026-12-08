@@ -166,7 +166,7 @@ ${todos.length ? `<ol class="bcomlista">${lista}</ol>` : '<p class="note">Ainda 
   <label class="f">Seu nome<input name="nome" maxlength="80" required autocomplete="name"></label>
   <label class="f">Comentário<textarea name="texto" rows="4" maxlength="2000" required></textarea></label>
   <label class="bhp" aria-hidden="true">Não preencha<input name="site" tabindex="-1" autocomplete="off"></label>
-  <p class="note">Seu nome e o comentário aparecem na hora, abertos para todos. Comentário com preconceito, racismo ou ofensa é retirado. Não escreva telefone, endereço nem dados de pessoas vivas. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
+  <p class="note">Seu nome e o comentário aparecem na hora, abertos para todos. Tolerância zero com discriminação e racismo: o comentário é retirado, e racismo é crime no Brasil. Não escreva telefone, endereço nem dados de pessoas vivas. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
   <p class="err" role="alert" data-comerro></p>
   <p><button type="submit" class="primary">Enviar comentário</button></p>
 </form></section>`;
