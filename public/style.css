@@ -661,3 +661,8 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .blist .danger{margin-left:auto}
 .bbulk{display:flex;align-items:center;gap:10px;margin:-8px 0 20px}
 .bbulk button.danger{border-color:var(--danger)}
+.bform .f{position:relative}
+.bfotobar{position:absolute;z-index:5;display:flex;gap:8px;flex-wrap:wrap;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.bfotobar button{min-height:40px;font-size:14px}
+.bvisual figure{cursor:pointer}
+.bvisual figure.bfotosel img{outline:3px solid var(--accent);outline-offset:2px}

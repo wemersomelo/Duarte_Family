@@ -6,7 +6,7 @@
   const f = $('#bForm'), body = $('#bBody'), vis = $('#bVisual');
   let visual = true; // escrever vendo o resultado; o outro modo mostra o texto com as marcas (## e **)
   const V = window.BlogVisual;
-  const mostraNoVisual = () => { vis.innerHTML = V.paraTela(body.value); };
+  const mostraNoVisual = () => { vis.innerHTML = V.paraTela(body.value); if (typeof fechaFoto === 'function') fechaFoto(); };
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
   let posts = [], atual = null, cover = '', mudou = false;
 
@@ -233,6 +233,31 @@
     if (!/\n/.test(md.trim()) && !/^(#{1,3}|>|-|\d+\.)\s|\*\*|\]\(/.test(md.trim())) document.execCommand('insertText', false, md.trim());
     else document.execCommand('insertHTML', false, V.paraTela(md));
     sincroniza();
+  });
+  // Foto no meio do texto: tocar nela mostra dois botões, para escrever ou trocar a legenda e para tirar a foto.
+  let fotoSel = null;
+  const fechaFoto = () => { if (fotoSel) fotoSel.classList.remove('bfotosel'); fotoSel = null; $('#bFotoBar').hidden = true; };
+  vis.addEventListener('click', e => {
+    const fig = e.target.closest('figure'); fechaFoto(); if (!fig) return;
+    fotoSel = fig; fig.classList.add('bfotosel');
+    const bar = $('#bFotoBar'), r = fig.getBoundingClientRect(), caixa = bar.parentElement.getBoundingClientRect();
+    bar.hidden = false; bar.style.top = (r.bottom - caixa.top + 6) + 'px'; bar.style.left = Math.max(0, r.left - caixa.left) + 'px';
+    $('#bFotoLeg').textContent = fig.querySelector('figcaption') ? 'Trocar a legenda' : 'Escrever a legenda';
+  });
+  document.addEventListener('click', e => { if (fotoSel && !e.target.closest('figure') && !e.target.closest('#bFotoBar')) fechaFoto(); });
+  $('#bFotoLeg').addEventListener('click', () => {
+    if (!fotoSel) return;
+    const cap = fotoSel.querySelector('figcaption'), img = fotoSel.querySelector('img');
+    const leg = prompt('Legenda da foto (quem aparece, onde, quando; se quiser, de quem é a foto)', cap ? cap.textContent : '');
+    if (leg === null) return;
+    const t = leg.replace(/[\[\]\n]/g, '').trim();
+    img.setAttribute('alt', t);
+    if (t) { const c = cap || fotoSel.appendChild(document.createElement('figcaption')); c.textContent = t; } else if (cap) cap.remove();
+    fechaFoto(); sincroniza();
+  });
+  $('#bFotoRm').addEventListener('click', () => {
+    if (!fotoSel || !confirm('Tirar esta foto do texto?')) return;
+    fotoSel.remove(); fechaFoto(); sincroniza();
   });
   vis.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); vis.classList.add('soltar'); } });
   vis.addEventListener('dragleave', () => vis.classList.remove('soltar'));

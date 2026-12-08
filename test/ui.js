@@ -596,6 +596,16 @@ async function setupData() {
   }, png.toString('base64'));
   await bw.waitForFunction(() => /!\[Vó Maria\]\(\/blog\/img\/[a-f0-9]{16}\)/.test(document.querySelector('#bBody').value));
   assert.equal(await bw.locator('#bVisual figure img').count(), 1, 'a foto aparece no texto');
+  // Tocar na foto: escrever a legenda ou tirar a foto do texto.
+  await bw.locator('#bVisual figure').click();
+  assert.ok(await bw.locator('#bFotoBar').isVisible(), 'tocar na foto mostra os botões dela');
+  assert.equal(await bw.locator('#bFotoLeg').textContent(), 'Trocar a legenda');
+  await bw.locator('#bFotoLeg').click();
+  assert.equal(await bw.locator('#bVisual figure figcaption').textContent(), 'Vó Maria');
+  await bw.locator('#bVisual figure').click();
+  await bw.locator('#bFotoRm').click();
+  assert.equal(await bw.locator('#bVisual figure').count(), 0, 'foto tirada do texto');
+  assert.doesNotMatch(await bw.locator('#bBody').inputValue(), /blog\/img/);
   await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
   // Apagar na lista "Seus textos": marcar vários e apagar de uma vez, ou apagar um só. O publicado que fica não é tocado.
   await bw.evaluate(async () => { for (const title of ['Apagar A', 'Apagar B']) await fetch('/api/blog/posts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title }) }); });
