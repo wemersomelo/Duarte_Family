@@ -54,7 +54,11 @@
         const linhas = partes.flatMap(x => x.split('\n')).map(x => x.replace(/^(#{1,3}|>|-|\d+\.)\s+/, '')).filter(Boolean);
         if (linhas.length) out.push(linhas.map(x => '> ' + x).join('\n'));
       }
-      else if (tag === 'FIGURE' && n.classList.contains('bvaga')) out.push(`![${limpa(n.getAttribute('data-vaga') || '').trim().replace(/[[\]]/g, '')}](foto)`);
+      else if (tag === 'FIGURE' && n.classList.contains('bvaga')) { // lugar de foto: com as fotos sugeridas (uma linha cada) ou vazio
+        const leg = x => limpa(x || '').trim().replace(/[[\]]/g, '');
+        const op = [...n.querySelectorAll('.bopcao')].filter(b => g.BlogTexto.FONTE.test(b.getAttribute('data-url') || ''));
+        out.push(op.length ? op.map(b => `![${leg(b.getAttribute('data-leg'))}](${b.getAttribute('data-url')})`).join('\n') : `![${leg(n.getAttribute('data-vaga'))}](foto)`);
+      }
       else if (tag === 'FIGURE') { const img = n.querySelector('img'), cap = n.querySelector('figcaption'); const f = img && foto(img, cap ? cap.textContent : ''); if (f) out.push(f); }
       else if (tag === 'IMG') { const f = foto(n); if (f) out.push(f); }
       else if (tag === 'PRE') { const t = limpa(n.textContent).trim(); if (t) out.push(t); }

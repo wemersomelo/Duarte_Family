@@ -1,13 +1,22 @@
 // Contagem de visitas (Google Analytics 4), só com a permissão da pessoa (GDPR e LGPD).
 // O servidor põe o código da conta (GA_ID, do .env) no lugar de {{GA_ID}}. Sem código, este arquivo não faz nada.
-// Nada do Google carrega antes de a pessoa tocar em "Pode contar". A escolha fica neste aparelho (localStorage, chave "cookiesGA").
+// Nada do Google carrega antes de a pessoa tocar em "Pode contar". A escolha fica neste aparelho (localStorage, chave "cookiesGA")
+// e, quando o blog mora em endereço próprio, também num cookie "cookiesGA" do domínio comum ({{DOMINIO}}, posto pelo servidor):
+// quem respondeu no site não é perguntado de novo no blog, e vice-versa.
 // O que vai para o Google: só o tipo de página (ex.: /convite/codigo), nunca links com chave, nomes de pessoas ou o título da página.
 (function () {
   var GA_ID = '{{GA_ID}}';
   if (!/^G-[A-Z0-9]+$/.test(GA_ID)) return;
   var KEY = 'cookiesGA';
-  function escolha() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
-  function guardar(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+  var DOMINIO = '{{DOMINIO}}';
+  var junto = /^[a-z0-9.-]+$/.test(DOMINIO) && (location.hostname === DOMINIO || location.hostname.slice(-DOMINIO.length - 1) === '.' + DOMINIO);
+  function doCookie() { var m = document.cookie.match(/(?:^|;\s*)cookiesGA=(sim|nao)(?:;|$)/); return m ? m[1] : ''; }
+  function noCookie(v) {
+    if (junto) document.cookie = KEY + '=' + v + '; domain=.' + DOMINIO + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+  }
+  function local() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function escolha() { return (junto && doCookie()) || local(); }
+  function guardar(v) { try { localStorage.setItem(KEY, v); } catch (e) {} noCookie(v); }
 
   // Endereço limpo: sem ?parâmetros, sem #pessoa e sem os códigos secretos (convite, senha, link da família, áudio).
   function enderecoLimpo() {
@@ -76,6 +85,7 @@
       b.addEventListener('click', function (e) { e.preventDefault(); aviso(); });
     });
     var c = escolha();
+    if (c && junto && !doCookie()) noCookie(c); // quem já tinha respondido antes passa a valer também no blog
     if (c === 'sim') carregar();
     else if (c !== 'nao') aviso();
   }

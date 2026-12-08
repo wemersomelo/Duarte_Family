@@ -74,6 +74,32 @@ const base = `http://127.0.0.1:${server.address().port}`;
   await page.waitForSelector('#cookiebar');
   assert.ok(await page.isVisible('.sitefoot [data-cookies]') || await page.$('.sitefoot [data-cookies]:not([hidden])'), 'link "Cookies" no rodapé da árvore');
 
+  // Site e blog em endereços próprios (dequem.test e blog.dequem.test): responder num vale para o outro.
+  Object.assign(process.env, { DOMAIN: 'dequem.test', BLOG_HOST: 'blog.dequem.test' });
+  const porta = server.address().port;
+  assert.ok((await (await fetch(base + '/cookies.js')).text()).includes("var DOMINIO = '';"), 'em outro endereço, nada de cookie comum');
+  const b2 = await chromium.launch({ args: ['--no-sandbox', '--host-resolver-rules=MAP dequem.test 127.0.0.1, MAP blog.dequem.test 127.0.0.1'] });
+  const c2 = await b2.newContext();
+  await c2.route(/google(tagmanager|-analytics)\.com|analytics\.google\.com/, route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+  const p2 = await c2.newPage(); p2.on('pageerror', e => erros.push(e.message));
+  await p2.goto(`http://dequem.test:${porta}/`);
+  await p2.waitForSelector('#cookiebar');
+  await p2.click('[data-cookienao]');
+  assert.ok((await c2.cookies(`http://blog.dequem.test:${porta}/`)).some(c => c.name === 'cookiesGA' && c.value === 'nao' && c.domain === '.dequem.test'), 'escolha guardada para o domínio todo');
+  await p2.goto(`http://blog.dequem.test:${porta}/`);
+  await p2.waitForSelector('.blognav');
+  await p2.waitForTimeout(300);
+  assert.equal(await p2.locator('#cookiebar').count(), 0, 'no blog não pergunta de novo');
+  await p2.click('.lpfooter [data-cookies], [data-cookies]');
+  await p2.click('[data-cookiesim]');
+  await p2.goto(`http://dequem.test:${porta}/`);
+  await p2.waitForTimeout(300);
+  assert.equal(await p2.locator('#cookiebar').count(), 0, 'mudar no blog vale no site');
+  assert.equal(await p2.evaluate(() => localStorage.getItem('cookiesGA')), 'nao', 'o aparelho guardava "nao" aqui...');
+  assert.equal(await p2.evaluate(() => document.cookie.match(/cookiesGA=(\w+)/)[1]), 'sim', '...mas vale a escolha mais nova, a do cookie');
+  await b2.close();
+  delete process.env.DOMAIN; delete process.env.BLOG_HOST;
+
   assert.deepEqual(erros, [], 'sem erros de JavaScript');
   await browser.close();
   server.close();

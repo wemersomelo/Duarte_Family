@@ -703,3 +703,17 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bautorfoto{display:block;width:96px;height:96px;border-radius:50%;object-fit:cover;margin:4px 0}
 .bcheck{display:flex;align-items:center;gap:8px;margin:8px 0}
 .bcheck input{width:22px;height:22px;accent-color:var(--accent)}
+/* Fotos sugeridas (Unsplash, Pexels, Pixabay, Wikimedia): tocar numa escolhe; "Usar esta foto" baixa e põe no texto. */
+.bopcoes{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:4px 0}
+.bopcao{padding:0;border:3px solid transparent;border-radius:10px;background:none;min-height:0;line-height:0;cursor:pointer}
+.btext .bopcao img,.bopcao img{display:block;width:150px;height:110px;max-height:none;max-width:none;object-fit:cover;border-radius:7px;margin:0;background:var(--line)}
+.bopcao.on{border-color:var(--accent)}
+.bvagaleg{font-style:italic}
+.bvagabtns{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.bcapaops{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;font-style:normal}
+.bcapaop{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border-radius:10px;min-height:0}
+.bcapaop img{width:160px;aspect-ratio:16/10;object-fit:cover;border-radius:7px;background:var(--line)}
+.bcapaop span{font-size:14px}
+@media (max-width:480px){.btext .bopcao img,.bopcao img{width:120px;height:90px}}
+.bvagabox .bopcoes,.bvagabox .bvagabtns{font-style:normal}
+.bopcao img,.bcapaop img{font-size:12px;color:var(--mute)}
