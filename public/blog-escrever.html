@@ -36,6 +36,7 @@
     <div class="f">
       <span>Foto de capa (opcional)</span>
       <div class="bcoverbox"><img id="bCoverImg" alt="" hidden><span id="bCoverNone" class="note">Sem foto de capa.</span></div>
+      <p id="bCapaDica" class="note bcapadica" hidden></p>
       <div class="actions"><label class="btn bfilebtn">Escolher foto<input type="file" id="bCoverFile" accept="image/*" hidden></label><button type="button" id="bCoverRm" class="link" hidden>tirar a foto de capa</button></div>
     </div>
 
@@ -49,13 +50,14 @@
         <button type="button" data-tool="ol">Lista 1, 2, 3</button>
         <button type="button" data-tool="dica">Dica em destaque</button>
         <button type="button" data-tool="link">Link</button>
-        <label class="btn bfilebtn">Foto no texto<input type="file" id="bImgFile" accept="image/*" hidden></label>
+        <label class="btn bfilebtn">Foto no texto<input type="file" id="bImgFile" accept="image/*" multiple hidden></label>
+        <input type="file" id="bVagaFile" accept="image/*" multiple hidden>
       </div>
       <div id="bVisual" class="btext bvisual" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="bBodyLabel" spellcheck="true" data-placeholder="Escreva aqui. Use os botões acima para subtítulo, negrito, lista, dica e foto."></div>
       <div id="bFotoBar" class="bfotobar" role="toolbar" aria-label="Foto escolhida" hidden><button type="button" id="bFotoLeg">Escrever a legenda</button> <button type="button" class="danger" id="bFotoRm">Tirar a foto do texto</button></div>
       <textarea name="body" id="bBody" rows="18" aria-labelledby="bBodyLabel" autocomplete="off" hidden></textarea>
-      <p class="bcount"><span id="bCount"></span> <span id="bAuto" class="bauto" aria-live="polite"></span></p>
-      <p class="note">Escreva como num caderno: o texto já aparece do jeito que vai ficar. Para pôr uma foto, use o botão, arraste o arquivo para dentro do texto ou cole (Ctrl+V). Colar um texto pronto com ## e ** também funciona: ele já entra formatado.</p>
+      <p class="bcount"><span id="bCount"></span> <span id="bVagas" class="bvagas"></span> <span id="bAuto" class="bauto" aria-live="polite"></span></p>
+      <p class="note">Escreva como num caderno: o texto já aparece do jeito que vai ficar. Para pôr uma foto, use o botão, arraste o arquivo para dentro do texto ou cole (Ctrl+V). Onde aparecer a caixa <b>Foto aqui</b>, toque em Escolher foto ou arraste a foto para cima dela: a legenda já vem escrita. Escolhendo várias fotos de uma vez, elas vão para as caixas na ordem. Colar um texto pronto com ## e ** também funciona: ele já entra formatado.</p>
       <p class="note"><button type="button" class="link" id="bModo">ver o texto com as marcas (## e **)</button></p>
       <details class="bhelp" id="bHelp" hidden><summary>Como escrever com as marcas</summary>
         <ul>
@@ -65,6 +67,7 @@
           <li><code>&gt; texto</code> vira uma dica em destaque.</li>
           <li><code>**palavra**</code> fica em negrito; <code>*palavra*</code> em itálico.</li>
           <li><code>[texto](https://endereço)</code> vira link.</li>
+          <li><code>![legenda](foto)</code> sozinho numa linha marca o lugar de uma foto (a caixa "Foto aqui").</li>
         </ul>
       </details>
     </div>

@@ -607,6 +607,32 @@ async function setupData() {
   assert.equal(await bw.locator('#bVisual figure').count(), 0, 'foto tirada do texto');
   assert.doesNotMatch(await bw.locator('#bBody').inputValue(), /blog\/img/);
   await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
+  // Lugares de foto vindos do .md: caixas "Foto aqui" com a legenda; várias fotos vão para as caixas na ordem; arrastar para cima da caixa.
+  await bw.locator('#bMdFile').setInputFiles({ name: 'vagas.md', mimeType: 'text/markdown', buffer: Buffer.from('---\ntítulo: "Fotos da família"\nresumo: "Onde achar."\ncapa: "Uma foto antiga da família na porta de casa"\n---\n\nComeço.\n\n![Vó Maria em Catuji, 1965](foto)\n\nMeio.\n\n![Igreja matriz](foto)\n\n![Cartório antigo](foto)\n\nFim.\n') });
+  assert.equal(await bw.locator('#bVisual figure.bvaga').count(), 3, 'cada lugar de foto vira uma caixa');
+  assert.match(await bw.locator('#bVisual figure.bvaga').first().textContent(), /Foto aqui.*Vó Maria em Catuji, 1965.*Escolher foto/);
+  assert.equal(await bw.locator('#bVagas').textContent(), '· Faltam 3 fotos');
+  assert.equal(await bw.locator('#bCapaDica').textContent(), 'Sugestão de capa: Uma foto antiga da família na porta de casa');
+  const avisos = await bw.evaluate(() => { window.__conf = []; window.__c0 = window.confirm; window.confirm = m => { window.__conf.push(m); return false; }; return true; });
+  assert.ok(avisos);
+  await bw.locator('#bPub').click();
+  assert.match((await bw.evaluate(() => window.__conf))[0], /Ainda faltam 3 fotos/, 'publicar com caixa vazia avisa');
+  const [escolha] = await Promise.all([bw.waitForEvent('filechooser'), bw.locator('#bVisual figure.bvaga').first().locator('[data-escolher]').click()]);
+  await escolha.setFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png }, { name: 'b.png', mimeType: 'image/png', buffer: png }]);
+  await bw.waitForFunction(() => document.querySelectorAll('#bVisual figure.bvaga').length === 1);
+  assert.match(await bw.locator('#bBody').inputValue(), /!\[Vó Maria em Catuji, 1965\]\(\/blog\/img\/[a-f0-9]{16}\)\n\nMeio\.\n\n!\[Igreja matriz\]\(\/blog\/img\/[a-f0-9]{16}\)\n\n!\[Cartório antigo\]\(foto\)/, 'duas fotos nas duas primeiras caixas, com a legenda');
+  assert.equal(await bw.locator('#bVisual figure figcaption').first().textContent(), 'Vó Maria em Catuji, 1965');
+  await bw.evaluate(async b64 => {
+    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), dt = new DataTransfer();
+    dt.items.add(new File([bin], 'c.png', { type: 'image/png' }));
+    document.querySelector('#bVisual figure.bvaga .bvagabox').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, png.toString('base64'));
+  await bw.waitForFunction(() => !document.querySelector('#bVisual figure.bvaga'));
+  assert.match(await bw.locator('#bBody').inputValue(), /!\[Cartório antigo\]\(\/blog\/img\/[a-f0-9]{16}\)/, 'foto arrastada para cima da caixa');
+  assert.equal(await bw.locator('#bVagas').textContent(), '');
+  await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
+  assert.equal(await bw.evaluate(async () => (await (await fetch('/api/blog/posts')).json()).posts.find(p => p.title === 'Fotos da família').coverHint), 'Uma foto antiga da família na porta de casa', 'capa sugerida guardada no rascunho');
+  await bw.evaluate(() => { window.confirm = window.__c0; });
   // Apagar na lista "Seus textos": marcar vários e apagar de uma vez, ou apagar um só. O publicado que fica não é tocado.
   await bw.evaluate(async () => { for (const title of ['Apagar A', 'Apagar B']) await fetch('/api/blog/posts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title }) }); });
   await bw.reload();

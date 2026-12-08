@@ -8,7 +8,7 @@
   const V = window.BlogVisual;
   const mostraNoVisual = () => { vis.innerHTML = V.paraTela(body.value); if (typeof fechaFoto === 'function') fechaFoto(); };
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
-  let posts = [], atual = null, cover = '', mudou = false;
+  let posts = [], atual = null, cover = '', capaDica = '', mudou = false;
 
   async function api(url, opt = {}) {
     const o = { method: opt.method || 'GET', headers: {} };
@@ -51,6 +51,7 @@
   function mostraCapa() {
     $('#bCoverImg').hidden = !cover; $('#bCoverNone').hidden = !!cover; $('#bCoverRm').hidden = !cover;
     if (cover) $('#bCoverImg').src = `/blog/img/${cover}?mini=1`;
+    $('#bCapaDica').hidden = !!cover || !capaDica; $('#bCapaDica').textContent = 'Sugestão de capa: ' + capaDica;
     previa();
   }
   function estado() {
@@ -63,7 +64,7 @@
   }
   function abrir(p) {
     if (mudou && !confirm('Você tem mudanças não salvas. Sair mesmo assim?')) return;
-    atual = p || null; cover = p ? p.cover : '';
+    atual = p || null; cover = p ? p.cover : ''; capaDica = p ? p.coverHint || '' : '';
     f.elements.title.value = p ? p.title : ''; f.elements.summary.value = p ? p.summary : ''; body.value = p ? p.body : ''; mostraNoVisual();
     f.hidden = false; $('#bErr').textContent = ''; $('#bPrev').hidden = true; mudou = false;
     mostraCapa(); estado(); lista(); contar(); previa(); clearTimeout(timer); $('#bAuto').textContent = '';
@@ -72,7 +73,7 @@
   }
   async function salvar() {
     $('#bErr').textContent = '';
-    const dados = { title: f.elements.title.value, summary: f.elements.summary.value, body: body.value, cover };
+    const dados = { title: f.elements.title.value, summary: f.elements.summary.value, body: body.value, cover, coverHint: capaDica };
     if (!dados.title.trim()) { $('#bErr').textContent = 'Escreva o título.'; f.elements.title.focus(); throw new Error('sem título'); }
     const r = atual ? await api('/api/blog/posts/' + atual.id, { method: 'PUT', body: dados }) : await api('/api/blog/posts', { method: 'POST', body: dados });
     atual = r.post; mudou = false; await carregar(); estado(); history.replaceState(null, '', '#' + atual.id);
@@ -89,7 +90,7 @@
   $('#bBaixar').addEventListener('click', () => {
     if (visual) body.value = V.paraTexto(vis);
     const t = f.elements.title.value.trim() || 'texto';
-    const blob = new Blob([window.BlogTexto.paraArquivo({ title: t, summary: f.elements.summary.value, body: body.value })], { type: 'text/markdown;charset=utf-8' });
+    const blob = new Blob([window.BlogTexto.paraArquivo({ title: t, summary: f.elements.summary.value, capa: cover ? '' : capaDica, body: body.value })], { type: 'text/markdown;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = window.BlogTexto.slug(t) + '.md';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
@@ -98,7 +99,7 @@
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
     const d = window.BlogTexto.lerArquivo(await file.text());
     abrir(null); if (f.hidden) return;
-    f.elements.title.value = d.title; f.elements.summary.value = d.summary; body.value = d.body; mostraNoVisual(); mexeu();
+    f.elements.title.value = d.title; f.elements.summary.value = d.summary; body.value = d.body; capaDica = d.capa; mostraNoVisual(); mostraCapa(); mexeu();
     $('#bState').innerHTML = `Texto novo, vindo do arquivo <b>${esc(file.name)}</b>. Confira e toque em Salvar rascunho.`;
   });
   $('#bList').addEventListener('click', e => {
@@ -110,6 +111,9 @@
   $('#bDesmarcar').addEventListener('click', () => { document.querySelectorAll('[data-marca]').forEach(c => { c.checked = false; }); contaMarcados(); });
   $('#bSave').addEventListener('click', async e => { try { await salvar(); avisa(e.currentTarget, 'Salvo'); } catch (err) { erro(err); } });
   $('#bPub').addEventListener('click', async () => {
+    if (visual) body.value = V.paraTexto(vis);
+    const n = window.BlogTexto.vagas(body.value);
+    if (n && !confirm(`Ainda ${n === 1 ? 'falta 1 foto' : `faltam ${n} fotos`} no texto. As caixas vazias não aparecem no blog.\n\nPublicar assim mesmo?`)) return;
     if (!confirm('Publicar? O texto fica aberto para todo mundo e pode aparecer no Google.')) return;
     try { await salvar(); await acao('publicar'); estado(); } catch (err) { erro(err); }
   });
@@ -158,6 +162,8 @@
   function contar() {
     const n = window.BlogTexto.palavras(body.value);
     $('#bCount').textContent = `${n} ${n === 1 ? 'palavra' : 'palavras'} · ${window.BlogTexto.minutos(body.value)} min de leitura`;
+    const v = window.BlogTexto.vagas(body.value);
+    $('#bVagas').textContent = v ? `· ${v === 1 ? 'Falta 1 foto' : `Faltam ${v} fotos`}` : '';
   }
   // Como o texto aparece no Google e quando alguém compartilha o link (WhatsApp, Facebook).
   function previa() {
@@ -180,7 +186,11 @@
   // No modo visual, os botões mexem no texto da tela. Guarda onde estava o cursor, porque a pergunta do link tira o foco.
   let guardado = null;
   const lembra = () => { const sel = getSelection(); if (sel.rangeCount && vis.contains(sel.anchorNode)) guardado = sel.getRangeAt(0).cloneRange(); };
-  const volta = () => { vis.focus(); if (guardado) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(guardado); } };
+  const volta = () => {
+    vis.focus();
+    if (guardado && !vis.contains(guardado.startContainer)) { guardado = document.createRange(); guardado.selectNodeContents(vis); guardado.collapse(false); } // o texto foi redesenhado: vai para o fim
+    if (guardado) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(guardado); }
+  };
   document.addEventListener('selectionchange', lembra);
   const blocoAtual = () => { let n = getSelection().anchorNode; while (n && n !== vis) { if (n.nodeType === 1 && /^(P|H2|H3|LI|BLOCKQUOTE|ASIDE|DIV)$/.test(n.tagName)) { const q = n.closest('blockquote,aside'); return q && vis.contains(q) ? q : n; } n = n.parentNode; } return null; };
   const sincroniza = () => { body.value = V.paraTexto(vis); mexeu(); };
@@ -238,15 +248,23 @@
   let fotoSel = null;
   const fechaFoto = () => { if (fotoSel) fotoSel.classList.remove('bfotosel'); fotoSel = null; $('#bFotoBar').hidden = true; };
   vis.addEventListener('click', e => {
+    const esc_ = e.target.closest('[data-escolher]');
+    if (esc_) { fechaFoto(); vagaAlvo = [...vis.querySelectorAll('figure.bvaga')].indexOf(esc_.closest('figure')); $('#bVagaFile').click(); return; }
     const fig = e.target.closest('figure'); fechaFoto(); if (!fig) return;
     fotoSel = fig; fig.classList.add('bfotosel');
     const bar = $('#bFotoBar'), r = fig.getBoundingClientRect(), caixa = bar.parentElement.getBoundingClientRect();
     bar.hidden = false; bar.style.top = (r.bottom - caixa.top + 6) + 'px'; bar.style.left = Math.max(0, r.left - caixa.left) + 'px';
-    $('#bFotoLeg').textContent = fig.querySelector('figcaption') ? 'Trocar a legenda' : 'Escrever a legenda';
+    const vaga = fig.classList.contains('bvaga');
+    $('#bFotoLeg').textContent = vaga || fig.querySelector('figcaption') ? 'Trocar a legenda' : 'Escrever a legenda';
+    $('#bFotoRm').textContent = vaga ? 'Tirar a caixa do texto' : 'Tirar a foto do texto';
   });
   document.addEventListener('click', e => { if (fotoSel && !e.target.closest('figure') && !e.target.closest('#bFotoBar')) fechaFoto(); });
   $('#bFotoLeg').addEventListener('click', () => {
     if (!fotoSel) return;
+    if (fotoSel.classList.contains('bvaga')) { // caixa vazia: a legenda sugerida, que a foto vai usar
+      const leg = prompt('Legenda da foto que vai nesta caixa', fotoSel.dataset.vaga || ''); if (leg === null) return;
+      fotoSel.dataset.vaga = leg.replace(/[\[\]\n]/g, '').trim(); fechaFoto(); sincroniza(); mostraNoVisual(); return;
+    }
     const cap = fotoSel.querySelector('figcaption'), img = fotoSel.querySelector('img');
     const leg = prompt('Legenda da foto (quem aparece, onde, quando; se quiser, de quem é a foto)', cap ? cap.textContent : '');
     if (leg === null) return;
@@ -256,14 +274,17 @@
     fechaFoto(); sincroniza();
   });
   $('#bFotoRm').addEventListener('click', () => {
-    if (!fotoSel || !confirm('Tirar esta foto do texto?')) return;
+    if (!fotoSel || !confirm(fotoSel.classList.contains('bvaga') ? 'Tirar esta caixa de foto do texto?' : 'Tirar esta foto do texto?')) return;
     fotoSel.remove(); fechaFoto(); sincroniza();
   });
-  vis.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); vis.classList.add('soltar'); } });
-  vis.addEventListener('dragleave', () => vis.classList.remove('soltar'));
+  const marcaVaga = alvo => vis.querySelectorAll('figure.bvaga').forEach(x => x.classList.toggle('soltar', x === alvo));
+  vis.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); vis.classList.add('soltar'); marcaVaga(e.target.closest && e.target.closest('figure.bvaga')); } });
+  vis.addEventListener('dragleave', () => { vis.classList.remove('soltar'); marcaVaga(null); });
   vis.addEventListener('drop', async e => {
-    const fotos = [...e.dataTransfer.files].filter(x => /^image\//.test(x.type)); vis.classList.remove('soltar');
+    const fotos = [...e.dataTransfer.files].filter(x => /^image\//.test(x.type)); vis.classList.remove('soltar'); marcaVaga(null);
     if (!fotos.length) return; e.preventDefault();
+    const alvo = e.target.closest && e.target.closest('figure.bvaga');
+    if (alvo) return encherVagas(fotos, [...vis.querySelectorAll('figure.bvaga')].indexOf(alvo));
     const r = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
     if (r && vis.contains(r.startContainer)) guardado = r;
     for (const x of fotos) await fotoNoTexto(x);
@@ -289,7 +310,39 @@
       mexeu();
     } catch (err) { $('#bErr').textContent = err.message; }
   }
-  $('#bImgFile').addEventListener('change', e => { const file = e.target.files[0]; e.target.value = ''; fotoNoTexto(file); });
+  // Lugares de foto (caixas "Foto aqui", vindas do .md): cada foto escolhida vai para uma caixa, na ordem,
+  // com a legenda que já estava escrita. A caixa vira foto de verdade no texto.
+  let vagaAlvo = 0;
+  function trocaVaga(n, url) {
+    let k = -1;
+    const linhas = body.value.split('\n').map(l => {
+      const m = l.trim().match(/^!\[([^\]]*)\]\(foto\)$/i); if (!m || ++k !== n) return l;
+      return `![${m[1]}](${url})`;
+    });
+    if (k < n) return false;
+    body.value = linhas.join('\n'); return true;
+  }
+  async function encherVagas(arquivos, comeco = 0) {
+    if (visual) body.value = V.paraTexto(vis);
+    const fotos = arquivos.filter(x => /^image\//.test(x.type)), sobra = [];
+    for (let i = 0; i < fotos.length; i++) {
+      if (window.BlogTexto.vagas(body.value) <= comeco) { sobra.push(...fotos.slice(i)); break; }
+      $('#bErr').textContent = fotos.length > 1 ? `Enviando a foto ${i + 1} de ${fotos.length}...` : 'Enviando a foto...';
+      try { const r = await enviarFoto(fotos[i]); trocaVaga(comeco, r.url); } // a caixa preenchida some; a próxima fica no mesmo número
+      catch (err) { $('#bErr').textContent = err.message; return; }
+    }
+    $('#bErr').textContent = '';
+    if (visual) mostraNoVisual();
+    mexeu();
+    for (const x of sobra) await fotoNoTexto(x); // mais fotos do que caixas: as outras entram onde está o cursor
+  }
+  $('#bVagaFile').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; encherVagas(fs, Math.max(0, vagaAlvo)); });
+  $('#bImgFile').addEventListener('change', async e => {
+    const fs = [...e.target.files]; e.target.value = '';
+    if (visual) body.value = V.paraTexto(vis);
+    if (window.BlogTexto.vagas(body.value)) return encherVagas(fs, 0);
+    for (const x of fs) await fotoNoTexto(x);
+  });
   body.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); body.classList.add('soltar'); } });
   body.addEventListener('dragleave', () => body.classList.remove('soltar'));
   body.addEventListener('drop', async e => {

@@ -54,6 +54,7 @@
         const linhas = partes.flatMap(x => x.split('\n')).map(x => x.replace(/^(#{1,3}|>|-|\d+\.)\s+/, '')).filter(Boolean);
         if (linhas.length) out.push(linhas.map(x => '> ' + x).join('\n'));
       }
+      else if (tag === 'FIGURE' && n.classList.contains('bvaga')) out.push(`![${limpa(n.getAttribute('data-vaga') || '').trim().replace(/[[\]]/g, '')}](foto)`);
       else if (tag === 'FIGURE') { const img = n.querySelector('img'), cap = n.querySelector('figcaption'); const f = img && foto(img, cap ? cap.textContent : ''); if (f) out.push(f); }
       else if (tag === 'IMG') { const f = foto(n); if (f) out.push(f); }
       else if (tag === 'PRE') { const t = limpa(n.textContent).trim(); if (t) out.push(t); }
@@ -65,7 +66,8 @@
   }
   const paraTexto = el => blocos(el, []).join('\n\n');
   // Foto no editor: não dá para escrever dentro dela; a legenda se troca pelo botão "legenda".
-  const paraTela = md => g.BlogTexto.html(md).replace(/<figure>/g, '<figure contenteditable="false">');
+  // Lugar de foto ainda vazio aparece como a caixa "Foto aqui" (no blog ele não aparece).
+  const paraTela = md => g.BlogTexto.html(md, { vagas: true }).replace(/<figure( class="bvaga")?/g, '<figure contenteditable="false"$1');
 
   g.BlogVisual = { paraTexto, paraTela };
   if (typeof module === 'object' && module.exports) module.exports = g.BlogVisual;

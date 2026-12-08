@@ -54,7 +54,18 @@ function client() {
   // Baixar .md e abrir de novo dá o mesmo texto; o modelo do repositório abre certo.
   const ida = { title: 'Irmãos com "sobrenomes" diferentes', summary: 'Por que acontece.', body: '## Cartório\n\nTexto **forte**.' };
   const volta = T.lerArquivo(T.paraArquivo(ida));
-  assert.deepEqual(volta, { title: 'Irmãos com ”sobrenomes” diferentes', summary: 'Por que acontece.', body: ida.body });
+  assert.deepEqual(volta, { title: 'Irmãos com ”sobrenomes” diferentes', summary: 'Por que acontece.', capa: '', body: ida.body });
+  assert.ok(!/capa:/.test(T.paraArquivo(ida)), 'sem capa sugerida, o .md não ganha a linha capa');
+  // Lugares de foto: ![legenda](foto). No blog não aparecem; no editor viram a caixa "Foto aqui"; a capa sugerida vai e volta no .md.
+  const comVaga = 'Antes.\n\n![Vó Maria em Catuji, 1965](foto)\n\nDepois.\n\n![](FOTO)';
+  assert.equal(T.vagas(comVaga), 2);
+  assert.ok(!/foto|figure/i.test(T.html(comVaga)), 'caixa vazia não aparece no blog');
+  assert.match(T.html(comVaga, { vagas: true }), /<figure class="bvaga" data-vaga="Vó Maria em Catuji, 1965">.*Foto aqui.*Escolher foto/);
+  assert.match(T.html('![<b>x</b>](foto)', { vagas: true }), /data-vaga="&lt;b&gt;x&lt;\/b&gt;"/, 'legenda escapada');
+  assert.equal(T.palavras(comVaga), 2, 'lugar de foto não conta palavras');
+  const comCapa = T.paraArquivo({ title: 'T', summary: 'R', capa: 'Foto antiga da família na porta de casa', body: comVaga });
+  assert.match(comCapa, /^---\ntítulo: "T"\nresumo: "R"\ncapa: "Foto antiga da família na porta de casa"\n---\n/);
+  assert.deepEqual(T.lerArquivo(comCapa), { title: 'T', summary: 'R', capa: 'Foto antiga da família na porta de casa', body: comVaga });
   const modelo = T.lerArquivo(fs.readFileSync(path.join(__dirname, '..', 'docs', 'MODELO-blog.md'), 'utf8'));
   assert.match(modelo.title, /^Título do texto/); assert.match(modelo.summary, /^Uma ou duas frases/); assert.match(modelo.body, /^Primeiro parágrafo/);
   assert.equal(T.lerArquivo('# Só título\n\nTexto').title, 'Só título', 'sem cabeçalho, o título vem do # ');
@@ -130,6 +141,8 @@ function client() {
   assert.equal((await fetch(base + '/blog/img/0000000000000000')).status, 404);
 
   // Publicar: aparece na lista, na página, no sitemap, com capa e botão de ouvir.
+  const dica = (await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, coverHint: '  Foto da  família ' })).data.post;
+  assert.equal(dica.coverHint, 'Foto da família', 'capa sugerida guardada');
   await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, title: 'Como começar a árvore da família', cover: img.id, body: novo.body + `\n\n![Vó Maria](${img.url})\n\n<script>alert(1)</script>` });
   assert.equal((await membro('POST', `/api/blog/posts/${post.id}/publicar`)).status, 403);
   r = await admin('POST', `/api/blog/posts/${post.id}/publicar`);
@@ -208,6 +221,28 @@ function client() {
   assert.equal((await pedir('localhost', '/blog/escrever')).status, 302);
   assert.equal((await pedir('localhost', '/blog/escrever')).headers.location, '/entrar', 'tela de escrever continua no site principal');
   delete process.env.BLOG_HOST;
+
+  // Texto da semana enviado de fora: só com a chave, vira rascunho (nunca publicado), não duplica, avisa o administrador.
+  const receber = (md, chave, tipo = 'text/markdown; charset=utf-8') => fetch(base + '/api/blog/receber', { method: 'POST', headers: { 'content-type': tipo, ...(chave ? { authorization: 'Bearer ' + chave } : {}) }, body: md }).then(async r => ({ status: r.status, data: await r.json() }));
+  const semana = '---\ntítulo: "Onde achar a certidão do bisavô"\nresumo: "Cartório, paróquia e FamilySearch."\ncapa: "Livro antigo de cartório"\n---\n\nTexto.\n\n![Livro de batismo, 1890](foto)\n';
+  assert.equal((await receber(semana, 'x'.repeat(40))).status, 404, 'sem BLOG_CHAVE no .env, fica desligado');
+  process.env.BLOG_CHAVE = 'k'.repeat(48);
+  assert.equal((await receber(semana)).status, 401, 'sem chave não entra');
+  assert.equal((await receber(semana, 'errada'.repeat(8))).status, 401, 'chave errada não entra');
+  const ok = await receber(semana, 'k'.repeat(48));
+  assert.equal(ok.status, 200); assert.equal(ok.data.post.status, 'rascunho');
+  const chegou = (await admin('GET', '/api/blog/posts')).data.posts.find(p => p.id === ok.data.post.id);
+  assert.equal(chegou.status, 'rascunho', 'chega como rascunho'); assert.equal(chegou.coverHint, 'Livro antigo de cartório'); assert.equal(chegou.summary, 'Cartório, paróquia e FamilySearch.');
+  assert.equal(chegou.body, 'Texto.\n\n![Livro de batismo, 1890](foto)');
+  assert.equal((await anon('GET', '/blog/' + ok.data.post.slug)).status, 404, 'rascunho recebido não aparece para ninguém');
+  assert.match(JSON.stringify((await admin('GET', '/api/notifications')).data.notifications), /Chegou um texto novo para o blog: \\"Onde achar a certidão do bisavô\\".*1 lugar de foto/);
+  const dup = await receber(semana, 'k'.repeat(48));
+  assert.equal(dup.data.jaExiste, true); assert.equal(dup.data.post.id, ok.data.post.id, 'mandar de novo não duplica');
+  assert.equal((await receber('Sem cabeçalho nenhum', 'k'.repeat(48))).status, 400, 'sem título não entra');
+  assert.equal((await receber(semana, 'k'.repeat(48), 'application/x-www-form-urlencoded')).status, 400, 'só aceita o arquivo de texto');
+  for (let i = 0; i < 10; i++) await receber(semana, 'e'.repeat(48));
+  assert.equal((await receber(semana, 'k'.repeat(48))).status, 429, 'muitas chaves erradas fecham a porta');
+  delete process.env.BLOG_CHAVE;
 
   // A página de entrada leva ao blog.
   assert.match((await anon('GET', '/')).data, /href="\/blog"/);

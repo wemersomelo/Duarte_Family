@@ -7,6 +7,8 @@
 //   /blog/escrever   onde o administrador escreve (rascunho, publicar, tirar do ar)
 //   /blog/img/ID     fotos do blog
 //   /sitemap.xml     lista das páginas abertas, para o Google
+//   POST /api/blog/receber   recebe um .md pronto (o texto da semana) e guarda como RASCUNHO; nunca publica.
+//                            Só com a chave BLOG_CHAVE do .env: Authorization: Bearer CHAVE.
 // Com BLOG_HOST no .env (ex.: blog.dequem.com.br), o blog mora no próprio endereço: blog.../ é a lista e blog.../SLUG é um texto.
 // Os endereços /blog e /blog/SLUG do site principal levam para lá (301). A tela de escrever continua no site principal,
 // onde fica o login; rascunhos também (só o administrador vê). Qualquer outra página pedida no endereço do blog vai para o site principal.
@@ -14,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
+const express = require('express');
 const T = require('../public/blog-texto');
 
 const esc = T.esc;
@@ -214,14 +217,15 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     title: String(b.title || '').trim().slice(0, 160),
     summary: String(b.summary || '').trim().slice(0, 400),
     body: String(b.body || '').slice(0, 100000),
-    cover: /^[a-f0-9]{16}$/.test(String(b.cover || '')) ? String(b.cover) : ''
+    cover: /^[a-f0-9]{16}$/.test(String(b.cover || '')) ? String(b.cover) : '',
+    coverHint: String(b.coverHint || '').replace(/\s+/g, ' ').trim().slice(0, 300) // capa sugerida, em palavras
   });
   function slugLivre(base, id) {
     let s = T.slug(base), n = 2;
     while (RESERVADOS.includes(s) || db.prepare('SELECT 1 FROM blog_posts WHERE slug=? AND id<>?').get(s, id || 0)) s = `${T.slug(base).slice(0, 74)}-${n++}`;
     return s;
   }
-  const saida = p => ({ id: p.id, slug: p.slug, title: p.title, summary: p.summary, body: p.body, cover: p.cover, status: p.status, createdAt: p.created_at, updatedAt: p.updated_at, publishedAt: p.published_at });
+  const saida = p => ({ id: p.id, slug: p.slug, title: p.title, summary: p.summary, body: p.body, cover: p.cover, coverHint: p.cover_hint || '', status: p.status, createdAt: p.created_at, updatedAt: p.updated_at, publishedAt: p.published_at });
 
   app.get('/api/blog/posts', needAdmin, (req, res) => {
     res.json({ posts: db.prepare("SELECT * FROM blog_posts WHERE status<>'apagado' ORDER BY COALESCE(updated_at, created_at) DESC").all().map(saida) });
@@ -230,8 +234,8 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     const c = campos(req.body || {});
     if (!c.title) return res.status(400).json({ error: 'Escreva o título.' });
     const t = now();
-    const id = db.prepare('INSERT INTO blog_posts(slug,title,summary,body,cover,status,author_id,author_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
-      .run(slugLivre(c.title), c.title, c.summary, c.body, c.cover, 'rascunho', req.user.id, req.user.name, t, t).lastInsertRowid;
+    const id = db.prepare('INSERT INTO blog_posts(slug,title,summary,body,cover,cover_hint,status,author_id,author_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(slugLivre(c.title), c.title, c.summary, c.body, c.cover, c.coverHint, 'rascunho', req.user.id, req.user.name, t, t).lastInsertRowid;
     log(req, 'escreveu texto do blog', 'blog ' + id, { titulo: c.title });
     res.json({ post: saida(db.prepare('SELECT * FROM blog_posts WHERE id=?').get(id)) });
   });
@@ -242,7 +246,7 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     if (!c.title) return res.status(400).json({ error: 'Escreva o título.' });
     // O endereço só muda enquanto é rascunho: depois de publicado, links já compartilhados continuam valendo.
     const slug = p.status === 'publicado' ? p.slug : slugLivre(c.title, p.id);
-    db.prepare('UPDATE blog_posts SET slug=?,title=?,summary=?,body=?,cover=?,updated_at=? WHERE id=?').run(slug, c.title, c.summary, c.body, c.cover, now(), p.id);
+    db.prepare('UPDATE blog_posts SET slug=?,title=?,summary=?,body=?,cover=?,cover_hint=?,updated_at=? WHERE id=?').run(slug, c.title, c.summary, c.body, c.cover, c.coverHint, now(), p.id);
     res.json({ post: saida(acha(p.id)) });
   });
   app.post('/api/blog/posts/:id/:acao(publicar|tirar|apagar)', needAdmin, (req, res) => {
@@ -278,5 +282,41 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
       db.prepare('INSERT INTO blog_images(id,file,mini,mime,created_by,created_at) VALUES(?,?,?,?,?,?)').run(id, file, mini, mime, req.user.id, now());
       res.json({ id, url: imgUrl(id) });
     });
+  });
+
+  // ---------- receber o texto da semana ----------
+  // Um texto preparado fora do site (no modelo docs/MODELO-blog.md) chega por aqui e vira RASCUNHO.
+  // Quem publica é sempre o administrador, depois de pôr as fotos e revisar. Sem BLOG_CHAVE no .env, isto fica desligado.
+  // Chave errada conta tentativa; 10 erros em 15 minutos fecham a porta por um tempo.
+  const erros = [];
+  const chaveCerta = dada => {
+    const certa = String(process.env.BLOG_CHAVE || '');
+    if (certa.length < 32) return false;
+    const a = crypto.createHash('sha256').update(String(dada || '')).digest(), b = crypto.createHash('sha256').update(certa).digest();
+    return crypto.timingSafeEqual(a, b);
+  };
+  app.post('/api/blog/receber', express.text({ type: ['text/*', 'application/octet-stream'], limit: '1mb' }), (req, res) => {
+    if (String(process.env.BLOG_CHAVE || '').length < 32) return res.status(404).json({ error: 'Desligado.' });
+    const agora = Date.now();
+    while (erros.length && agora - erros[0] > 15 * 60e3) erros.shift();
+    if (erros.length >= 10) return res.status(429).json({ error: 'Muitas tentativas. Espere 15 minutos.' });
+    const m = String(req.get('authorization') || '').match(/^Bearer\s+(\S+)$/i);
+    if (!m || !chaveCerta(m[1])) { erros.push(agora); return res.status(401).json({ error: 'Chave errada.' }); }
+    const md = typeof req.body === 'string' ? req.body : String((req.body && req.body.arquivo) || '');
+    const d = T.lerArquivo(md), c = campos({ title: d.title, summary: d.summary, body: d.body, coverHint: d.capa });
+    if (!c.title) return res.status(400).json({ error: 'O arquivo precisa ter o título no cabeçalho (título: "...").' });
+    // Mandou duas vezes o mesmo texto: não duplica e não mexe no que o administrador já mudou.
+    const ja = db.prepare("SELECT * FROM blog_posts WHERE title=? AND status<>'apagado'").get(c.title);
+    if (ja) return res.json({ ok: true, jaExiste: true, post: { id: ja.id, slug: ja.slug, status: ja.status } });
+    const adm = db.prepare("SELECT id,name FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1").get() || { id: null, name: '' };
+    const t = now();
+    const id = db.prepare('INSERT INTO blog_posts(slug,title,summary,body,cover,cover_hint,status,author_id,author_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(slugLivre(c.title), c.title, c.summary, c.body, '', c.coverHint, 'rascunho', adm.id, adm.name, t, t).lastInsertRowid;
+    log({}, 'blog: texto recebido como rascunho', 'blog ' + id, { titulo: c.title });
+    const aviso = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
+    const fotos = T.vagas(c.body);
+    for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all())
+      aviso.run(a.id, null, `Chegou um texto novo para o blog: "${c.title}". Está como rascunho${fotos ? `, com ${fotos === 1 ? '1 lugar' : fotos + ' lugares'} de foto` : ''}. Abra "Escrever no blog" para revisar e publicar.`, null, t);
+    res.json({ ok: true, post: { id, slug: db.prepare('SELECT slug FROM blog_posts WHERE id=?').get(id).slug, status: 'rascunho' } });
   });
 };

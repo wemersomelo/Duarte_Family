@@ -307,6 +307,8 @@ function openDb(file) {
       id TEXT PRIMARY KEY, file TEXT NOT NULL, mini TEXT DEFAULT '', mime TEXT NOT NULL, created_by INTEGER, created_at TEXT NOT NULL
     );
   `);
+  // Capa sugerida em palavras (linha "capa:" do .md), enquanto não há foto de capa.
+  if (!cols('blog_posts').includes('cover_hint')) db.exec(`ALTER TABLE blog_posts ADD COLUMN cover_hint TEXT DEFAULT ''`);
   db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
   return db;
 }
