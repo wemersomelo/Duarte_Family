@@ -644,6 +644,29 @@ async function setupData() {
   await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
   assert.equal(await bw.evaluate(async () => (await (await fetch('/api/blog/posts')).json()).posts.find(p => p.title === 'Fotos da família').coverHint), 'Uma foto antiga da família na porta de casa', 'capa sugerida guardada no rascunho');
   await bw.evaluate(() => { window.confirm = window.__c0; });
+  // Fotos sugeridas no .md (Unsplash, Pexels...): a caixa mostra as opções; tocar escolhe; "Usar esta foto" baixa e põe com o crédito.
+  const fontes = require('http').createServer((q, r2) => r2.writeHead(200, { 'content-type': 'image/png' }).end(png)).listen(0);
+  process.env.BLOG_FONTE_TESTE = `http://127.0.0.1:${fontes.address().port}`;
+  await bw.locator('#bMdFile').setInputFiles({ name: 'sugeridas.md', mimeType: 'text/markdown', buffer: Buffer.from('---\ntítulo: "Cartórios antigos"\nresumo: "Onde ficam os livros."\ncapa: "Livro antigo | https://images.unsplash.com/capa1.jpg | https://images.pexels.com/capa2.jpg"\n---\n\nComeço.\n\n![Cartório. Foto: Ana / Unsplash](https://images.unsplash.com/a.jpg)\n![Cartório. Foto: Bia / Pexels](https://images.pexels.com/b.jpg)\n\nMeio.\n\n![Igreja. Foto: Wikimedia Commons](https://upload.wikimedia.org/c.jpg)\n') });
+  await bw.waitForFunction(() => document.querySelectorAll('#bVisual figure.bvaga').length === 2, null, { timeout: 8000 });
+  assert.equal(await bw.locator('#bVisual figure.bvaga').first().locator('.bopcao').count(), 2, 'duas opções no primeiro lugar');
+  await bw.waitForFunction(() => [...document.querySelectorAll('#bVisual .bopcao img')].every(i => i.complete && i.naturalWidth > 0), null, { timeout: 8000 });
+  assert.equal(await bw.locator('#bUsarTodas').textContent(), 'Usar as 2 fotos sugeridas');
+  assert.equal(await bw.locator('#bCapaDica .bcapaop').count(), 2, 'duas opções de capa');
+  await bw.locator('#bVisual figure.bvaga').first().locator('.bopcao').nth(1).click();
+  assert.equal(await bw.locator('#bVisual figure.bvaga').first().locator('.bvagaleg').textContent(), 'Cartório. Foto: Bia / Pexels', 'a legenda acompanha a opção');
+  await bw.locator('#bVisual figure.bvaga').first().locator('[data-usar]').click();
+  await bw.waitForFunction(() => document.querySelectorAll('#bVisual figure.bvaga').length === 1);
+  assert.match(await bw.locator('#bBody').inputValue(), /Começo\.\n\n!\[Cartório\. Foto: Bia \/ Pexels\]\(\/blog\/img\/[a-f0-9]{16}\)\n\nMeio\./, 'a escolhida entra com o crédito; a outra opção sai');
+  await bw.locator('#bUsarTodas').click();
+  await bw.waitForFunction(() => !document.querySelector('#bVisual figure.bvaga'));
+  assert.match(await bw.locator('#bBody').inputValue(), /!\[Igreja\. Foto: Wikimedia Commons\]\(\/blog\/img\/[a-f0-9]{16}\)/);
+  assert.ok(await bw.locator('#bUsarTodas').isHidden());
+  await bw.locator('#bCapaDica .bcapaop').nth(1).click();
+  await bw.waitForSelector('#bCapaFotos:not([hidden])');
+  assert.ok(await bw.locator('#bCapaDica').isHidden(), 'capa escolhida, a sugestão some');
+  await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
+  delete process.env.BLOG_FONTE_TESTE; fontes.close();
   // Sobre o autor: puxar da ficha só preenche; a prévia mostra o quadro; salvar põe no fim dos textos.
   await bw.locator('#aBox summary').click();
   await bw.locator('#aPuxar').click();

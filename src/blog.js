@@ -318,6 +318,52 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     return id;
   }
 
+  // ---------- fotos sugeridas (Unsplash, Pexels, Pixabay, Wikimedia Commons) ----------
+  // O texto pode trazer o endereço de fotos livres para cada lugar de foto. O editor mostra a foto por aqui (só o
+  // administrador) e, com "Usar esta foto", o servidor baixa e guarda como as outras fotos do blog (cópia limpa).
+  // Só endereços desses sites, só https, até 20 MB; redirecionamento só para esses mesmos sites.
+  const LIMITE = 20 * 1024 * 1024;
+  async function baixar(url) {
+    let u = String(url || '');
+    for (let i = 0; i < 4; i++) {
+      if (!T.FONTE.test(u)) throw new Error('Endereço de foto não permitido.');
+      // Nos testes: os sites de fotos são trocados por um servidor local (nada sai para a internet).
+      const destino = process.env.BLOG_FONTE_TESTE ? u.replace(/^https:\/\/[^/]+/, process.env.BLOG_FONTE_TESTE) : u;
+      const r = await fetch(destino, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'Dequem-blog/1.0 (+https://dequem.com.br/blog)', accept: 'image/*' } });
+      if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u).href; continue; }
+      if (!r.ok) throw new Error('O site da foto não respondeu. Tente de novo ou escolha outra.');
+      const tipo = String(r.headers.get('content-type') || '').split(';')[0].trim();
+      if (!/^image\/(jpeg|png|webp)$/.test(tipo)) throw new Error('Este endereço não é de uma foto.');
+      if (Number(r.headers.get('content-length') || 0) > LIMITE) throw new Error('Foto grande demais.');
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > LIMITE) throw new Error('Foto grande demais.');
+      return { buf, tipo };
+    }
+    throw new Error('O site da foto mandou para outro lugar.');
+  }
+  const previas = new Map(); // cópias pequenas das sugestões, para o editor não baixar de novo a cada vez
+  app.get('/api/blog/sugestao', needAdmin, async (req, res) => {
+    const url = String(req.query.url || '');
+    try {
+      let mini = previas.get(url);
+      if (!mini) {
+        const { buf } = await baixar(url);
+        mini = sharp ? await sharp(buf, { failOn: 'error' }).rotate().resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer() : buf;
+        if (previas.size > 200) previas.delete(previas.keys().next().value);
+        previas.set(url, mini);
+      }
+      res.set('Cache-Control', 'private, max-age=86400').type('jpg').send(mini);
+    } catch (e) { res.status(404).type('text/plain').send(e.message); }
+  });
+  app.post('/api/blog/sugestao', needAdmin, async (req, res) => {
+    try {
+      const { buf, tipo } = await baixar((req.body || {}).url);
+      const id = await guardaFoto(buf, tipo, req.user.id);
+      if (!id) return res.status(400).json({ error: 'Este arquivo não parece ser uma foto.' });
+      res.json({ id, url: imgUrl(id) });
+    } catch (e) { res.status(400).json({ error: e.message || 'Não foi possível baixar a foto.' }); }
+  });
+
   // ---------- sobre o autor ----------
   // Um quadro no fim de cada texto: foto, nome e um resumo. Público (vai para o Google), então só aparece o que o autor
   // escreveu e conferiu aqui. "Puxar da minha ficha" só SUGERE (nome e cidade natal, nada de datas nem de parentes).

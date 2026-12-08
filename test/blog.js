@@ -284,6 +284,36 @@ function client() {
   assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('bautor'), 'desligado some');
   db.prepare("UPDATE users SET person_id='' WHERE id=?").run(leoId);
 
+  // Fotos sugeridas: o servidor baixa só de Unsplash, Pexels, Pixabay e Wikimedia (aqui trocados por um servidor local).
+  const fotoPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const fontes = require('http').createServer((q, s2) => {
+    if (q.url === '/ok.png') return s2.writeHead(200, { 'content-type': 'image/png' }).end(fotoPng);
+    if (q.url === '/volta-boa') return s2.writeHead(302, { location: 'https://upload.wikimedia.org/ok.png' }).end();
+    if (q.url === '/volta-ruim') return s2.writeHead(302, { location: 'http://127.0.0.1:1/segredo' }).end();
+    s2.writeHead(200, { 'content-type': 'text/html' }).end('<html>');
+  }).listen(0);
+  process.env.BLOG_FONTE_TESTE = `http://127.0.0.1:${fontes.address().port}`;
+  assert.equal((await membro('POST', '/api/blog/sugestao', { url: 'https://images.unsplash.com/ok.png' })).status, 403, 'só o administrador');
+  r = await admin('POST', '/api/blog/sugestao', { url: 'https://images.unsplash.com/ok.png' });
+  assert.equal(r.status, 200); assert.match(r.data.url, /^\/blog\/img\/[a-f0-9]{16}$/, 'baixou e guardou como foto do blog');
+  assert.equal((await anon('GET', r.data.url)).status, 200);
+  assert.equal((await admin('POST', '/api/blog/sugestao', { url: 'https://images.pexels.com/volta-boa' })).status, 200, 'segue para outro site de fotos livres');
+  assert.match((await admin('POST', '/api/blog/sugestao', { url: 'https://images.pexels.com/volta-ruim' })).data.error, /não permitido/, 'não segue para outro lugar');
+  assert.match((await admin('POST', '/api/blog/sugestao', { url: 'https://exemplo.com/ok.png' })).data.error, /não permitido/, 'só os sites de fotos livres');
+  assert.match((await admin('POST', '/api/blog/sugestao', { url: 'https://cdn.pixabay.com/pagina' })).data.error, /não é de uma foto/);
+  const prev = await admin('GET', '/api/blog/sugestao?url=' + encodeURIComponent('https://images.unsplash.com/ok.png'));
+  assert.equal(prev.status, 200); assert.equal(prev.headers.get('content-type'), 'image/jpeg', 'prévia pequena para o editor');
+  assert.equal((await anon('GET', '/api/blog/sugestao?url=' + encodeURIComponent('https://images.unsplash.com/ok.png'))).status, 403, 'quem não entrou não usa o servidor para baixar');
+  delete process.env.BLOG_FONTE_TESTE; fontes.close();
+  // No texto: opções seguidas são um lugar só; no blog não aparecem; usar uma deixa só ela, com o crédito.
+  const op = 'Antes.\n\n![Cartório. Foto: Ana / Unsplash](https://images.unsplash.com/a.jpg)\n![Cartório. Foto: Bia / Pexels](https://images.pexels.com/b.jpg)\n\n![Igreja](foto)\n\n![Rua. Foto: Wikimedia Commons](https://upload.wikimedia.org/c.jpg)';
+  assert.equal(T.vagas(op), 3); assert.equal(T.sugeridas(op), 2);
+  assert.equal(T.html(op), '<p>Antes.</p>', 'sugestões não aparecem no blog');
+  assert.match(T.html(op, { vagas: true }), /2 fotos sugeridas.*data-url="https:\/\/images\.unsplash\.com\/a\.jpg".*data-url="https:\/\/images\.pexels\.com\/b\.jpg"/);
+  assert.equal(T.porFoto(op, 0, '/blog/img/0123456789abcdef', 'Cartório. Foto: Bia / Pexels'), 'Antes.\n\n![Cartório. Foto: Bia / Pexels](/blog/img/0123456789abcdef)\n\n![Igreja](foto)\n\n![Rua. Foto: Wikimedia Commons](https://upload.wikimedia.org/c.jpg)');
+  assert.equal(T.html('![x](https://exemplo.com/a.jpg)').includes('<img'), false, 'foto de outro site não vira foto');
+  assert.deepEqual(T.capaPartes('Livro antigo | https://images.unsplash.com/a.jpg | https://exemplo.com/b.jpg | https://cdn.pixabay.com/c.jpg'), { texto: 'Livro antigo', urls: ['https://images.unsplash.com/a.jpg', 'https://cdn.pixabay.com/c.jpg'] });
+
   // A página de entrada leva ao blog.
   assert.match((await anon('GET', '/')).data, /href="\/blog"/);
 

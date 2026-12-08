@@ -58,7 +58,10 @@
     $('#bCapaFotos').hidden = !cover; $('#bCapaArraste').hidden = !cover; $('#bCoverNone').hidden = !!cover; $('#bCoverRm').hidden = !cover;
     if (cover) { $('#bCoverImg').src = `/blog/img/${cover}?mini=1`; $('#bCapaFaixaImg').src = `/blog/img/${cover}?mini=1`; }
     enquadra();
-    $('#bCapaDica').hidden = !!cover || !capaDica; $('#bCapaDica').textContent = 'Sugestão de capa: ' + capaDica;
+    const cp = window.BlogTexto.capaPartes(capaDica);
+    $('#bCapaDica').hidden = !!cover || !capaDica;
+    $('#bCapaDica').innerHTML = (cp.texto ? `Sugestão de capa: ${esc(cp.texto)}` : 'Sugestão de capa:') + (cp.urls.length
+      ? `<span class="bcapaops">${cp.urls.map((u, i) => `<button type="button" class="bcapaop" data-capaurl="${esc(u)}" aria-label="Usar a opção ${i + 1} como capa"><img src="${esc(window.BlogTexto.sugestaoUrl(u))}" alt="" loading="lazy"><span>Usar como capa</span></button>`).join('')}</span>` : '');
     previa();
   }
   function estado() {
@@ -171,6 +174,8 @@
     $('#bCount').textContent = `${n} ${n === 1 ? 'palavra' : 'palavras'} · ${window.BlogTexto.minutos(body.value)} min de leitura`;
     const v = window.BlogTexto.vagas(body.value);
     $('#bVagas').textContent = v ? `· ${v === 1 ? 'Falta 1 foto' : `Faltam ${v} fotos`}` : '';
+    const sg = window.BlogTexto.sugeridas(body.value);
+    $('#bUsarTodas').hidden = !sg; $('#bUsarTodas').textContent = sg === 1 ? 'Usar a foto sugerida' : `Usar as ${sg} fotos sugeridas`;
   }
   // Como o texto aparece no Google e quando alguém compartilha o link (WhatsApp, Facebook).
   function previa() {
@@ -255,6 +260,21 @@
   let fotoSel = null;
   const fechaFoto = () => { if (fotoSel) fotoSel.classList.remove('bfotosel'); fotoSel = null; $('#bFotoBar').hidden = true; };
   vis.addEventListener('click', e => {
+    const op = e.target.closest('.bopcao');
+    if (op) { // escolher entre as fotos sugeridas
+      const fig = op.closest('figure'); fechaFoto();
+      fig.querySelectorAll('.bopcao').forEach(b => { b.classList.toggle('on', b === op); b.setAttribute('aria-pressed', b === op ? 'true' : 'false'); });
+      const leg = fig.querySelector('.bvagaleg'); if (leg) leg.textContent = op.getAttribute('data-leg');
+      return;
+    }
+    const usar = e.target.closest('[data-usar]');
+    if (usar) {
+      const fig = usar.closest('figure'), n = [...vis.querySelectorAll('figure.bvaga')].indexOf(fig); fechaFoto();
+      usar.disabled = true; usar.textContent = 'Baixando a foto...';
+      usarSugerida(n, opcaoEscolhida(fig)).then(() => { $('#bErr').textContent = ''; mostraNoVisual(); mexeu(); })
+        .catch(err => { $('#bErr').textContent = err.message; usar.disabled = false; usar.textContent = 'Usar esta foto'; });
+      return;
+    }
     const esc_ = e.target.closest('[data-escolher]');
     if (esc_) { fechaFoto(); vagaAlvo = [...vis.querySelectorAll('figure.bvaga')].indexOf(esc_.closest('figure')); $('#bVagaFile').click(); return; }
     const fig = e.target.closest('figure'); fechaFoto(); if (!fig) return;
@@ -320,14 +340,34 @@
   // Lugares de foto (caixas "Foto aqui", vindas do .md): cada foto escolhida vai para uma caixa, na ordem,
   // com a legenda que já estava escrita. A caixa vira foto de verdade no texto.
   let vagaAlvo = 0;
-  function trocaVaga(n, url) {
-    let k = -1;
-    const linhas = body.value.split('\n').map(l => {
-      const m = l.trim().match(/^!\[([^\]]*)\]\(foto\)$/i); if (!m || ++k !== n) return l;
-      return `![${m[1]}](${url})`;
-    });
-    if (k < n) return false;
-    body.value = linhas.join('\n'); return true;
+  // Foto do computador num lugar que tinha sugestões: a legenda fica, sem o crédito da foto sugerida ("Foto: Ana / Unsplash").
+  const semCredito = leg => String(leg || '').replace(/[.\s]*Foto:.*$/i, '').trim();
+  function trocaVaga(n, url, leg) {
+    const v = window.BlogTexto.listaVagas(body.value)[n]; if (!v) return false;
+    const novo = window.BlogTexto.porFoto(body.value, n, url, leg != null ? leg : v.opcoes.length ? semCredito(v.leg) : v.leg);
+    if (novo == null) return false;
+    body.value = novo; return true;
+  }
+  // Foto sugerida: o servidor baixa do site de fotos livres e guarda uma cópia; a legenda já leva o crédito.
+  const opcaoEscolhida = fig => fig && (fig.querySelector('.bopcao.on') || fig.querySelector('.bopcao'));
+  async function usarSugerida(n, opcao) {
+    if (visual) body.value = V.paraTexto(vis);
+    const url = opcao.getAttribute('data-url'), leg = opcao.getAttribute('data-leg');
+    const r = await api('/api/blog/sugestao', { method: 'POST', body: { url } });
+    if (visual) body.value = V.paraTexto(vis);
+    trocaVaga(n, r.url, leg);
+  }
+  async function usarTodas() {
+    if (visual) body.value = V.paraTexto(vis);
+    const figs = [...vis.querySelectorAll('figure.bvaga')], escolhas = figs.map(opcaoEscolhida);
+    const total = escolhas.filter(Boolean).length; let feitas = 0;
+    // de trás para a frente: os números dos lugares de cima não mudam
+    for (let i = figs.length - 1; i >= 0; i--) {
+      if (!escolhas[i]) continue;
+      $('#bErr').textContent = `Baixando as fotos sugeridas (${++feitas} de ${total})...`;
+      try { await usarSugerida(i, escolhas[i]); } catch (err) { $('#bErr').textContent = err.message; mostraNoVisual(); mexeu(); return; }
+    }
+    $('#bErr').textContent = ''; mostraNoVisual(); mexeu();
   }
   async function encherVagas(arquivos, comeco = 0) {
     if (visual) body.value = V.paraTexto(vis);
@@ -367,6 +407,13 @@
     $('#bErr').textContent = 'Enviando a foto...';
     try { cover = (await enviarFoto(file)).id; foco = ''; $('#bErr').textContent = ''; mostraCapa(); mexeu(); } catch (err) { $('#bErr').textContent = err.message; }
   });
+  $('#bCapaDica').addEventListener('click', async e => {
+    const b = e.target.closest('[data-capaurl]'); if (!b) return;
+    $('#bErr').textContent = 'Baixando a foto de capa...';
+    try { cover = (await api('/api/blog/sugestao', { method: 'POST', body: { url: b.getAttribute('data-capaurl') } })).id; foco = ''; $('#bErr').textContent = ''; mostraCapa(); mexeu(); }
+    catch (err) { $('#bErr').textContent = err.message; }
+  });
+  $('#bUsarTodas').addEventListener('click', usarTodas);
   $('#bCoverRm').addEventListener('click', () => { cover = ''; foco = ''; mostraCapa(); mexeu(); });
   // Arrastar a capa para enquadrar: a foto anda junto com o dedo, até a borda dela.
   // A moldura da lista (16:10) é a que se arrasta; a do alto do texto (16:9) acompanha.
