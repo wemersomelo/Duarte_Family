@@ -190,9 +190,9 @@ ${todos.length ? `<ol class="bcomlista">${lista}</ol>` : '<p class="note">Ainda 
 </article>`).join('\n')}</div>` : '<p class="bnone">Os primeiros textos estão sendo escritos. Volte daqui a pouco.</p>';
     publico(res).type('html').send(pagina({
       req, title: 'Blog do Dequem · Dicas de genealogia', canonical: '',
-      desc: 'Dicas simples para montar a árvore da sua família e pesquisar os antepassados: conversar com os mais velhos, achar certidões, registros de igreja e imigração.',
+      desc: 'Do “ocê é fi dequem?” à árvore da família: dicas, documentos e histórias para encontrar seus antepassados e guardar a memória de quem veio antes.',
       body: `<section class="bhead"><h1>Blog do Dequem ${sayBtn('Ouvir')}</h1>
-<p class="lplead">Como montar a árvore da família e pesquisar os antepassados, passo a passo, do jeito simples.</p></section>
+<p class="lplead">Do “ocê é fi dequem?” à árvore da família: dicas, documentos e histórias para encontrar seus antepassados e guardar a memória de quem veio antes.</p></section>
 ${lista}
 <section class="lpstory bcta"><h2>Comece a árvore da sua família</h2><p>O Dequem guarda as prosas dos mais velhos numa árvore da família, com fotos e lembranças. Cada família tem o seu livro, fechado.</p><p><a class="btn primary lpcta" href="${M(req)}/#pedir">Quero a árvore da minha família</a></p></section>`
     }));
