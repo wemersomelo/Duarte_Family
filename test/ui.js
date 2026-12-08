@@ -716,18 +716,28 @@ async function setupData() {
   // Partilhar e comentar no celular: o comentário aparece na hora; responder fica embaixo; denunciar avisa o administrador.
   assert.ok(await bl.locator('.bpartilha a:has-text("WhatsApp")').isVisible(), 'botão do WhatsApp');
   bl.on('dialog', d => d.accept());
-  await bl.locator('.bcomform [name=nome]').fill('Dona Lia');
+  // Comentar é só para quem tem conta num livro: entra com o e-mail da conta e o código que chega.
+  assert.match(await bl.locator('[data-leitor]').textContent(), /Comece o livro da sua família/, 'convite para quem não tem conta');
+  db.prepare("INSERT INTO users(name,email,pass_hash,role,active,created_at) VALUES('Dona Lia','lia@ex.com','x','member',1,?)").run(new Date().toISOString());
+  await bl.locator('[data-leitor] [name=email]').fill('lia@ex.com');
+  await bl.locator('[data-leitor] [data-passo="1"] button').click();
+  await bl.waitForSelector('[data-leitor] [name=codigo]', { state: 'visible' });
+  const mail = require('../src/mail');
+  let cod; for (let t = 0; t < 100 && !cod; t++) { const m = mail.sent.find(x => x.to === 'lia@ex.com'); cod = m && m.text.match(/\b(\d{6})\b/)[1]; if (!cod) await new Promise(ok => setTimeout(ok, 30)); }
+  await bl.locator('[data-leitor] [name=codigo]').fill(cod);
+  await bl.locator('[data-leitor] [data-passo="2"] button[type=submit]').click();
+  await bl.waitForSelector('.bcomcomo');
+  assert.match(await bl.locator('.bcomcomo').textContent(), /Comentando como Dona Lia/);
   await bl.locator('.bcomform [name=texto]').fill('Minha vó contava essa história.');
   await bl.locator('.bcomform button[type=submit]').click();
   await bl.waitForSelector('.bcomlista [data-responder]');
   assert.match(await bl.locator('.bcomlista').textContent(), /Dona Lia.*Minha vó contava essa história\./s, 'aparece na hora');
   await bl.locator('.bcomlista [data-responder]').first().click();
   assert.ok(await bl.locator('[data-aresp]').isVisible(), 'mostra a quem está respondendo');
-  await bl.locator('.bcomform [name=nome]').fill('Zeca');
   await bl.locator('.bcomform [name=texto]').fill('A minha também.');
   await bl.locator('.bcomform button[type=submit]').click();
   await bl.waitForSelector('.bcomresp li');
-  assert.match(await bl.locator('.bcomresp').textContent(), /Zeca.*A minha também\./s, 'resposta embaixo do comentário');
+  assert.match(await bl.locator('.bcomresp').textContent(), /Dona Lia.*A minha também\./s, 'resposta embaixo do comentário');
   assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'comentários sem rolagem para o lado no celular');
   await bl.locator('.bcomresp [data-denunciar]').click();
   await bl.waitForFunction(() => document.querySelector('.bcomresp [data-denunciar]').disabled);

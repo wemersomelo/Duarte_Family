@@ -735,6 +735,8 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bcomresp li{border-bottom:0;padding:8px 0}
 .bcomaresp{padding:8px 12px;border-radius:8px;background:var(--soft)}
 .bcomform{max-width:36rem}
+.bcomentrar{padding:14px 16px;border:1px solid var(--line);border-radius:10px}
+.bcomcomo{margin:0 0 8px}
 .bcomform .f{display:block;margin-bottom:10px}
 .bcomform input,.bcomform textarea{width:100%;box-sizing:border-box}
 .bhp{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden}

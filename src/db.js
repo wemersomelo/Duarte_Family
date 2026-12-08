@@ -320,6 +320,16 @@ function openDb(file) {
   // Capa sugerida em palavras (linha "capa:" do .md), enquanto não há foto de capa.
   // Enquadramento da capa: "x y" em porcentagem (o ponto da foto que o corte guarda). Vazio: o meio.
   if (!cols('blog_posts').includes('cover_focus')) db.exec(`ALTER TABLE blog_posts ADD COLUMN cover_focus TEXT DEFAULT ''`);
+  if (!cols('blog_comentarios').includes('leitor_id')) db.exec(`ALTER TABLE blog_comentarios ADD COLUMN leitor_id INTEGER`);
+  // Quem comenta no blog: só quem tem conta num livro (o principal ou um livro por código; escolha do Leo, para
+  // incentivar a começar o livro). Entra no blog com o e-mail da conta e um código. O e-mail só o administrador vê.
+  // livro: código do livro da conta ('' = principal). bloqueado=1: não comenta mais com esse e-mail.
+  db.exec(`CREATE TABLE IF NOT EXISTS blog_leitores (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, nome TEXT NOT NULL, user_id INTEGER,
+      bloqueado INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, last_at TEXT);
+    CREATE TABLE IF NOT EXISTS blog_sessoes (token TEXT PRIMARY KEY, leitor_id INTEGER NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS blog_codigos (email TEXT PRIMARY KEY, nome TEXT NOT NULL, code_hash TEXT NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);`);
+  if (!cols('blog_leitores').includes('livro')) db.exec(`ALTER TABLE blog_leitores ADD COLUMN livro TEXT DEFAULT ''`);
   if (!cols('blog_comentarios').includes('parent_id')) db.exec(`ALTER TABLE blog_comentarios ADD COLUMN parent_id INTEGER`);
   if (!cols('blog_comentarios').includes('denuncias')) db.exec(`ALTER TABLE blog_comentarios ADD COLUMN denuncias INTEGER NOT NULL DEFAULT 0`);
   if (!cols('blog_comentarios').includes('motivo')) db.exec(`ALTER TABLE blog_comentarios ADD COLUMN motivo TEXT DEFAULT ''`);

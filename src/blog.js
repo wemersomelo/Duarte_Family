@@ -160,16 +160,35 @@ ${body}
     }).join('');
     return `<section class="bcomentarios" id="comentarios" aria-labelledby="bComTit"><h2 id="bComTit">${todos.length ? `Comentários (${todos.length})` : 'Comentários'}</h2>
 ${todos.length ? `<ol class="bcomlista">${lista}</ol>` : '<p class="note">Ainda não tem comentário. Conte o que achou, ou uma história da sua família.</p>'}
-<form class="bcomform" data-comentar="${p.id}">
+${(() => {
+  const l = leitorDe(req);
+  if (l && l.bloqueado) return '<p class="note">Esta conta não pode mais comentar no blog.</p>';
+  if (!l) return `<form class="bcomform bcomentrar" data-leitor>
+  <p><b>Para comentar, entre com a sua conta.</b> Comentar é para quem tem o livro da família no Dequem. Ainda não tem? <a href="${M(req)}/comecar">Comece o livro da sua família</a>: é de graça.</p>
+  <div data-passo="1">
+    <label class="f">E-mail da sua conta<input name="email" type="email" maxlength="160" autocomplete="email" inputmode="email"></label>
+    <label class="bhp" aria-hidden="true">Não preencha<input name="site" tabindex="-1" autocomplete="off"></label>
+    <p><button type="submit" class="primary">Receber o código</button></p>
+  </div>
+  <div data-passo="2" hidden>
+    <p>Se <b data-leitoremail></b> tem conta num livro, o código de 6 números chega em instantes. Confira também a caixa de spam.</p>
+    <label class="f">Código<input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+    <p><button type="submit" class="primary">Entrar</button> <button type="button" class="link" data-outroemail>usar outro e-mail</button></p>
+  </div>
+  <p class="note">Tolerância zero com discriminação e racismo. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
+  <p class="err" role="alert" data-comerro></p>
+</form>`;
+  return `<form class="bcomform" data-comentar="${p.id}">
   <p class="bcomaresp" data-aresp hidden>Respondendo a <b data-arespnome></b>. <button type="button" class="link" data-semresp>não responder</button></p>
   <input type="hidden" name="parent" value="">
-  <label class="f">Seu nome<input name="nome" maxlength="80" required autocomplete="name"></label>
+  <p class="bcomcomo">Comentando como <b>${esc(l.nome)}</b>. <button type="button" class="link" data-leitorsair>sair</button></p>
   <label class="f">Comentário<textarea name="texto" rows="4" maxlength="2000" required></textarea></label>
   <label class="bhp" aria-hidden="true">Não preencha<input name="site" tabindex="-1" autocomplete="off"></label>
   <p class="note">Seu nome e o comentário aparecem na hora, abertos para todos. Tolerância zero com discriminação e racismo: o comentário é retirado, e racismo é crime no Brasil. Não escreva telefone, endereço nem dados de pessoas vivas. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
   <p class="err" role="alert" data-comerro></p>
   <p><button type="submit" class="primary">Enviar comentário</button></p>
-</form></section>`;
+</form>`;
+})()}</section>`;
   }
   function sobreAutor(p) {
     const a = autorDe(p.author_id);
@@ -366,6 +385,102 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     return id;
   }
 
+  // ---------- quem comenta: só quem tem conta num livro ----------
+  // Escolha do Leo: comentar é para quem tem conta num livro de família (o principal ou um livro por código), para
+  // incentivar a começar o livro. No blog a pessoa entra com o e-mail da conta e um código de 6 números (10 min,
+  // 5 tentativas); o cookie "leitor" vale só no blog e não abre livro nenhum. Entrado no site principal, comenta direto.
+  const mail = require('./mail'), BRAND = require('./brand');
+  const hash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+  const LEITOR_DIAS = 180;
+  const lerCookie = (req, nome) => { const m = String(req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + nome + '=([^;]+)')); return m ? decodeURIComponent(m[1]) : ''; };
+  function leitorDe(req) {
+    if (req._leitor !== undefined) return req._leitor;
+    let l = null;
+    const tk = lerCookie(req, 'leitor');
+    if (tk) l = db.prepare('SELECT l.* FROM blog_sessoes s JOIN blog_leitores l ON l.id=s.leitor_id WHERE s.token=? AND s.expires>?').get(hash(tk), Date.now()) || null;
+    if (!l && req.user && req.user.email) {
+      const email = String(req.user.email).toLowerCase();
+      l = db.prepare('SELECT * FROM blog_leitores WHERE email=?').get(email);
+      if (!l) { db.prepare('INSERT INTO blog_leitores(email,nome,user_id,created_at) VALUES(?,?,?,?)').run(email, String(req.user.name || 'Família').slice(0, 80), req.user.id, now()); l = db.prepare('SELECT * FROM blog_leitores WHERE email=?').get(email); }
+    }
+    return (req._leitor = l);
+  }
+  // A conta com esse e-mail: primeiro no livro principal, depois nos livros por código (cada um tem o seu banco).
+  function contaDoEmail(email) {
+    const u = db.prepare('SELECT id,name FROM users WHERE email=? AND active=1').get(email);
+    if (u) return { nome: u.name, userId: u.id, livro: '' };
+    let livros = [];
+    try { livros = db.prepare("SELECT code FROM books WHERE status='active'").all(); } catch {}
+    for (const b of livros) {
+      const f = path.join(dataDir, 'livros-codigo', b.code, 'arvore.db');
+      if (!fs.existsSync(f)) continue;
+      let ldb;
+      try {
+        ldb = new (require('better-sqlite3'))(f, { readonly: true, fileMustExist: true });
+        const x = ldb.prepare('SELECT name FROM users WHERE email=? AND active=1').get(email);
+        if (x) return { nome: x.name, userId: null, livro: b.code };
+      } catch { /* livro sem banco ainda */ } finally { if (ldb) ldb.close(); }
+    }
+    return null;
+  }
+  const pedidos = new Map(); // limite de códigos por endereço de internet (só na memória)
+  const muitos = (chave, n) => { const agora = Date.now(), v = (pedidos.get(chave) || []).filter(t => agora - t < 15 * 60e3); if (v.length >= n) return true; v.push(agora); pedidos.set(chave, v); if (pedidos.size > 5000) pedidos.clear(); return false; };
+  app.get('/api/blog/leitor', (req, res) => { const l = leitorDe(req); res.json({ leitor: l && !l.bloqueado ? { nome: l.nome } : null }); });
+  app.post('/api/blog/leitor/codigo', (req, res) => {
+    const b = req.body || {}, email = String(b.email || '').trim().toLowerCase();
+    if (b.site) return res.json({ ok: true });
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 160) return res.status(400).json({ error: 'Confira o e-mail.' });
+    if (!mail.configured()) return res.status(503).json({ error: 'O envio de e-mail não está funcionando agora. Tente mais tarde.' });
+    if (muitos('ip|' + req.ip, 10) || muitos('em|' + email, 3)) return res.status(429).json({ error: 'Muitos pedidos. Espere 15 minutos.' });
+    // A resposta é a mesma, tenha ou não conta, para ninguém descobrir quem está cadastrado.
+    const conta = contaDoEmail(email), ant = db.prepare('SELECT created_at FROM blog_codigos WHERE email=?').get(email);
+    if (conta && !(ant && Date.now() - ant.created_at < 60e3)) { // no máximo um código por minuto
+      const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+      db.prepare('INSERT INTO blog_codigos(email,nome,code_hash,expires,tries,created_at) VALUES(?,?,?,?,0,?) ON CONFLICT(email) DO UPDATE SET nome=excluded.nome, code_hash=excluded.code_hash, expires=excluded.expires, tries=0, created_at=excluded.created_at')
+        .run(email, String(conta.nome || '').slice(0, 80), hash(code), Date.now() + 10 * 60e3, Date.now());
+      mail.send(email, `${BRAND.name}: seu código para comentar no blog é ${code}`, `Olá, ${conta.nome}!\n\nSeu código para comentar no blog do ${BRAND.name} é:\n\n${code}\n\nEle vale 10 minutos. Se não foi você que pediu, ignore este e-mail.\n\nNo blog aparece só o seu nome. Tolerância zero com discriminação e racismo.`);
+    }
+    res.json({ ok: true });
+  });
+  app.post('/api/blog/leitor/entrar', (req, res) => {
+    const email = String((req.body || {}).email || '').trim().toLowerCase(), code = String((req.body || {}).codigo || '').replace(/\D/g, '');
+    if (muitos('ent|' + req.ip, 20)) return res.status(429).json({ error: 'Muitas tentativas. Espere 15 minutos.' });
+    const row = db.prepare('SELECT * FROM blog_codigos WHERE email=?').get(email);
+    if (!row || row.expires < Date.now() || row.tries >= 5) { if (row) db.prepare('DELETE FROM blog_codigos WHERE email=?').run(email); return res.status(401).json({ error: 'Código vencido. Peça outro.' }); }
+    if (code.length !== 6 || !crypto.timingSafeEqual(Buffer.from(hash(code)), Buffer.from(row.code_hash))) {
+      db.prepare('UPDATE blog_codigos SET tries=tries+1 WHERE email=?').run(email);
+      return res.status(401).json({ error: row.tries + 1 >= 5 ? 'Código errado. Peça outro.' : 'Código errado. Confira o e-mail e tente de novo.' });
+    }
+    db.prepare('DELETE FROM blog_codigos WHERE email=?').run(email);
+    const conta = contaDoEmail(email);
+    if (!conta) return res.status(401).json({ error: 'Não achamos uma conta com esse e-mail.' });
+    let l = db.prepare('SELECT * FROM blog_leitores WHERE email=?').get(email);
+    if (!l) l = db.prepare('SELECT * FROM blog_leitores WHERE id=?').get(db.prepare('INSERT INTO blog_leitores(email,nome,user_id,livro,created_at,last_at) VALUES(?,?,?,?,?,?)').run(email, conta.nome, conta.userId, conta.livro, now(), now()).lastInsertRowid);
+    else db.prepare('UPDATE blog_leitores SET nome=?, user_id=?, livro=?, last_at=? WHERE id=?').run(conta.nome, conta.userId, conta.livro, now(), l.id);
+    if (l.bloqueado) return res.status(403).json({ error: 'Esta conta não pode mais comentar no blog.' });
+    const tk = crypto.randomBytes(32).toString('hex');
+    db.prepare('INSERT INTO blog_sessoes(token,leitor_id,expires) VALUES(?,?,?)').run(hash(tk), l.id, Date.now() + LEITOR_DIAS * 864e5);
+    db.prepare('DELETE FROM blog_sessoes WHERE expires<?').run(Date.now());
+    res.setHeader('Set-Cookie', `leitor=${tk}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${LEITOR_DIAS * 86400}${secure() ? '; Secure' : ''}`);
+    res.json({ ok: true });
+  });
+  app.post('/api/blog/leitor/sair', (req, res) => {
+    const tk = lerCookie(req, 'leitor'); if (tk) db.prepare('DELETE FROM blog_sessoes WHERE token=?').run(hash(tk));
+    res.setHeader('Set-Cookie', `leitor=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure() ? '; Secure' : ''}`);
+    res.json({ ok: true });
+  });
+  // Bloquear: a pessoa não comenta mais com esse e-mail, e todos os comentários dela saem do blog (ficam guardados).
+  app.post('/api/blog/leitores/:id/bloquear', needAdmin, (req, res) => {
+    const l = db.prepare('SELECT * FROM blog_leitores WHERE id=?').get(Number(req.params.id) || 0);
+    if (!l) return res.status(404).json({ error: 'Não encontrado.' });
+    if (l.user_id && db.prepare("SELECT 1 FROM users WHERE id=? AND role='admin'").get(l.user_id)) return res.status(400).json({ error: 'Não dá para bloquear um administrador.' });
+    db.prepare('UPDATE blog_leitores SET bloqueado=1 WHERE id=?').run(l.id);
+    db.prepare('DELETE FROM blog_sessoes WHERE leitor_id=?').run(l.id);
+    db.prepare("UPDATE blog_comentarios SET status='apagado', motivo='bloqueado' WHERE leitor_id=? AND status<>'apagado'").run(l.id);
+    log(req, 'bloqueou leitor do blog', 'leitor ' + l.id, { nome: l.nome });
+    res.json({ ok: true });
+  });
+
   // ---------- comentários ----------
   const vezes = new Map(); // limite por endereço de internet: 5 comentários a cada 15 minutos (só na memória)
   const denunciou = new Map(); // a mesma pessoa não denuncia o mesmo comentário duas vezes (só na memória)
@@ -379,8 +494,12 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     if (b.site) return res.json({ ok: true, publicado: true }); // robô: finge que deu certo
     const p = db.prepare("SELECT id,title FROM blog_posts WHERE id=? AND status='publicado'").get(Number(b.post) || 0);
     if (!p) return res.status(404).json({ error: 'Texto não encontrado.' });
-    const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80), texto = String(b.texto || '').replace(/\r\n?/g, '\n').trim().slice(0, 2000);
-    if (!nome || !texto) return res.status(400).json({ error: 'Escreva o seu nome e o comentário.' });
+    const l = leitorDe(req);
+    if (!l) return res.status(401).json({ error: 'Para comentar, entre com seu e-mail.' });
+    if (l.bloqueado) return res.status(403).json({ error: 'Esta conta não pode mais comentar no blog.' });
+    if (!(req.user && req.user.email && String(req.user.email).toLowerCase() === l.email) && !contaDoEmail(l.email)) return res.status(401).json({ error: 'Para comentar, entre com a sua conta.' });
+    const nome = l.nome, texto = String(b.texto || '').replace(/\r\n?/g, '\n').trim().slice(0, 2000);
+    if (!texto) return res.status(400).json({ error: 'Escreva o comentário.' });
     if ((texto.match(/https?:\/\//g) || []).length > 2) return res.status(400).json({ error: 'Muitos links no comentário.' });
     // Resposta: sempre presa ao comentário de cima (um nível só).
     let pai = null;
@@ -391,7 +510,7 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     }
     if (!limite(ip, 5)) return res.status(429).json({ error: 'Muitos comentários seguidos. Espere um pouco.' });
     const susp = suspeita(nome + ' ' + texto);
-    db.prepare('INSERT INTO blog_comentarios(post_id,parent_id,nome,texto,status,motivo,created_at) VALUES(?,?,?,?,?,?,?)').run(p.id, pai, nome, texto, susp ? 'pendente' : 'aprovado', susp ? 'palavra suspeita' : '', now());
+    db.prepare('INSERT INTO blog_comentarios(post_id,parent_id,leitor_id,nome,texto,status,motivo,created_at) VALUES(?,?,?,?,?,?,?,?)').run(p.id, pai, l.id, nome, texto, susp ? 'pendente' : 'aprovado', susp ? 'palavra suspeita' : '', now());
     avisaAdmin(susp ? `${nome} comentou no blog, em "${p.title}", com palavra que pode ser ofensa. O comentário está escondido: abra "Escrever no blog" para mostrar ou apagar.`
       : `${nome} ${pai ? 'respondeu um comentário' : 'comentou'} no blog, em "${p.title}". Se tiver preconceito ou ofensa, apague em "Escrever no blog".`);
     res.json({ ok: true, publicado: !susp });
@@ -408,7 +527,7 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     res.json({ ok: true });
   });
   app.get('/api/blog/comentarios', needAdmin, (req, res) => {
-    res.json({ comentarios: db.prepare("SELECT c.id,c.parent_id parentId,c.nome,c.texto,c.status,c.denuncias,c.motivo,c.created_at createdAt,p.title,p.slug FROM blog_comentarios c JOIN blog_posts p ON p.id=c.post_id WHERE c.status<>'apagado' ORDER BY (c.status='pendente' OR c.denuncias>0) DESC, c.id DESC LIMIT 200").all() });
+    res.json({ comentarios: db.prepare("SELECT c.id,c.parent_id parentId,c.nome,c.texto,c.status,c.denuncias,c.motivo,c.created_at createdAt,p.title,p.slug,l.id leitorId,l.email,l.bloqueado FROM blog_comentarios c JOIN blog_posts p ON p.id=c.post_id LEFT JOIN blog_leitores l ON l.id=c.leitor_id WHERE c.status<>'apagado' ORDER BY (c.status='pendente' OR c.denuncias>0) DESC, c.id DESC LIMIT 200").all() });
   });
   app.post('/api/blog/comentarios/:id/:acao(aprovar|apagar)', needAdmin, (req, res) => {
     const c = db.prepare('SELECT * FROM blog_comentarios WHERE id=?').get(Number(req.params.id));

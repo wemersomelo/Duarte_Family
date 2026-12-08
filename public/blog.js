@@ -18,11 +18,12 @@
   document.addEventListener('click', async e => {
     const f = document.querySelector('[data-comentar]');
     const r = e.target.closest('[data-responder]');
+    if (r && !f) { const lf = document.querySelector('[data-leitor]'); if (lf) { lf.scrollIntoView({ block: 'center' }); lf.elements.email.focus(); } return; }
     if (r && f) {
       f.elements.parent.value = r.getAttribute('data-responder');
       f.querySelector('[data-arespnome]').textContent = r.getAttribute('data-nome');
       f.querySelector('[data-aresp]').hidden = false;
-      f.scrollIntoView({ block: 'center' }); f.elements.nome.value ? f.elements.texto.focus() : f.elements.nome.focus(); return;
+      f.scrollIntoView({ block: 'center' }); f.elements.texto.focus(); return;
     }
     if (e.target.closest('[data-semresp]') && f) { f.elements.parent.value = ''; f.querySelector('[data-aresp]').hidden = true; return; }
     const d = e.target.closest('[data-denunciar]');
@@ -32,6 +33,28 @@
       d.textContent = 'Denunciado. Obrigado'; d.disabled = true;
     }
   });
+  // Entrar para comentar (só quem tem conta num livro): e-mail da conta, depois o código de 6 números que chega no e-mail.
+  const post = (url, dados) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(dados || {}) })
+    .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Não foi possível. Tente de novo.'); return d; });
+  const volta = () => { history.replaceState(null, '', '#comentarios'); location.reload(); };
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-leitor]'); if (!f) return;
+    e.preventDefault();
+    const erro = f.querySelector('[data-comerro]'), passo2 = !f.querySelector('[data-passo="2"]').hidden, btn = f.querySelector(`[data-passo="${passo2 ? 2 : 1}"] button[type=submit]`);
+    erro.textContent = ''; btn.disabled = true;
+    try {
+      if (!passo2) {
+        await post('/api/blog/leitor/codigo', { email: f.elements.email.value, site: f.elements.site.value });
+        f.querySelector('[data-leitoremail]').textContent = f.elements.email.value.trim();
+        f.querySelector('[data-passo="1"]').hidden = true; f.querySelector('[data-passo="2"]').hidden = false; f.elements.codigo.focus();
+      } else { await post('/api/blog/leitor/entrar', { email: f.elements.email.value, codigo: f.elements.codigo.value }); volta(); }
+    } catch (err) { erro.textContent = err.message; }
+    btn.disabled = false;
+  });
+  document.addEventListener('click', async e => {
+    if (e.target.closest('[data-outroemail]')) { const f = e.target.closest('[data-leitor]'); f.querySelector('[data-passo="1"]').hidden = false; f.querySelector('[data-passo="2"]').hidden = true; f.elements.codigo.value = ''; return; }
+    if (e.target.closest('[data-leitorsair]')) { try { await post('/api/blog/leitor/sair'); } catch {} volta(); }
+  });
   // Comentário: aparece na hora (ou, com palavra suspeita, depois que o autor ler).
   document.addEventListener('submit', async e => {
     const f = e.target.closest('[data-comentar]'); if (!f) return;
@@ -39,10 +62,10 @@
     const erro = f.querySelector('[data-comerro]'), btn = f.querySelector('button[type=submit]');
     erro.textContent = ''; btn.disabled = true;
     try {
-      const r = await fetch('/api/blog/comentar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: f.getAttribute('data-comentar'), parent: f.elements.parent.value, nome: f.elements.nome.value, texto: f.elements.texto.value, site: f.elements.site.value }) });
+      const r = await fetch('/api/blog/comentar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: f.getAttribute('data-comentar'), parent: f.elements.parent.value, texto: f.elements.texto.value, site: f.elements.site.value }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'Não foi possível enviar. Tente de novo.');
-      if (d.publicado) { history.replaceState(null, '', '#comentarios'); location.reload(); return; }
+      if (d.publicado) { volta(); return; }
       f.outerHTML = '<p class="bcomok" role="status"><b>Obrigado!</b> Seu comentário chegou. Ele aparece aqui depois que o autor ler.</p>';
     } catch (err) { erro.textContent = err.message; btn.disabled = false; }
   });

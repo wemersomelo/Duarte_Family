@@ -455,11 +455,17 @@
       $('#cTit').textContent = ver ? `Comentários: ${ver} para olhar` : 'Comentários';
       if (ver) $('#cBox').open = true;
       const selo = c => c.status === 'pendente' ? ` <span class="bbadge rascunho">Escondido${c.motivo ? ': ' + esc(c.motivo) : ''}</span>` : c.denuncias ? ` <span class="bbadge rascunho">${c.denuncias} ${c.denuncias === 1 ? 'denúncia' : 'denúncias'}</span>` : ' <span class="bbadge publicado">No blog</span>';
-      $('#cList').innerHTML = cs.length ? cs.map(c => `<li><p><b>${esc(c.nome)}</b>${c.parentId ? ' (resposta)' : ''} em <a href="/blog/${esc(c.slug)}#c${c.id}" target="_blank" rel="noopener">${esc(c.title)}</a> <small>${esc(dataCurta(c.createdAt))}</small>${selo(c)}</p>${esc(c.texto).split(/\n+/).map(x => `<p>${x}</p>`).join('')}<p class="actions">${c.status === 'pendente' || c.denuncias ? `<button type="button" class="primary" data-com="aprovar" data-id="${c.id}">${c.status === 'pendente' ? 'Mostrar no blog' : 'Está tudo bem'}</button>` : ''}<button type="button" class="danger" data-com="apagar" data-id="${c.id}">Apagar</button></p></li>`).join('')
+      $('#cList').innerHTML = cs.length ? cs.map(c => `<li><p><b>${esc(c.nome)}</b>${c.parentId ? ' (resposta)' : ''} em <a href="/blog/${esc(c.slug)}#c${c.id}" target="_blank" rel="noopener">${esc(c.title)}</a> <small>${esc(dataCurta(c.createdAt))}</small>${selo(c)}</p>${esc(c.texto).split(/\n+/).map(x => `<p>${x}</p>`).join('')}<p class="actions">${c.status === 'pendente' || c.denuncias ? `<button type="button" class="primary" data-com="aprovar" data-id="${c.id}">${c.status === 'pendente' ? 'Mostrar no blog' : 'Está tudo bem'}</button>` : ''}<button type="button" class="danger" data-com="apagar" data-id="${c.id}">Apagar</button>${c.leitorId && !c.bloqueado ? `<button type="button" class="danger" data-bloquear="${c.leitorId}" data-nome="${esc(c.nome)}">Bloquear quem escreveu</button>` : ''}</p>${c.email ? `<p class="note">E-mail (só você vê): ${esc(c.email)}${c.bloqueado ? ' · bloqueado' : ''}</p>` : ''}</li>`).join('')
         : '<li class="note">Nenhum comentário ainda.</li>';
     } catch {}
   }
   $('#cList').addEventListener('click', async e => {
+    const k = e.target.closest('[data-bloquear]');
+    if (k) {
+      if (!confirm(`Bloquear ${k.dataset.nome}? A pessoa não comenta mais com esse e-mail, e todos os comentários dela saem do blog (ficam guardados).`)) return;
+      try { await api(`/api/blog/leitores/${k.dataset.bloquear}/bloquear`, { method: 'POST' }); comentarios(); } catch (err) { alert(err.message); }
+      return;
+    }
     const b = e.target.closest('[data-com]'); if (!b) return;
     if (b.dataset.com === 'apagar' && !confirm('Apagar este comentário? Ele sai do blog.')) return;
     try { await api(`/api/blog/comentarios/${b.dataset.id}/${b.dataset.com}`, { method: 'POST' }); comentarios(); } catch (err) { alert(err.message); }
