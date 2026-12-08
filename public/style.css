@@ -691,3 +691,15 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .btext .bfotos figure{margin:0}
 .btext .bfotos figcaption{font-size:14px}
 @media (max-width:600px){.btext .bfotos.n3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Sobre o autor: no fim de cada texto do blog. */
+.bautor{display:flex;gap:18px;align-items:flex-start;margin:32px 0 8px;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.bautor img{width:96px;height:96px;border-radius:50%;object-fit:cover;flex:none;background:var(--soft)}
+.bautor h2{font-size:21px;margin:0 0 6px}
+.bautor p{margin:0 0 8px;line-height:1.6}
+.bautor .bautorkicker{font:600 12px var(--sans);letter-spacing:.15em;text-transform:uppercase;color:var(--mute);margin:0 0 2px}
+@media (max-width:480px){.bautor{flex-direction:column;align-items:center;text-align:center}}
+.bautorbox{margin:0 0 24px;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.bautorbox summary{font-weight:600;cursor:pointer;min-height:32px}
+.bautorfoto{display:block;width:96px;height:96px;border-radius:50%;object-fit:cover;margin:4px 0}
+.bcheck{display:flex;align-items:center;gap:8px;margin:8px 0}
+.bcheck input{width:22px;height:22px;accent-color:var(--accent)}

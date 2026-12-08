@@ -131,6 +131,11 @@ ${body}
 
   // Enquadramento da capa escolhido ao escrever (arrastando a foto): o corte guarda esse ponto.
   const posicao = p => { const f = foco(p.cover_focus); return f ? ` style="object-position:${f.replace(' ', '% ')}%"` : ''; };
+  function sobreAutor(p) {
+    const a = autorDe(p.author_id);
+    if (!a || !a.mostrar || !a.nome) return '';
+    return `<aside class="bautor" aria-label="Sobre o autor">${a.foto ? `<img src="${miniUrl(a.foto)}" alt="${esc(a.nome)}" loading="lazy">` : ''}<div><p class="bautorkicker">Sobre o autor</p><h2>${esc(a.nome)}</h2>${a.sobre ? a.sobre.split(/\n+/).map(x => `<p>${esc(x)}</p>`).join('') : ''}</div></aside>`;
+  }
   app.get(['/blog', '/blog/'], (req, res) => {
     const posts = db.prepare("SELECT slug,title,summary,cover,cover_focus,published_at FROM blog_posts WHERE status='publicado' ORDER BY published_at DESC").all();
     const lista = posts.length ? `<div class="bposts">${posts.map(p => `<article class="bcard">
@@ -184,6 +189,7 @@ ${p.summary ? `<p class="bsummary">${esc(p.summary)}</p>` : ''}
 <div class="btext">
 ${T.html(p.body)}
 </div>
+${sobreAutor(p)}
 </article>
 <section class="lpstory bcta"><h2>Comece a árvore da sua família</h2><p>O Dequem guarda as prosas dos mais velhos numa árvore da família, com fotos e lembranças. Cada família tem o seu livro, fechado.</p><p><a class="btn primary lpcta" href="${M(req)}/#pedir">Quero a árvore da minha família</a></p></section>`
     }));
@@ -271,22 +277,64 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     up.single('foto')(req, res, async err => {
       if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? `Foto maior que ${maxMb} MB.` : 'Não foi possível enviar.' });
       if (!req.file) return res.status(400).json({ error: 'Escolha uma foto (JPG, PNG, WEBP ou HEIC).' });
-      const id = crypto.randomBytes(8).toString('hex');
-      let file = id + MIMES[req.file.mimetype], mini = '', mime = req.file.mimetype;
-      try {
-        if (sharp) {
-          file = id + '.jpg'; mini = id + '-mini.jpg'; mime = 'image/jpeg';
-          const base = sharp(req.file.buffer, { failOn: 'error' }).rotate();
-          await base.clone().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toFile(path.join(DIR, file));
-          await base.clone().resize({ width: 720, height: 720, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 78 }).toFile(path.join(DIR, mini));
-        } else fs.writeFileSync(path.join(DIR, file), req.file.buffer);
-      } catch {
-        for (const f of [file, mini]) if (f) try { fs.unlinkSync(path.join(DIR, f)); } catch {}
-        return res.status(400).json({ error: 'Este arquivo não parece ser uma foto.' });
-      }
-      db.prepare('INSERT INTO blog_images(id,file,mini,mime,created_by,created_at) VALUES(?,?,?,?,?,?)').run(id, file, mini, mime, req.user.id, now());
+      const id = await guardaFoto(req.file.buffer, req.file.mimetype, req.user.id);
+      if (!id) return res.status(400).json({ error: 'Este arquivo não parece ser uma foto.' });
       res.json({ id, url: imgUrl(id) });
     });
+  });
+  async function guardaFoto(buffer, tipo, userId) {
+    const id = crypto.randomBytes(8).toString('hex');
+    let file = id + (MIMES[tipo] || '.jpg'), mini = '', mime = tipo;
+    try {
+      if (sharp) {
+        file = id + '.jpg'; mini = id + '-mini.jpg'; mime = 'image/jpeg';
+        const base = sharp(buffer, { failOn: 'error' }).rotate();
+        await base.clone().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toFile(path.join(DIR, file));
+        await base.clone().resize({ width: 720, height: 720, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 78 }).toFile(path.join(DIR, mini));
+      } else fs.writeFileSync(path.join(DIR, file), buffer);
+    } catch {
+      for (const f of [file, mini]) if (f) try { fs.unlinkSync(path.join(DIR, f)); } catch {}
+      return '';
+    }
+    db.prepare('INSERT INTO blog_images(id,file,mini,mime,created_by,created_at) VALUES(?,?,?,?,?,?)').run(id, file, mini, mime, userId, now());
+    return id;
+  }
+
+  // ---------- sobre o autor ----------
+  // Um quadro no fim de cada texto: foto, nome e um resumo. Público (vai para o Google), então só aparece o que o autor
+  // escreveu e conferiu aqui. "Puxar da minha ficha" só SUGERE (nome e cidade natal, nada de datas nem de parentes);
+  // a foto da ficha só vira foto do blog quando ele pede, e sai como cópia limpa (sem GPS).
+  const autorDe = id => db.prepare('SELECT * FROM blog_autores WHERE user_id=?').get(Number(id) || 0);
+  const autorSaida = a => ({ nome: a ? a.nome : '', sobre: a ? a.sobre : '', foto: a ? a.foto : '', mostrar: a ? !!a.mostrar : false });
+  const fichaDe = userId => {
+    const u = db.prepare('SELECT person_id FROM users WHERE id=?').get(userId);
+    return u && u.person_id ? db.prepare('SELECT * FROM people WHERE id=?').get(u.person_id) : null;
+  };
+  app.get('/api/blog/autor', needAdmin, (req, res) => {
+    const p = fichaDe(req.user.id);
+    const nome = p ? String(p.name || '').trim() : req.user.name, lugar = p ? String(p.birth_place || '').trim() : '';
+    res.json({
+      autor: autorSaida(autorDe(req.user.id)),
+      sugestao: { nome, sobre: `${nome}${lugar ? ` nasceu em ${lugar} e` : ''} criou o Dequem para juntar as prosas da família num lugar só e guardar a lembrança dos que já se foram.`, temFoto: !!(p && p.photo_file_id) }
+    });
+  });
+  app.put('/api/blog/autor', needAdmin, (req, res) => {
+    const b = req.body || {};
+    const foto = /^[a-f0-9]{16}$/.test(String(b.foto || '')) ? String(b.foto) : '';
+    const a = { nome: String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 120), sobre: String(b.sobre || '').trim().slice(0, 700), foto, mostrar: b.mostrar ? 1 : 0 };
+    if (a.mostrar && !a.nome) return res.status(400).json({ error: 'Escreva o seu nome.' });
+    db.prepare('INSERT INTO blog_autores(user_id,nome,sobre,foto,mostrar,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET nome=excluded.nome,sobre=excluded.sobre,foto=excluded.foto,mostrar=excluded.mostrar,updated_at=excluded.updated_at')
+      .run(req.user.id, a.nome, a.sobre, a.foto, a.mostrar, now());
+    res.json({ autor: autorSaida(autorDe(req.user.id)) });
+  });
+  app.post('/api/blog/autor/foto-da-ficha', needAdmin, async (req, res) => {
+    const p = fichaDe(req.user.id);
+    const f = p && p.photo_file_id ? db.prepare('SELECT * FROM files WHERE id=?').get(p.photo_file_id) : null;
+    const arq = f && path.join(dataDir, 'uploads', path.basename(f.stored_name));
+    if (!f || !/^image\//.test(f.mime) || !fs.existsSync(arq)) return res.status(404).json({ error: 'A sua ficha na árvore não tem foto de perfil.' });
+    const id = await guardaFoto(fs.readFileSync(arq), f.mime, req.user.id);
+    if (!id) return res.status(400).json({ error: 'Não foi possível usar esta foto.' });
+    res.json({ id, url: imgUrl(id) });
   });
 
   // ---------- receber o texto da semana ----------

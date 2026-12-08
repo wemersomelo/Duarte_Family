@@ -302,6 +302,10 @@ function openDb(file) {
       author_id INTEGER, author_name TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT, published_at TEXT
     );
     CREATE INDEX IF NOT EXISTS blog_posts_status ON blog_posts(status, published_at);
+    -- Sobre o autor (fim de cada texto do blog): o que o próprio autor escreveu e conferiu. Público.
+    CREATE TABLE IF NOT EXISTS blog_autores (
+      user_id INTEGER PRIMARY KEY, nome TEXT DEFAULT '', sobre TEXT DEFAULT '', foto TEXT DEFAULT '', mostrar INTEGER NOT NULL DEFAULT 0, updated_at TEXT
+    );
     -- Fotos do blog: públicas (aparecem para todos). Arquivos em uploads/blog.
     CREATE TABLE IF NOT EXISTS blog_images (
       id TEXT PRIMARY KEY, file TEXT NOT NULL, mini TEXT DEFAULT '', mime TEXT NOT NULL, created_by INTEGER, created_at TEXT NOT NULL

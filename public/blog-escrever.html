@@ -28,6 +28,26 @@
     <p class="bbulk" id="bBulk" hidden><button type="button" class="danger" id="bDelMarcados">Apagar os marcados</button> <button type="button" class="link" id="bDesmarcar">desmarcar</button></p>
   </section>
 
+  <details class="bautorbox" id="aBox">
+    <summary>Sobre o autor (aparece no fim de cada texto)</summary>
+    <p class="note">Este quadro é público, como o blog: aparece para todos e no Google. Escreva só o que você quer que qualquer pessoa leia. "Puxar da minha ficha" só sugere; nada aparece antes de você salvar.</p>
+    <p><button type="button" id="aPuxar">Puxar da minha ficha</button></p>
+    <div class="bform">
+      <label class="f">Nome<input id="aNome" maxlength="120" autocomplete="off"></label>
+      <label class="f">Sobre você (duas ou três frases)<textarea id="aSobre" rows="4" maxlength="700" autocomplete="off"></textarea></label>
+      <div class="f">
+        <span>Foto</span>
+        <img id="aFotoImg" class="bautorfoto" alt="" hidden><span id="aFotoNone" class="note">Sem foto.</span>
+        <div class="actions"><label class="btn bfilebtn">Escolher foto<input type="file" id="aFotoFile" accept="image/*" hidden></label><button type="button" id="aFotoFicha" hidden>Usar a foto da minha ficha</button><button type="button" class="link" id="aFotoRm" hidden>tirar a foto</button></div>
+      </div>
+      <label class="bcheck"><input type="checkbox" id="aMostrar"> Mostrar no fim dos textos</label>
+      <p class="note">Assim fica no fim de cada texto:</p>
+      <div id="aPrev" class="bpost"></div>
+      <div class="err" id="aErr" role="alert"></div>
+      <div class="actions"><button type="button" class="primary" id="aSalvar">Salvar</button> <span id="aOk" class="bauto" aria-live="polite"></span></div>
+    </div>
+  </details>
+
   <form id="bForm" class="bform" hidden>
     <p id="bState" class="bstate"></p>
     <label class="f">Título<input name="title" required maxlength="160" autocomplete="off" placeholder="ex.: Como começar a árvore da sua família"></label>

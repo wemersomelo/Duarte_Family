@@ -643,6 +643,17 @@ async function setupData() {
   await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
   assert.equal(await bw.evaluate(async () => (await (await fetch('/api/blog/posts')).json()).posts.find(p => p.title === 'Fotos da família').coverHint), 'Uma foto antiga da família na porta de casa', 'capa sugerida guardada no rascunho');
   await bw.evaluate(() => { window.confirm = window.__c0; });
+  // Sobre o autor: puxar da ficha só preenche; a prévia mostra o quadro; salvar põe no fim dos textos.
+  await bw.locator('#aBox summary').click();
+  await bw.locator('#aPuxar').click();
+  assert.match(await bw.locator('#aSobre').inputValue(), /criou o Dequem/);
+  assert.ok(await bw.locator('#aMostrar').isChecked());
+  await bw.locator('#aSobre').fill('Mineiro de Itaipé, mora em Copenhague.');
+  assert.match(await bw.locator('#aPrev .bautor').textContent(), /Sobre o autor.*Mineiro de Itaipé, mora em Copenhague\./s);
+  await bw.locator('#aFotoFile').setInputFiles({ name: 'eu.png', mimeType: 'image/png', buffer: png });
+  await bw.waitForSelector('#aPrev .bautor img');
+  await bw.locator('#aSalvar').click();
+  await bw.waitForFunction(() => /Salvo/.test(document.querySelector('#aOk').textContent));
   // Apagar na lista "Seus textos": marcar vários e apagar de uma vez, ou apagar um só. O publicado que fica não é tocado.
   await bw.evaluate(async () => { for (const title of ['Apagar A', 'Apagar B']) await fetch('/api/blog/posts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title }) }); });
   await bw.reload();
@@ -678,6 +689,7 @@ async function setupData() {
   await bl.waitForSelector('.bpost h1');
   assert.equal(await bl.locator('.btext h2').first().textContent(), 'Onde procurar');
   assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'texto do blog sem rolagem para o lado no celular');
+  assert.match(await bl.locator('.bautor').textContent(), /Sobre o autor.*Mineiro de Itaipé, mora em Copenhague\./s, 'quadro do autor no fim do texto');
   await bl.evaluate(() => { window.__said = []; });
   await bl.locator('[data-blogsay="texto"]').click();
   await bl.waitForFunction(() => window.__said.includes('Dica: Anote sempre quem contou.'));
