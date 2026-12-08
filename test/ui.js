@@ -521,6 +521,7 @@ async function setupData() {
   bw.on('dialog', d => d.accept(d.type() === 'prompt' ? (/https/.test(d.defaultValue()) ? 'https://www.familysearch.org' : 'Vó Maria') : undefined));
   await bw.goto(base + '/blog/escrever');
   await bw.locator('#bMdFile').setInputFiles({ name: 'primeiro.md', mimeType: 'text/markdown', buffer: Buffer.from('---\ntítulo: "Ocê é fi dequem?"\nsubtítulo: "Por que nasceu o Dequem"\n---\n\n# Ocê é fi dequem?\n\nQuem cresceu em Minas já ouviu essa pergunta.\n') });
+  await bw.waitForFunction(() => document.querySelector('#bForm input[name="title"]').value !== '', null, { timeout: 8000 });
   assert.equal(await bw.locator('#bForm input[name="title"]').inputValue(), 'Ocê é fi dequem?', 'arquivo .md abre com o título');
   assert.equal(await bw.locator('#bForm textarea[name="summary"]').inputValue(), 'Por que nasceu o Dequem');
   assert.equal(await bw.locator('#bBody').inputValue(), 'Quem cresceu em Minas já ouviu essa pergunta.');
@@ -619,7 +620,7 @@ async function setupData() {
   await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
   // Lugares de foto vindos do .md: caixas "Foto aqui" com a legenda; várias fotos vão para as caixas na ordem; arrastar para cima da caixa.
   await bw.locator('#bMdFile').setInputFiles({ name: 'vagas.md', mimeType: 'text/markdown', buffer: Buffer.from('---\ntítulo: "Fotos da família"\nresumo: "Onde achar."\ncapa: "Uma foto antiga da família na porta de casa"\n---\n\nComeço.\n\n![Vó Maria em Catuji, 1965](foto)\n\nMeio.\n\n![Igreja matriz](foto)\n\n![Cartório antigo](foto)\n\nFim.\n') });
-  assert.equal(await bw.locator('#bVisual figure.bvaga').count(), 3, 'cada lugar de foto vira uma caixa');
+  await bw.waitForFunction(() => document.querySelectorAll('#bVisual figure.bvaga').length === 3, null, { timeout: 8000 }); // cada lugar de foto vira uma caixa (o arquivo é lido sem esperar)
   assert.match(await bw.locator('#bVisual figure.bvaga').first().textContent(), /Foto aqui.*Vó Maria em Catuji, 1965.*Escolher foto/);
   assert.equal(await bw.locator('#bVagas').textContent(), '· Faltam 3 fotos');
   assert.equal(await bw.locator('#bCapaDica').textContent(), 'Sugestão de capa: Uma foto antiga da família na porta de casa');
