@@ -103,7 +103,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 
 **Contagem de visitas (Google Analytics 4)**
 - Só com `GA_ID` no .env (ex.: `G-ABC123XYZ`). Sem ele, nada do Google aparece, nem o aviso, e os termos dizem que não há contagem.
-- `public/cookies.js` (servido por `/cookies.js`, com o código posto pelo servidor) pergunta antes: "Pode contar" ou "Não, obrigado", com o mesmo peso. Nada do Google carrega antes do sim. Escolha no aparelho (`localStorage`, chave `cookiesGA`). "Cookies" no rodapé e nos termos (`data-cookies`) muda a escolha; recusar apaga os cookies `_ga`.
+- `public/cookies.js` (servido por `/cookies.js`, com o código posto pelo servidor) pergunta antes: "Pode contar" ou "Não, obrigado", com o mesmo peso. Nada do Google carrega antes do sim. Escolha no aparelho (`localStorage`, chave `cookiesGA`) e, com `BLOG_HOST`, também num cookie `cookiesGA` do domínio comum (`.dequem.com.br`, `dominioDaEscolha()` no server.js), para o site e o blog perguntarem uma vez só; vale a do cookie. "Cookies" no rodapé e nos termos (`data-cookies`) muda a escolha; recusar apaga os cookies `_ga`.
 - O Google recebe só o tipo de página: sem ?parâmetros, sem #pessoa, sem os códigos de convite, senha, link da família e áudio, e com título fixo. Sinais de publicidade desligados. Na conta do GA, a "medição otimizada" fica desligada.
 - O CSP só libera o Google quando há `GA_ID`. Os textos dos termos ficam entre `<!--GA-->` e `<!--SEMGA-->`. Teste em `test/cookies.js`.
 

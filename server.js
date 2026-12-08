@@ -2382,9 +2382,20 @@ app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+js
 }, null, 2)));
 // Aviso de cookies e Google Analytics, com o código da conta (GA_ID). Sem GA_ID o arquivo não faz nada.
 let cookiesJs = null;
+// O site e o blog (DOMAIN e BLOG_HOST) dividem a mesma escolha: ela fica também num cookie do domínio comum
+// (ex.: dequem.com.br e blog.dequem.com.br -> .dequem.com.br), para a pessoa responder uma vez só.
+function dominioDaEscolha(req) {
+  const limpa = h => String(h || '').toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
+  const d = limpa(process.env.DOMAIN), b = limpa(process.env.BLOG_HOST), h = limpa(req.headers.host);
+  if (!d || !b || (h !== d && h !== b)) return '';
+  const pd = d.split('.').reverse(), pb = b.split('.').reverse(), comum = [];
+  for (let i = 0; i < Math.min(pd.length, pb.length) && pd[i] === pb[i]; i++) comum.unshift(pd[i]);
+  const dom = comum.join('.');
+  return comum.length >= 2 && /^[a-z0-9.-]+$/.test(dom) ? dom : '';
+}
 app.get('/cookies.js', (req, res) => {
   if (!cookiesJs || process.env.NODE_ENV === 'development') cookiesJs = fs.readFileSync(path.join(__dirname, 'public', 'cookies.js'), 'utf8');
-  res.type('application/javascript').set('Cache-Control', 'no-cache').send(cookiesJs.replace("'{{GA_ID}}'", `'${GA_ID}'`));
+  res.type('application/javascript').set('Cache-Control', 'no-cache').send(cookiesJs.replace("'{{GA_ID}}'", `'${GA_ID}'`).replace("'{{DOMINIO}}'", `'${dominioDaEscolha(req)}'`));
 });
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', setHeaders: res => res.set('Cache-Control', 'no-cache') }));
 // Mapa: a biblioteca Leaflet, servida daqui mesmo (nada de script de outro site).
