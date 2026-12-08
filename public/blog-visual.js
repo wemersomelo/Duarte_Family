@@ -67,7 +67,7 @@
   const paraTexto = el => blocos(el, []).join('\n\n');
   // Foto no editor: não dá para escrever dentro dela; a legenda se troca pelo botão "legenda".
   // Lugar de foto ainda vazio aparece como a caixa "Foto aqui" (no blog ele não aparece).
-  const paraTela = md => g.BlogTexto.html(md, { vagas: true }).replace(/<figure( class="bvaga")?/g, '<figure contenteditable="false"$1');
+  const paraTela = md => g.BlogTexto.html(md, { vagas: true }).replace(/<figure( class="bvaga")?/g, '<figure contenteditable="false"$1').replace(/<div class="bfotos/g, '<div contenteditable="false" class="bfotos');
 
   g.BlogVisual = { paraTexto, paraTela };
   if (typeof module === 'object' && module.exports) module.exports = g.BlogVisual;

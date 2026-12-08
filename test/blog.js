@@ -143,7 +143,8 @@ function client() {
   // Publicar: aparece na lista, na página, no sitemap, com capa e botão de ouvir.
   const dica = (await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, coverHint: '  Foto da  família ' })).data.post;
   assert.equal(dica.coverHint, 'Foto da família', 'capa sugerida guardada');
-  await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, title: 'Como começar a árvore da família', cover: img.id, body: novo.body + `\n\n![Vó Maria](${img.url})\n\n<script>alert(1)</script>` });
+  assert.equal((await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, coverFocus: '500 2' })).data.post.coverFocus, '', 'enquadramento estranho vira o meio');
+  await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, title: 'Como começar a árvore da família', cover: img.id, coverFocus: '30 20.4', body: novo.body + `\n\n![Vó Maria](${img.url})\n\n![Vô João](${img.url})\n\n<script>alert(1)</script>` });
   assert.equal((await membro('POST', `/api/blog/posts/${post.id}/publicar`)).status, 403);
   r = await admin('POST', `/api/blog/posts/${post.id}/publicar`);
   assert.equal(r.data.post.status, 'publicado');
@@ -152,12 +153,15 @@ function client() {
   assert.match(r.data, /href="\/blog\/como-comecar-a-arvore-da-familia"/);
   assert.match(r.data, /Converse com os mais velhos\./);
   assert.match(r.data, new RegExp(`/blog/img/${img.id}\\?mini=1`));
+  assert.match(r.data, /class="bcover"[^>]+style="object-position:30% 20%"/, 'capa enquadrada na lista');
   r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('x-robots-tag'), 'index, follow');
   assert.match(r.data, /<h1>Como começar a árvore da família<\/h1>/);
   assert.match(r.data, /<h2>Primeiro passo<\/h2>/);
   assert.match(r.data, /data-blogsay="texto"/, 'botão de ouvir em voz alta');
+  assert.match(r.data, /class="bcoverbig" src="[^"]+" alt="" style="object-position:30% 20%"/, 'capa enquadrada no alto do texto');
+  assert.match(r.data, /<div class="bfotos n2"><figure><img[^>]+alt="Vó Maria"[\s\S]*?<figure><img[^>]+alt="Vô João"[\s\S]*?<\/figure><\/div>/, 'fotos seguidas ficam lado a lado');
   assert.match(r.data, /1 min de leitura/, 'tempo de leitura');
   assert.match(r.data, /<script src="\/cookies\.js"><\/script>/, 'mesmo aviso de cookies do resto do site');
   assert.match(r.data, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/blog\/img\//, 'foto aparece ao compartilhar no WhatsApp');

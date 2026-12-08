@@ -59,7 +59,16 @@
     fechaPar(); fechaLista();
     return out.map(({ tipo, html, texto }) => ({ tipo, html, texto }));
   }
-  const html = (src, opt) => blocos(src, opt).map(b => b.html).join('\n');
+  // Fotos seguidas (sem texto entre elas) ficam lado a lado, como um álbum: <div class="bfotos n2"> (n2, n3, n4...).
+  function html(src, opt) {
+    const out = [], bs = blocos(src, opt);
+    for (let i = 0; i < bs.length; i++) {
+      if (bs[i].tipo !== 'figure' || !bs[i + 1] || bs[i + 1].tipo !== 'figure') { out.push(bs[i].html); continue; }
+      const grupo = []; while (bs[i] && bs[i].tipo === 'figure') grupo.push(bs[i++].html); i--;
+      out.push(`<div class="bfotos n${Math.min(grupo.length, 4)}">${grupo.join('')}</div>`);
+    }
+    return out.join('\n');
+  }
   // Endereço do texto a partir do título: "Como começar a árvore" -> "como-comecar-a-arvore".
   const slug = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'texto';
   // Fotos citadas no texto (para saber quais são do texto).

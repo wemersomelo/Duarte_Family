@@ -8,7 +8,7 @@
   const V = window.BlogVisual;
   const mostraNoVisual = () => { vis.innerHTML = V.paraTela(body.value); if (typeof fechaFoto === 'function') fechaFoto(); };
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
-  let posts = [], atual = null, cover = '', capaDica = '', mudou = false;
+  let posts = [], atual = null, cover = '', foco = '', capaDica = '', mudou = false;
 
   async function api(url, opt = {}) {
     const o = { method: opt.method || 'GET', headers: {} };
@@ -48,9 +48,16 @@
   }
   async function carregar() { posts = (await api('/api/blog/posts')).posts; lista(); }
 
+  // Enquadramento da capa: "x y" em porcentagem; vazio é o meio.
+  const xy = () => { const m = foco.match(/^(\d+) (\d+)$/); return m ? [+m[1], +m[2]] : [50, 50]; };
+  function enquadra() {
+    const [x, y] = xy();
+    for (const i of ['#bCoverImg', '#bCapaFaixaImg']) $(i).style.objectPosition = `${x}% ${y}%`;
+  }
   function mostraCapa() {
-    $('#bCoverImg').hidden = !cover; $('#bCoverNone').hidden = !!cover; $('#bCoverRm').hidden = !cover;
-    if (cover) $('#bCoverImg').src = `/blog/img/${cover}?mini=1`;
+    $('#bCapaFotos').hidden = !cover; $('#bCapaArraste').hidden = !cover; $('#bCoverNone').hidden = !!cover; $('#bCoverRm').hidden = !cover;
+    if (cover) { $('#bCoverImg').src = `/blog/img/${cover}?mini=1`; $('#bCapaFaixaImg').src = `/blog/img/${cover}?mini=1`; }
+    enquadra();
     $('#bCapaDica').hidden = !!cover || !capaDica; $('#bCapaDica').textContent = 'Sugestão de capa: ' + capaDica;
     previa();
   }
@@ -64,7 +71,7 @@
   }
   function abrir(p) {
     if (mudou && !confirm('Você tem mudanças não salvas. Sair mesmo assim?')) return;
-    atual = p || null; cover = p ? p.cover : ''; capaDica = p ? p.coverHint || '' : '';
+    atual = p || null; cover = p ? p.cover : ''; foco = p ? p.coverFocus || '' : ''; capaDica = p ? p.coverHint || '' : '';
     f.elements.title.value = p ? p.title : ''; f.elements.summary.value = p ? p.summary : ''; body.value = p ? p.body : ''; mostraNoVisual();
     f.hidden = false; $('#bErr').textContent = ''; $('#bPrev').hidden = true; mudou = false;
     mostraCapa(); estado(); lista(); contar(); previa(); clearTimeout(timer); $('#bAuto').textContent = '';
@@ -73,7 +80,7 @@
   }
   async function salvar() {
     $('#bErr').textContent = '';
-    const dados = { title: f.elements.title.value, summary: f.elements.summary.value, body: body.value, cover, coverHint: capaDica };
+    const dados = { title: f.elements.title.value, summary: f.elements.summary.value, body: body.value, cover, coverFocus: foco, coverHint: capaDica };
     if (!dados.title.trim()) { $('#bErr').textContent = 'Escreva o título.'; f.elements.title.focus(); throw new Error('sem título'); }
     const r = atual ? await api('/api/blog/posts/' + atual.id, { method: 'PUT', body: dados }) : await api('/api/blog/posts', { method: 'POST', body: dados });
     atual = r.post; mudou = false; await carregar(); estado(); history.replaceState(null, '', '#' + atual.id);
@@ -129,7 +136,7 @@
     const pv = $('#bPrev');
     pv.hidden = !pv.hidden; if (pv.hidden) return;
     const s = f.elements.summary.value.trim();
-    pv.innerHTML = `<p class="bdraft">Prévia: é assim que o texto vai aparecer.</p><h1>${esc(f.elements.title.value)}</h1>${cover ? `<img class="bcoverbig" src="/blog/img/${cover}" alt="">` : ''}${s ? `<p class="bsummary">${esc(s)}</p>` : ''}<div class="btext">${window.BlogTexto.html(body.value)}</div>`;
+    pv.innerHTML = `<p class="bdraft">Prévia: é assim que o texto vai aparecer.</p><h1>${esc(f.elements.title.value)}</h1>${cover ? `<img class="bcoverbig" src="/blog/img/${cover}" alt="" style="object-position:${xy()[0]}% ${xy()[1]}%">` : ''}${s ? `<p class="bsummary">${esc(s)}</p>` : ''}<div class="btext">${window.BlogTexto.html(body.value)}</div>`;
     pv.scrollIntoView({ block: 'start' });
   });
   // Guardar sozinho: rascunho com título é salvo 3 segundos depois de parar de escrever.
@@ -358,9 +365,32 @@
   $('#bCoverFile').addEventListener('change', async e => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
     $('#bErr').textContent = 'Enviando a foto...';
-    try { cover = (await enviarFoto(file)).id; $('#bErr').textContent = ''; mostraCapa(); mexeu(); } catch (err) { $('#bErr').textContent = err.message; }
+    try { cover = (await enviarFoto(file)).id; foco = ''; $('#bErr').textContent = ''; mostraCapa(); mexeu(); } catch (err) { $('#bErr').textContent = err.message; }
   });
-  $('#bCoverRm').addEventListener('click', () => { cover = ''; mostraCapa(); mexeu(); });
+  $('#bCoverRm').addEventListener('click', () => { cover = ''; foco = ''; mostraCapa(); mexeu(); });
+  // Arrastar a capa para enquadrar: a foto anda junto com o dedo, até a borda dela.
+  // A moldura da lista (16:10) é a que se arrasta; a do alto do texto (16:9) acompanha.
+  const quadro = $('#bCapaQuadro');
+  let arrasto = null;
+  const poe = (x, y) => { const c = v => Math.round(Math.max(0, Math.min(100, v))); foco = `${c(x)} ${c(y)}`; enquadra(); };
+  quadro.addEventListener('pointerdown', e => {
+    const img = $('#bCoverImg'); if (!img.naturalWidth) return;
+    const r = quadro.getBoundingClientRect(), esc_ = Math.max(r.width / img.naturalWidth, r.height / img.naturalHeight);
+    arrasto = { x: e.clientX, y: e.clientY, inicio: xy(), sobraX: img.naturalWidth * esc_ - r.width, sobraY: img.naturalHeight * esc_ - r.height };
+    quadro.setPointerCapture(e.pointerId); quadro.classList.add('arrastando'); e.preventDefault();
+  });
+  quadro.addEventListener('pointermove', e => {
+    if (!arrasto) return;
+    const [x0, y0] = arrasto.inicio, dx = e.clientX - arrasto.x, dy = e.clientY - arrasto.y;
+    poe(arrasto.sobraX > 1 ? x0 - dx / arrasto.sobraX * 100 : 50, arrasto.sobraY > 1 ? y0 - dy / arrasto.sobraY * 100 : 50);
+  });
+  const solta = () => { if (!arrasto) return; arrasto = null; quadro.classList.remove('arrastando'); if (foco === '50 50') foco = ''; mexeu(); };
+  quadro.addEventListener('pointerup', solta); quadro.addEventListener('pointercancel', solta);
+  quadro.addEventListener('keydown', e => {
+    const d = { ArrowLeft: [5, 0], ArrowRight: [-5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key]; if (!d) return;
+    e.preventDefault(); const [x, y] = xy(); poe(x + d[0], y + d[1]); if (foco === '50 50') foco = ''; mexeu();
+  });
+  $('#bCapaMeio').addEventListener('click', () => { foco = ''; enquadra(); mexeu(); });
 
   carregar().then(() => { const id = +location.hash.slice(1); const p = id && posts.find(x => x.id === id); if (p) abrir(p); }).catch(erro);
 })();

@@ -129,10 +129,12 @@ ${body}
   }
   const sayBtn = rotulo => `<button type="button" class="say" data-blogsay aria-label="${esc(rotulo)}"></button>`;
 
+  // Enquadramento da capa escolhido ao escrever (arrastando a foto): o corte guarda esse ponto.
+  const posicao = p => { const f = foco(p.cover_focus); return f ? ` style="object-position:${f.replace(' ', '% ')}%"` : ''; };
   app.get(['/blog', '/blog/'], (req, res) => {
-    const posts = db.prepare("SELECT slug,title,summary,cover,published_at FROM blog_posts WHERE status='publicado' ORDER BY published_at DESC").all();
+    const posts = db.prepare("SELECT slug,title,summary,cover,cover_focus,published_at FROM blog_posts WHERE status='publicado' ORDER BY published_at DESC").all();
     const lista = posts.length ? `<div class="bposts">${posts.map(p => `<article class="bcard">
-  ${p.cover ? `<a href="${L(req)}/${esc(p.slug)}" tabindex="-1" aria-hidden="true"><img class="bcover" src="${miniUrl(p.cover)}" alt="" loading="lazy"></a>` : ''}
+  ${p.cover ? `<a href="${L(req)}/${esc(p.slug)}" tabindex="-1" aria-hidden="true"><img class="bcover" src="${miniUrl(p.cover)}" alt="" loading="lazy"${posicao(p)}></a>` : ''}
   <div class="bcardtxt">
     <h2><a href="${L(req)}/${esc(p.slug)}">${esc(p.title)}</a></h2>
     <p class="bdate">${esc(dataBR(p.published_at))}</p>
@@ -177,7 +179,7 @@ ${rascunho ? `<p class="bdraft">Rascunho: só você vê esta página. <a href="/
 <h1>${esc(p.title)}</h1>
 <p class="bdate">${autor}${esc(dataBR(p.published_at || p.updated_at || p.created_at))} · ${T.minutos(p.body)} min de leitura</p>
 <p class="sayrow"><button type="button" class="say" data-blogsay="texto" aria-label="Ouvir o texto"></button> <span>Ouvir o texto</span></p>
-${p.cover ? `<img class="bcoverbig" src="${imgUrl(p.cover)}" alt="">` : ''}
+${p.cover ? `<img class="bcoverbig" src="${imgUrl(p.cover)}" alt=""${posicao(p)}>` : ''}
 ${p.summary ? `<p class="bsummary">${esc(p.summary)}</p>` : ''}
 <div class="btext">
 ${T.html(p.body)}
@@ -213,11 +215,14 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
   });
 
   // ---------- escrever (só o administrador) ----------
+  // "x y" em porcentagem, de 0 a 100; qualquer outra coisa vira o meio (vazio).
+  const foco = v => { const m = String(v || '').match(/^(\d{1,3}(?:\.\d+)?) (\d{1,3}(?:\.\d+)?)$/); return m && +m[1] <= 100 && +m[2] <= 100 ? `${Math.round(+m[1])} ${Math.round(+m[2])}` : ''; };
   const campos = b => ({
     title: String(b.title || '').trim().slice(0, 160),
     summary: String(b.summary || '').trim().slice(0, 400),
     body: String(b.body || '').slice(0, 100000),
     cover: /^[a-f0-9]{16}$/.test(String(b.cover || '')) ? String(b.cover) : '',
+    coverFocus: foco(b.coverFocus),
     coverHint: String(b.coverHint || '').replace(/\s+/g, ' ').trim().slice(0, 300) // capa sugerida, em palavras
   });
   function slugLivre(base, id) {
@@ -225,7 +230,7 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     while (RESERVADOS.includes(s) || db.prepare('SELECT 1 FROM blog_posts WHERE slug=? AND id<>?').get(s, id || 0)) s = `${T.slug(base).slice(0, 74)}-${n++}`;
     return s;
   }
-  const saida = p => ({ id: p.id, slug: p.slug, title: p.title, summary: p.summary, body: p.body, cover: p.cover, coverHint: p.cover_hint || '', status: p.status, createdAt: p.created_at, updatedAt: p.updated_at, publishedAt: p.published_at });
+  const saida = p => ({ id: p.id, slug: p.slug, title: p.title, summary: p.summary, body: p.body, cover: p.cover, coverHint: p.cover_hint || '', coverFocus: p.cover_focus || '', status: p.status, createdAt: p.created_at, updatedAt: p.updated_at, publishedAt: p.published_at });
 
   app.get('/api/blog/posts', needAdmin, (req, res) => {
     res.json({ posts: db.prepare("SELECT * FROM blog_posts WHERE status<>'apagado' ORDER BY COALESCE(updated_at, created_at) DESC").all().map(saida) });
@@ -234,8 +239,8 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     const c = campos(req.body || {});
     if (!c.title) return res.status(400).json({ error: 'Escreva o título.' });
     const t = now();
-    const id = db.prepare('INSERT INTO blog_posts(slug,title,summary,body,cover,cover_hint,status,author_id,author_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-      .run(slugLivre(c.title), c.title, c.summary, c.body, c.cover, c.coverHint, 'rascunho', req.user.id, req.user.name, t, t).lastInsertRowid;
+    const id = db.prepare('INSERT INTO blog_posts(slug,title,summary,body,cover,cover_focus,cover_hint,status,author_id,author_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(slugLivre(c.title), c.title, c.summary, c.body, c.cover, c.coverFocus, c.coverHint, 'rascunho', req.user.id, req.user.name, t, t).lastInsertRowid;
     log(req, 'escreveu texto do blog', 'blog ' + id, { titulo: c.title });
     res.json({ post: saida(db.prepare('SELECT * FROM blog_posts WHERE id=?').get(id)) });
   });
@@ -246,7 +251,7 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     if (!c.title) return res.status(400).json({ error: 'Escreva o título.' });
     // O endereço só muda enquanto é rascunho: depois de publicado, links já compartilhados continuam valendo.
     const slug = p.status === 'publicado' ? p.slug : slugLivre(c.title, p.id);
-    db.prepare('UPDATE blog_posts SET slug=?,title=?,summary=?,body=?,cover=?,cover_hint=?,updated_at=? WHERE id=?').run(slug, c.title, c.summary, c.body, c.cover, c.coverHint, now(), p.id);
+    db.prepare('UPDATE blog_posts SET slug=?,title=?,summary=?,body=?,cover=?,cover_focus=?,cover_hint=?,updated_at=? WHERE id=?').run(slug, c.title, c.summary, c.body, c.cover, c.coverFocus, c.coverHint, now(), p.id);
     res.json({ post: saida(acha(p.id)) });
   });
   app.post('/api/blog/posts/:id/:acao(publicar|tirar|apagar)', needAdmin, (req, res) => {

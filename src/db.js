@@ -308,6 +308,8 @@ function openDb(file) {
     );
   `);
   // Capa sugerida em palavras (linha "capa:" do .md), enquanto não há foto de capa.
+  // Enquadramento da capa: "x y" em porcentagem (o ponto da foto que o corte guarda). Vazio: o meio.
+  if (!cols('blog_posts').includes('cover_focus')) db.exec(`ALTER TABLE blog_posts ADD COLUMN cover_focus TEXT DEFAULT ''`);
   if (!cols('blog_posts').includes('cover_hint')) db.exec(`ALTER TABLE blog_posts ADD COLUMN cover_hint TEXT DEFAULT ''`);
   db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
   return db;

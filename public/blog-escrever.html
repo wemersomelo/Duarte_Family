@@ -35,7 +35,14 @@
 
     <div class="f">
       <span>Foto de capa (opcional)</span>
-      <div class="bcoverbox"><img id="bCoverImg" alt="" hidden><span id="bCoverNone" class="note">Sem foto de capa.</span></div>
+      <div class="bcoverbox">
+        <span id="bCoverNone" class="note">Sem foto de capa.</span>
+        <div id="bCapaFotos" class="bcapafotos" hidden>
+          <figure><div class="bcapaquadro" id="bCapaQuadro" tabindex="0" role="img" aria-label="Capa na lista do blog. Arraste para enquadrar; as setas do teclado também mexem."><img id="bCoverImg" alt="" draggable="false"></div><figcaption>Na lista do blog</figcaption></figure>
+          <figure><div class="bcapaquadro bcapafaixa"><img id="bCapaFaixaImg" alt="" draggable="false"></div><figcaption>No alto do texto</figcaption></figure>
+        </div>
+        <p id="bCapaArraste" class="note" hidden>Arraste a foto com o dedo ou o mouse para enquadrar (por exemplo, para não cortar o rosto). <button type="button" class="link" id="bCapaMeio">voltar ao meio</button></p>
+      </div>
       <p id="bCapaDica" class="note bcapadica" hidden></p>
       <div class="actions"><label class="btn bfilebtn">Escolher foto<input type="file" id="bCoverFile" accept="image/*" hidden></label><button type="button" id="bCoverRm" class="link" hidden>tirar a foto de capa</button></div>
     </div>

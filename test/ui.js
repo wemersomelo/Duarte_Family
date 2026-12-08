@@ -565,7 +565,17 @@ async function setupData() {
   await bw.locator('#bModo').click();
   assert.ok(await bw.locator('#bVisual').isVisible());
   await bw.locator('#bCoverFile').setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: png });
-  await bw.waitForSelector('#bCoverImg:not([hidden])');
+  await bw.waitForSelector('#bCapaFotos:not([hidden])');
+  // Enquadrar a capa: arrastar a foto (ou as setas do teclado); as duas molduras mostram o corte.
+  await bw.waitForFunction(() => document.querySelector('#bCoverImg').naturalWidth > 0);
+  await bw.locator('#bCapaQuadro').scrollIntoViewIfNeeded();
+  const q = await bw.locator('#bCapaQuadro').boundingBox();
+  await bw.mouse.move(q.x + q.width / 2, q.y + q.height / 2); await bw.mouse.down();
+  await bw.mouse.move(q.x + q.width / 2, q.y + q.height / 2 + 200, { steps: 4 }); await bw.mouse.up();
+  assert.equal(await bw.locator('#bCoverImg').evaluate(i => i.style.objectPosition), '50% 0%', 'arrastar para baixo mostra o alto da foto');
+  assert.equal(await bw.locator('#bCapaFaixaImg').evaluate(i => i.style.objectPosition), '50% 0%', 'a faixa do alto do texto acompanha');
+  await bw.locator('#bCapaQuadro').focus(); await bw.keyboard.press('ArrowUp'); await bw.keyboard.press('ArrowUp');
+  assert.equal(await bw.locator('#bCoverImg').evaluate(i => i.style.objectPosition), '50% 10%');
   await bw.locator('#bPrevBtn').click();
   assert.equal(await bw.locator('#bPrev h2').first().textContent(), 'Onde procurar', 'a prévia mostra o subtítulo');
   assert.equal(await bw.locator('#bPrev .bdica').count(), 1);

@@ -590,7 +590,7 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bback a{color:var(--ink-blue)}
 .bpost .sayrow{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:15px;margin:4px 0 16px}
 .bpost .sayrow .say{margin:0}
-.bcoverbig{display:block;width:100%;max-height:30rem;object-fit:cover;border-radius:12px;margin:8px 0 18px;background:var(--soft)}
+.bcoverbig{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;border-radius:12px;margin:8px 0 18px;background:var(--soft)}
 .bsummary{font-size:19px;color:var(--mute);line-height:1.6}
 .btext{font-size:18px;line-height:1.75}
 .btext h2{font-size:26px;margin:32px 0 8px}
@@ -623,7 +623,6 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .btools{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
 .btools button,.btools .btn{min-height:38px;font-size:14px;padding:0 12px}
 .bfilebtn{cursor:pointer}
-.bcoverbox img{display:block;max-width:min(100%,22rem);border-radius:8px;margin:4px 0}
 .bhelp{font-size:14px;color:var(--mute);margin-top:6px}
 .bhelp code{background:var(--soft);padding:1px 5px;border-radius:4px}
 .bactions{flex-wrap:wrap;gap:8px}
@@ -675,3 +674,20 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bvisual figure.bvaga.soltar .bvagabox,.bvisual figure.bvaga.bfotosel .bvagabox{border-style:solid;box-shadow:0 0 0 3px var(--accent)}
 .bvagas{color:var(--danger);font-weight:600}
 .bcapadica{margin:4px 0 0;font-style:italic}
+/* Capa ao escrever: as duas molduras mostram o corte de verdade (lista 16:10, alto do texto 16:9); arrastar enquadra. */
+.bcapafotos{display:flex;flex-wrap:wrap;gap:14px;margin:4px 0}
+.bcapafotos figure{margin:0;flex:1 1 14rem;max-width:24rem}
+.bcapafotos figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+.bcapaquadro{aspect-ratio:16/10;overflow:hidden;border-radius:8px;background:var(--soft);border:1px solid var(--line);cursor:grab;touch-action:none;user-select:none}
+.bcapaquadro.bcapafaixa{aspect-ratio:16/9}
+.bcapaquadro:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.bcapaquadro.arrastando{cursor:grabbing}
+.bcapaquadro img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+/* Foto em pé não toma a tela toda. */
+.btext figure img{max-height:min(80vh,42rem);width:auto}
+/* Fotos seguidas: lado a lado, como um álbum (duas por linha no celular). */
+.btext .bfotos{display:grid;gap:12px;margin:22px 0;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+.btext .bfotos.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.btext .bfotos figure{margin:0}
+.btext .bfotos figcaption{font-size:14px}
+@media (max-width:600px){.btext .bfotos.n3{grid-template-columns:repeat(2,minmax(0,1fr))}}
