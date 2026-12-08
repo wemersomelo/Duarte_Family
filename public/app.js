@@ -185,6 +185,8 @@ async function start() {
   if (st.needsSetup) return showAuth('setup');
   if (!st.user) { showAuth('login'); if (/livro=naoencontrado/.test(location.search)) { $('#authErr').textContent = 'Não achamos um livro com esse código. Confira as letras e os números.'; history.replaceState(null, '', '/'); }
     if (/link=invalido/.test(location.search)) { $('#authErr').textContent = 'Este link da família não funciona mais. Peça o link novo a quem te enviou.'; history.replaceState(null, '', BASE + '/'); } return; }
+  // Veio de um rascunho do blog ("entre na sua conta"): depois de entrar, volta para o texto.
+  { const v = new URLSearchParams(location.search).get('volta'); if (!BASE && v && /^\/blog\/[\w-]+$/.test(v)) { location.replace(v); return; } }
   if (m || /^\/entrar\/?$/.test(PATH())) history.replaceState(null, '', BASE + '/');
   me = st.user;
   // A página aparece só depois de a árvore estar desenhada e as letras do site carregadas:
@@ -204,6 +206,7 @@ async function start() {
   $('#addBtn').hidden = !canWrite();
   $('#extraBtns').hidden = isGuest();
   $('#livroLink').href = BASE + '/livro';
+  $('.asec[data-sec="blog"]').hidden = isBook; // o blog é só do site principal
   // A pergunta da semana e o número de fotos sem nome entram antes de a página aparecer: assim nada pula.
   try { await load(); await Promise.race([Promise.all([document.fonts?.ready, loadPergunta(), loadFotos()]), new Promise(r => setTimeout(r, 1500))]); }
   finally { $('#main').classList.remove('abrindo'); }

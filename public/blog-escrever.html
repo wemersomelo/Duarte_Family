@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F8EFE6">
+<title>Escrever no blog · Dequem</title>
+<link rel="icon" href="/brand/icon-32.png" type="image/png" sizes="32x32">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="landing blogpage">
+<header class="lphead">
+  <div class="lpwrap lpheadrow">
+    <a class="lpbrand" href="/"><img src="/brand/logo.png" alt="" class="lpbrandlogo"><span><b>Dequem</b><small>Genealogia</small></span></a>
+    <nav class="blognav" aria-label="Menu"><a href="/blog">Ver o blog</a><a class="btn lpenter" href="/">Minha árvore</a></nav>
+  </div>
+</header>
+<main class="lp blog bwrite">
+  <h1>Escrever no blog</h1>
+  <p class="note">O blog é aberto para todo mundo, inclusive para o Google. Não escreva aqui nada da árvore da família, nem dados de pessoas vivas.</p>
+
+  <section class="bmine" aria-labelledby="bMineTitle">
+    <div class="bminehead"><h2 id="bMineTitle">Seus textos</h2><span class="actions"><label class="btn bfilebtn">Abrir arquivo (.md)<input type="file" id="bMdFile" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden></label><button type="button" class="primary" id="bNew">Novo texto</button></span></div>
+    <ul id="bList" class="blist"></ul>
+    <p class="bbulk" id="bBulk" hidden><button type="button" class="danger" id="bDelMarcados">Apagar os marcados</button> <button type="button" class="link" id="bDesmarcar">desmarcar</button></p>
+  </section>
+
+  <details class="bautorbox" id="aBox">
+    <summary>Sobre o autor (aparece no fim de cada texto)</summary>
+    <p class="note">Este quadro é público, como o blog: aparece para todos e no Google. Escreva só o que você quer que qualquer pessoa leia. "Puxar da minha ficha" só sugere; nada aparece antes de você salvar.</p>
+    <p><button type="button" id="aPuxar">Puxar da minha ficha</button></p>
+    <div class="bform">
+      <label class="f">Nome<input id="aNome" maxlength="120" autocomplete="off"></label>
+      <label class="f">Sobre você (duas ou três frases)<textarea id="aSobre" rows="4" maxlength="700" autocomplete="off"></textarea></label>
+      <div class="f">
+        <span>Foto</span>
+        <img id="aFotoImg" class="bautorfoto" alt="" hidden>
+        <p id="aFotoNota" class="note">A foto é sempre a foto de perfil da sua ficha na árvore. Para trocar, troque a foto na sua ficha.</p>
+      </div>
+      <label class="bcheck"><input type="checkbox" id="aMostrar"> Mostrar no fim dos textos</label>
+      <p class="note">Assim fica no fim de cada texto:</p>
+      <div id="aPrev" class="bpost"></div>
+      <div class="err" id="aErr" role="alert"></div>
+      <div class="actions"><button type="button" class="primary" id="aSalvar">Salvar</button> <span id="aOk" class="bauto" aria-live="polite"></span></div>
+    </div>
+  </details>
+
+  <form id="bForm" class="bform" hidden>
+    <p id="bState" class="bstate"></p>
+    <label class="f">Título<input name="title" required maxlength="160" autocomplete="off" placeholder="ex.: Como começar a árvore da sua família"></label>
+    <label class="f">Resumo (aparece na lista e no Google; uma ou duas frases)<textarea name="summary" maxlength="400" rows="2" autocomplete="off"></textarea></label>
+
+    <div class="f">
+      <span>Foto de capa (opcional)</span>
+      <div class="bcoverbox">
+        <span id="bCoverNone" class="note">Sem foto de capa.</span>
+        <div id="bCapaFotos" class="bcapafotos" hidden>
+          <figure><div class="bcapaquadro" id="bCapaQuadro" tabindex="0" role="img" aria-label="Capa na lista do blog. Arraste para enquadrar; as setas do teclado também mexem."><img id="bCoverImg" alt="" draggable="false"></div><figcaption>Na lista do blog</figcaption></figure>
+          <figure><div class="bcapaquadro bcapafaixa"><img id="bCapaFaixaImg" alt="" draggable="false"></div><figcaption>No alto do texto</figcaption></figure>
+        </div>
+        <p id="bCapaArraste" class="note" hidden>Arraste a foto com o dedo ou o mouse para enquadrar (por exemplo, para não cortar o rosto). <button type="button" class="link" id="bCapaMeio">voltar ao meio</button></p>
+      </div>
+      <p id="bCapaDica" class="note bcapadica" hidden></p>
+      <div class="actions"><label class="btn bfilebtn">Escolher foto<input type="file" id="bCoverFile" accept="image/*" hidden></label><button type="button" id="bCoverRm" class="link" hidden>tirar a foto de capa</button></div>
+    </div>
+
+    <div class="f">
+      <span id="bBodyLabel">Texto</span>
+      <div class="btools" role="toolbar" aria-label="Formatar o texto">
+        <button type="button" data-tool="h2" title="Subtítulo">Subtítulo</button>
+        <button type="button" data-tool="b" title="Negrito"><b>N</b>egrito</button>
+        <button type="button" data-tool="i" title="Itálico"><i>Itálico</i></button>
+        <button type="button" data-tool="ul">Lista</button>
+        <button type="button" data-tool="ol">Lista 1, 2, 3</button>
+        <button type="button" data-tool="dica">Dica em destaque</button>
+        <button type="button" data-tool="link">Link</button>
+        <label class="btn bfilebtn">Foto no texto<input type="file" id="bImgFile" accept="image/*" multiple hidden></label>
+        <input type="file" id="bVagaFile" accept="image/*" multiple hidden>
+      </div>
+      <div id="bVisual" class="btext bvisual" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="bBodyLabel" spellcheck="true" data-placeholder="Escreva aqui. Use os botões acima para subtítulo, negrito, lista, dica e foto."></div>
+      <div id="bFotoBar" class="bfotobar" role="toolbar" aria-label="Foto escolhida" hidden><button type="button" id="bFotoLeg">Escrever a legenda</button> <button type="button" class="danger" id="bFotoRm">Tirar a foto do texto</button></div>
+      <textarea name="body" id="bBody" rows="18" aria-labelledby="bBodyLabel" autocomplete="off" hidden></textarea>
+      <p class="bcount"><span id="bCount"></span> <span id="bVagas" class="bvagas"></span> <span id="bAuto" class="bauto" aria-live="polite"></span></p>
+      <p class="note">Escreva como num caderno: o texto já aparece do jeito que vai ficar. Para pôr uma foto, use o botão, arraste o arquivo para dentro do texto ou cole (Ctrl+V). Onde aparecer a caixa <b>Foto aqui</b>, toque em Escolher foto ou arraste a foto para cima dela: a legenda já vem escrita. Escolhendo várias fotos de uma vez, elas vão para as caixas na ordem. Colar um texto pronto com ## e ** também funciona: ele já entra formatado.</p>
+      <p class="note"><button type="button" class="link" id="bModo">ver o texto com as marcas (## e **)</button></p>
+      <details class="bhelp" id="bHelp" hidden><summary>Como escrever com as marcas</summary>
+        <ul>
+          <li>Deixe uma <b>linha em branco</b> entre os parágrafos.</li>
+          <li><code>## Título</code> no começo da linha vira subtítulo.</li>
+          <li><code>- item</code> vira lista; <code>1. item</code> vira lista numerada.</li>
+          <li><code>&gt; texto</code> vira uma dica em destaque.</li>
+          <li><code>**palavra**</code> fica em negrito; <code>*palavra*</code> em itálico.</li>
+          <li><code>[texto](https://endereço)</code> vira link.</li>
+          <li><code>![legenda](foto)</code> sozinho numa linha marca o lugar de uma foto (a caixa "Foto aqui").</li>
+        </ul>
+      </details>
+    </div>
+
+    <details class="bseobox" open><summary>Como aparece no Google e no WhatsApp</summary>
+      <div id="bSeo" class="bseo"></div>
+      <p class="note">O título e o resumo aparecem assim na busca do Google. Quando alguém compartilha o link, aparecem com a foto de capa.</p>
+    </details>
+    <div class="err" id="bErr" role="alert"></div>
+    <div class="actions bactions">
+      <button type="button" id="bSave">Salvar rascunho</button>
+      <button type="button" class="primary" id="bPub">Publicar</button>
+      <button type="button" id="bPrevBtn">Prévia</button>
+      <a class="btn" id="bView" target="_blank" rel="noopener" hidden>Abrir a página</a>
+      <button type="button" id="bBaixar">Baixar .md</button>
+      <button type="button" class="link" id="bUnpub" hidden>tirar do ar</button>
+      <button type="button" class="link danger" id="bDel" hidden>apagar</button>
+    </div>
+    <section id="bPrev" class="bpost bprev" hidden aria-label="Prévia"></section>
+  </form>
+</main>
+<script src="/cookies.js"></script>
+<script src="/blog-texto.js"></script>
+<script src="/blog.js"></script>
+<script src="/blog-visual.js"></script>
+<script src="/blog-escrever.js"></script>
+</body>
+</html>

@@ -511,6 +511,200 @@ async function setupData() {
   assert.ok(await lv.locator('.lvp h2:has-text("Pai Teste")').count(), 'a ficha está no livro');
   await lv.close();
 
+  // Blog de dicas: o administrador abre pelo Administrar, escreve com os botões, vê a prévia e publica.
+  // Quem não tem conta lê a lista e o texto, e ouve em voz alta, sem rolagem para o lado no celular.
+  await page.locator('#adminBtn').click();
+  assert.equal(await page.locator('.asec[data-sec="blog"] a[href="/blog/escrever"]').count(), 1);
+  await page.locator('#adlg .closeDlg').first().click();
+  const bw = await context.newPage();
+  bw.on('pageerror', e => errors.push('blog escrever: ' + e.message));
+  bw.on('dialog', d => d.accept(d.type() === 'prompt' ? (/https/.test(d.defaultValue()) ? 'https://www.familysearch.org' : 'Vó Maria') : undefined));
+  await bw.goto(base + '/blog/escrever');
+  await bw.locator('#bMdFile').setInputFiles({ name: 'primeiro.md', mimeType: 'text/markdown', buffer: Buffer.from('---\ntítulo: "Ocê é fi dequem?"\nsubtítulo: "Por que nasceu o Dequem"\n---\n\n# Ocê é fi dequem?\n\nQuem cresceu em Minas já ouviu essa pergunta.\n') });
+  await bw.waitForFunction(() => document.querySelector('#bForm input[name="title"]').value !== '', null, { timeout: 8000 });
+  assert.equal(await bw.locator('#bForm input[name="title"]').inputValue(), 'Ocê é fi dequem?', 'arquivo .md abre com o título');
+  assert.equal(await bw.locator('#bForm textarea[name="summary"]').inputValue(), 'Por que nasceu o Dequem');
+  assert.equal(await bw.locator('#bBody').inputValue(), 'Quem cresceu em Minas já ouviu essa pergunta.');
+  await bw.locator('#bNew').click();
+  await bw.locator('#bForm input[name="title"]').fill('Como começar a árvore');
+  await bw.locator('#bForm textarea[name="summary"]').fill('Converse com os mais velhos e anote tudo.');
+  // Escrever vendo o resultado: os botões formatam na tela, e o texto guardado ganha as marcas sozinho.
+  await bw.locator('#bVisual').click();
+  await bw.keyboard.type('Comece por você e pelos seus pais.'); await bw.keyboard.press('Enter');
+  await bw.locator('[data-tool="h2"]').click();
+  await bw.keyboard.type('Onde procurar'); await bw.keyboard.press('Enter');
+  await bw.keyboard.type('Procure ');
+  await bw.locator('[data-tool="b"]').click(); await bw.keyboard.type('certidões'); await bw.locator('[data-tool="b"]').click();
+  await bw.keyboard.type('.'); await bw.keyboard.press('Enter');
+  await bw.locator('[data-tool="link"]').click(); await bw.keyboard.press('Enter');
+  await bw.locator('[data-tool="dica"]').click();
+  await bw.keyboard.type('Anote sempre quem contou.');
+  assert.equal(await bw.locator('#bVisual h2').textContent(), 'Onde procurar', 'o subtítulo já aparece grande');
+  assert.equal(await bw.locator('#bVisual b, #bVisual strong').first().textContent(), 'certidões', 'o negrito já aparece em negrito');
+  assert.ok(!(await bw.locator('#bBody').isVisible()), 'as marcas ficam escondidas');
+  const corpo = await bw.locator('#bBody').inputValue();
+  assert.match(corpo, /^Comece por você e pelos seus pais\.\n\n## Onde procurar\n\nProcure \*\*certidões\*\*\.\n\n/);
+  assert.match(corpo, /\[https:\/\/www\.familysearch\.org\]\(https:\/\/www\.familysearch\.org\)/);
+  assert.match(corpo, /\n\n> Anote sempre quem contou\.$/);
+  // Colar texto pronto com marcas (de uma IA) entra formatado; colar de um site entra limpo, sem script nem estilo.
+  await bw.evaluate(() => {
+    const v = document.querySelector('#bVisual'), sel = getSelection(), r = document.createRange();
+    r.selectNodeContents(v); r.collapse(false); sel.removeAllRanges(); sel.addRange(r);
+    const dt = new DataTransfer(); dt.setData('text/plain', '## Colado\n\n- um\n- dois');
+    v.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    const d2 = new DataTransfer(); d2.setData('text/html', '<p style="color:red">Do <span style="font-weight:700">site</span><script>alert(1)</script> <a href="javascript:alert(1)">x</a></p>'); d2.setData('text/plain', 'Do site x');
+    v.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d2, bubbles: true, cancelable: true }));
+  });
+  const colado = await bw.locator('#bBody').inputValue();
+  assert.match(colado, /## Colado\n\n- um\n- dois/, 'marcas coladas viram formatação');
+  assert.match(colado, /Do \*\*site\*\* x$/, 'colar de um site: só o texto e o negrito');
+  assert.ok(!/script|javascript|color/.test(colado));
+  assert.equal(await bw.locator('#bVisual script').count(), 0);
+  // Quem quiser vê e edita o texto com as marcas.
+  await bw.locator('#bModo').click();
+  assert.ok(await bw.locator('#bBody').isVisible());
+  await bw.locator('#bModo').click();
+  assert.ok(await bw.locator('#bVisual').isVisible());
+  await bw.locator('#bCoverFile').setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: png });
+  await bw.waitForSelector('#bCapaFotos:not([hidden])');
+  // Enquadrar a capa: arrastar a foto (ou as setas do teclado); as duas molduras mostram o corte.
+  await bw.waitForFunction(() => document.querySelector('#bCoverImg').naturalWidth > 0);
+  await bw.locator('#bCapaQuadro').scrollIntoViewIfNeeded();
+  const q = await bw.locator('#bCapaQuadro').boundingBox();
+  await bw.mouse.move(q.x + q.width / 2, q.y + q.height / 2); await bw.mouse.down();
+  await bw.mouse.move(q.x + q.width / 2, q.y + q.height / 2 + 200, { steps: 4 }); await bw.mouse.up();
+  assert.equal(await bw.locator('#bCoverImg').evaluate(i => i.style.objectPosition), '50% 0%', 'arrastar para baixo mostra o alto da foto');
+  assert.equal(await bw.locator('#bCapaFaixaImg').evaluate(i => i.style.objectPosition), '50% 0%', 'a faixa do alto do texto acompanha');
+  await bw.locator('#bCapaQuadro').focus(); await bw.keyboard.press('ArrowUp'); await bw.keyboard.press('ArrowUp');
+  assert.equal(await bw.locator('#bCoverImg').evaluate(i => i.style.objectPosition), '50% 10%');
+  await bw.locator('#bPrevBtn').click();
+  assert.equal(await bw.locator('#bPrev h2').first().textContent(), 'Onde procurar', 'a prévia mostra o subtítulo');
+  assert.equal(await bw.locator('#bPrev .bdica').count(), 1);
+  await bw.locator('#bSave').click();
+  await bw.waitForSelector('#bList .bbadge.rascunho');
+  await bw.locator('#bPub').click();
+  await bw.waitForSelector('#bList .bbadge.publicado');
+  assert.match(await bw.locator('#bState').textContent(), /Publicado/);
+  assert.equal(await bw.locator('#bView').getAttribute('href'), '/blog/como-comecar-a-arvore');
+  const [baixado] = await Promise.all([bw.waitForEvent('download'), bw.locator('#bBaixar').click()]);
+  assert.equal(baixado.suggestedFilename(), 'como-comecar-a-arvore.md');
+  assert.match(fs.readFileSync(await baixado.path(), 'utf8'), /^---\ntítulo: "Como começar a árvore"\nresumo: "Converse com os mais velhos e anote tudo\."\n---\n\nComece por você/);
+  // Contador de palavras, prévia do Google e do WhatsApp, guardar sozinho e foto arrastada para dentro do texto.
+  await bw.locator('#bNew').click();
+  await bw.locator('#bForm input[name="title"]').fill('Sobrenomes diferentes');
+  await bw.locator('#bForm textarea[name="summary"]').fill('Por que irmãos têm sobrenomes diferentes.');
+  await bw.locator('#bVisual').click();
+  await bw.keyboard.type('Uma duas três quatro.');
+  assert.equal(await bw.locator('#bCount').textContent(), '4 palavras · 1 min de leitura');
+  assert.match(await bw.locator('.bgoogle').textContent(), /\/blog\/sobrenomes-diferentes.*Sobrenomes diferentes · Dequem.*Por que irmãos/s);
+  assert.match(await bw.locator('.bshare').textContent(), /Sobrenomes diferentes/);
+  await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
+  assert.equal(await bw.locator('#bList li:has-text("Sobrenomes diferentes") .bbadge.rascunho').count(), 1, 'rascunho guardado sozinho');
+  await bw.evaluate(async b64 => {
+    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), dt = new DataTransfer();
+    dt.items.add(new File([bin], 'vo.png', { type: 'image/png' }));
+    document.querySelector('#bVisual').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, png.toString('base64'));
+  await bw.waitForFunction(() => /!\[Vó Maria\]\(\/blog\/img\/[a-f0-9]{16}\)/.test(document.querySelector('#bBody').value));
+  assert.equal(await bw.locator('#bVisual figure img').count(), 1, 'a foto aparece no texto');
+  // Tocar na foto: escrever a legenda ou tirar a foto do texto.
+  await bw.locator('#bVisual figure').click();
+  assert.ok(await bw.locator('#bFotoBar').isVisible(), 'tocar na foto mostra os botões dela');
+  assert.equal(await bw.locator('#bFotoLeg').textContent(), 'Trocar a legenda');
+  await bw.locator('#bFotoLeg').click();
+  assert.equal(await bw.locator('#bVisual figure figcaption').textContent(), 'Vó Maria');
+  await bw.locator('#bVisual figure').click();
+  await bw.locator('#bFotoRm').click();
+  assert.equal(await bw.locator('#bVisual figure').count(), 0, 'foto tirada do texto');
+  assert.doesNotMatch(await bw.locator('#bBody').inputValue(), /blog\/img/);
+  await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
+  // Lugares de foto vindos do .md: caixas "Foto aqui" com a legenda; várias fotos vão para as caixas na ordem; arrastar para cima da caixa.
+  await bw.locator('#bMdFile').setInputFiles({ name: 'vagas.md', mimeType: 'text/markdown', buffer: Buffer.from('---\ntítulo: "Fotos da família"\nresumo: "Onde achar."\ncapa: "Uma foto antiga da família na porta de casa"\n---\n\nComeço.\n\n![Vó Maria em Catuji, 1965](foto)\n\nMeio.\n\n![Igreja matriz](foto)\n\n![Cartório antigo](foto)\n\nFim.\n') });
+  await bw.waitForFunction(() => document.querySelectorAll('#bVisual figure.bvaga').length === 3, null, { timeout: 8000 }); // cada lugar de foto vira uma caixa (o arquivo é lido sem esperar)
+  assert.match(await bw.locator('#bVisual figure.bvaga').first().textContent(), /Foto aqui.*Vó Maria em Catuji, 1965.*Escolher foto/);
+  assert.equal(await bw.locator('#bVagas').textContent(), '· Faltam 3 fotos');
+  assert.equal(await bw.locator('#bCapaDica').textContent(), 'Sugestão de capa: Uma foto antiga da família na porta de casa');
+  const avisos = await bw.evaluate(() => { window.__conf = []; window.__c0 = window.confirm; window.confirm = m => { window.__conf.push(m); return false; }; return true; });
+  assert.ok(avisos);
+  await bw.locator('#bPub').click();
+  assert.match((await bw.evaluate(() => window.__conf))[0], /Ainda faltam 3 fotos/, 'publicar com caixa vazia avisa');
+  const [escolha] = await Promise.all([bw.waitForEvent('filechooser'), bw.locator('#bVisual figure.bvaga').first().locator('[data-escolher]').click()]);
+  await escolha.setFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png }, { name: 'b.png', mimeType: 'image/png', buffer: png }]);
+  await bw.waitForFunction(() => document.querySelectorAll('#bVisual figure.bvaga').length === 1);
+  assert.match(await bw.locator('#bBody').inputValue(), /!\[Vó Maria em Catuji, 1965\]\(\/blog\/img\/[a-f0-9]{16}\)\n\nMeio\.\n\n!\[Igreja matriz\]\(\/blog\/img\/[a-f0-9]{16}\)\n\n!\[Cartório antigo\]\(foto\)/, 'duas fotos nas duas primeiras caixas, com a legenda');
+  assert.equal(await bw.locator('#bVisual figure figcaption').first().textContent(), 'Vó Maria em Catuji, 1965');
+  await bw.evaluate(async b64 => {
+    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), dt = new DataTransfer();
+    dt.items.add(new File([bin], 'c.png', { type: 'image/png' }));
+    document.querySelector('#bVisual figure.bvaga .bvagabox').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, png.toString('base64'));
+  await bw.waitForFunction(() => !document.querySelector('#bVisual figure.bvaga'));
+  assert.match(await bw.locator('#bBody').inputValue(), /!\[Cartório antigo\]\(\/blog\/img\/[a-f0-9]{16}\)/, 'foto arrastada para cima da caixa');
+  assert.equal(await bw.locator('#bVagas').textContent(), '');
+  await bw.waitForFunction(() => /Rascunho guardado às/.test(document.querySelector('#bAuto').textContent), null, { timeout: 8000 });
+  assert.equal(await bw.evaluate(async () => (await (await fetch('/api/blog/posts')).json()).posts.find(p => p.title === 'Fotos da família').coverHint), 'Uma foto antiga da família na porta de casa', 'capa sugerida guardada no rascunho');
+  await bw.evaluate(() => { window.confirm = window.__c0; });
+  // Sobre o autor: puxar da ficha só preenche; a prévia mostra o quadro; salvar põe no fim dos textos.
+  await bw.locator('#aBox summary').click();
+  await bw.locator('#aPuxar').click();
+  assert.match(await bw.locator('#aSobre').inputValue(), /criou o Dequem/);
+  assert.ok(await bw.locator('#aMostrar').isChecked());
+  await bw.locator('#aSobre').fill('Mineiro de Itaipé, mora em Copenhague.');
+  assert.match(await bw.locator('#aPrev .bautor').textContent(), /Sobre o autor.*Mineiro de Itaipé, mora em Copenhague\./s);
+  assert.match(await bw.locator('#aFotoNota').textContent(), /foto de perfil/);
+  await bw.locator('#aSalvar').click();
+  await bw.waitForFunction(() => /Salvo/.test(document.querySelector('#aOk').textContent));
+  // Apagar na lista "Seus textos": marcar vários e apagar de uma vez, ou apagar um só. O publicado que fica não é tocado.
+  await bw.evaluate(async () => { for (const title of ['Apagar A', 'Apagar B']) await fetch('/api/blog/posts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title }) }); });
+  await bw.reload();
+  await bw.waitForSelector('#bList li:has-text("Apagar B")');
+  assert.ok(!(await bw.locator('#bBulk').isVisible()), 'o botão de apagar marcados só aparece com algo marcado');
+  await bw.locator('#bList li:has-text("Apagar A") [data-marca]').check();
+  await bw.locator('#bList li:has-text("Apagar B") [data-marca]').check();
+  assert.equal(await bw.locator('#bDelMarcados').textContent(), 'Apagar os 2 textos marcados');
+  await bw.locator('#bDelMarcados').click();
+  await bw.waitForFunction(() => !/Apagar A|Apagar B/.test(document.querySelector('#bList').textContent));
+  assert.ok(!(await bw.locator('#bBulk').isVisible()));
+  await bw.locator('#bList li:has-text("Sobrenomes diferentes") [data-apaga]').click();
+  await bw.waitForFunction(() => !/Sobrenomes diferentes/.test(document.querySelector('#bList').textContent));
+  assert.equal(await bw.locator('#bList li:has-text("Como começar a árvore") .bbadge.publicado').count(), 1);
+  await bw.close();
+  const anonCtx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  await anonCtx.addInitScript(() => {
+    window.__said = []; window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+    Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => { if (u.onstart) u.onstart(); if (u.onend) u.onend(); }, 0); }, cancel() {}, getVoices: () => [{ lang: 'pt-BR', name: 'teste' }] } });
+  });
+  const bl = await anonCtx.newPage();
+  bl.on('pageerror', e => errors.push('blog: ' + e.message));
+  await bl.goto(base + '/');
+  assert.ok(await bl.locator('#blog a[href="/blog"]').isVisible(), 'a página de entrada tem o portal para o blog');
+  assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'portal do blog sem rolagem para o lado no celular');
+  await bl.locator('#blog a[href="/blog"]').click();
+  await bl.waitForSelector('.bcard');
+  assert.equal(await bl.locator('.bcard h2').first().textContent(), 'Como começar a árvore');
+  await bl.locator('.bcard [data-blogsay]').first().click();
+  await bl.waitForFunction(() => window.__said.length >= 2);
+  assert.deepEqual(await bl.evaluate(() => window.__said), ['Como começar a árvore.', 'Converse com os mais velhos e anote tudo.']);
+  await bl.locator('.bcard h2 a').first().click();
+  await bl.waitForSelector('.bpost h1');
+  assert.equal(await bl.locator('.btext h2').first().textContent(), 'Onde procurar');
+  assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'texto do blog sem rolagem para o lado no celular');
+  assert.match(await bl.locator('.bautor').textContent(), /Sobre o autor.*Mineiro de Itaipé, mora em Copenhague\./s, 'quadro do autor no fim do texto');
+  await bl.evaluate(() => { window.__said = []; });
+  await bl.locator('[data-blogsay="texto"]').click();
+  await bl.waitForFunction(() => window.__said.includes('Dica: Anote sempre quem contou.'));
+  assert.equal(await bl.evaluate(() => window.__said[0]), 'Como começar a árvore.');
+  // Rascunho aberto sem ter entrado: a página manda entrar e, depois de entrar, o texto abre sozinho.
+  await bl.goto(base + '/blog/rascunho-que-nao-existe');
+  assert.match(await bl.locator('.bpost a[href^="/entrar"]').getAttribute('href'), /volta=%2Fblog%2Frascunho-que-nao-existe/);
+  await bl.locator('.bpost a[href^="/entrar"]').click();
+  await bl.waitForSelector('#authForm');
+  await bl.locator('#authForm input[name="email"]').fill('leo@ex.com');
+  await bl.locator('#authForm input[name="password"]').fill('senha-forte-1');
+  await bl.locator('#authForm button[type="submit"]').click();
+  await bl.waitForURL(base + '/blog/rascunho-que-nao-existe');
+  await anonCtx.close();
+
   // Página de entrada (/comecar): cabeçalho com Entrar, chamada, três cartões e rodapé.
   // No computador os cartões ficam lado a lado; no celular, empilhados, sem rolagem para o lado.
   const lp = await browser.newPage({ viewport: { width: 1200, height: 900 } });
@@ -542,7 +736,7 @@ async function setupData() {
   assert.ok(tops2[0] < tops2[1] && tops2[1] < tops2[2], 'um embaixo do outro');
   assert.ok(await lp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'sem rolagem para o lado no celular');
   // O botão principal leva ao formulário de pedido, que continua funcionando.
-  await lp.locator('.lpcta').click();
+  await lp.locator('.lphero .lpcta').click();
   await lp.fill('#bookform [name=name]', 'Maria Teste');
   await lp.fill('#bookform [name=email]', 'maria@ex.com');
   await lp.fill('#bookform [name=family]', 'Família Teste');
@@ -646,7 +840,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), pergunta da semana, versões da família, outros apelidos, quem é esse na foto, cozinha e ditados, mapa dos lugares, livro para imprimir, página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), pergunta da semana, versões da família, outros apelidos, quem é esse na foto, cozinha e ditados, mapa dos lugares, livro para imprimir, blog de dicas (escrever, publicar, ler e ouvir), página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);

@@ -567,3 +567,139 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .cookiebar a{color:var(--ink-blue)}
 .cookiebtns{display:flex;gap:10px;flex-wrap:wrap}
 .cookiebtns button{flex:1 1 140px;min-height:44px;font-size:15px}
+
+/* ---------- Blog de dicas (páginas abertas e tela de escrever) ---------- */
+.blognav{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;justify-content:flex-end}
+.blognav a:not(.btn){color:var(--ink-blue);font-weight:600}
+.blog .bhead{max-width:46rem;margin:0 auto;text-align:center;padding:clamp(24px,5vw,48px) 0 12px}
+.blog .bhead h1{font-size:clamp(30px,5vw,44px);line-height:1.15}
+.bposts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr));gap:18px;margin:12px 0 32px}
+.bcard{background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.bcover{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--soft)}
+.bcardtxt{padding:16px 18px;display:flex;flex-direction:column;flex:1}
+.bcardtxt h2{font-size:21px;line-height:1.25;margin:0 0 4px}
+.bcardtxt h2 a{color:var(--ink);text-decoration:none}
+.bcardtxt h2 a:hover{text-decoration:underline}
+.bcardtxt p{margin:6px 0;color:var(--mute)}
+.bmore{margin-top:auto!important;padding-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bmore a{color:var(--ink-blue);font-weight:600}
+.bdate{font-size:14px;color:var(--mute)}
+.bnone{text-align:center;color:var(--mute);margin:24px 0 36px}
+.bpost{max-width:44rem;margin:0 auto;padding:clamp(16px,4vw,36px) 0 8px}
+.bpost h1{font-size:clamp(30px,5.5vw,46px);line-height:1.15;text-wrap:balance;margin:6px 0 8px}
+.bback a{color:var(--ink-blue)}
+.bpost .sayrow{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:15px;margin:4px 0 16px}
+.bpost .sayrow .say{margin:0}
+.bcoverbig{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;border-radius:12px;margin:8px 0 18px;background:var(--soft)}
+.bsummary{font-size:19px;color:var(--mute);line-height:1.6}
+.btext{font-size:18px;line-height:1.75}
+.btext h2{font-size:26px;margin:32px 0 8px}
+.btext h3{font-size:21px;margin:24px 0 6px}
+.btext p{margin:0 0 16px}
+.btext ul,.btext ol{margin:0 0 16px;padding-left:1.4em}
+.btext li{margin:6px 0}
+.btext a{color:var(--ink-blue)}
+.btext figure{margin:22px 0}
+.btext figure img{display:block;max-width:100%;height:auto;border-radius:10px;margin:0 auto}
+.btext figcaption{font-size:15px;color:var(--mute);text-align:center;margin-top:6px}
+.bdica{background:var(--soft);border-left:4px solid var(--accent);border-radius:8px;padding:12px 16px;margin:0 0 18px}
+.bdica p{margin:4px 0}
+.bdraft{background:light-dark(#fbe3a6,#5b4f1e);border-radius:8px;padding:8px 12px;font-size:15px}
+.bcta{text-align:center}
+.bwrite{max-width:52rem}
+.bwrite h1{font-size:32px;margin:24px 0 4px}
+.bminehead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.bminehead h2{font-size:22px;margin:16px 0 8px}
+.blist{list-style:none;padding:0;margin:0 0 20px}
+.blist li{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.blist li.on{background:var(--soft);border-radius:8px}
+.blist small{color:var(--mute)}
+.bbadge{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--soft);color:var(--mute)}
+.bbadge.publicado{background:light-dark(#dcebd6,#2f4a2c);color:light-dark(#2d5a27,#b8e0b0)}
+.bform{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:32px}
+.bform .f>span{display:block;margin-bottom:4px}
+.bform textarea#bBody{font:400 16px/1.6 var(--sans);min-height:22rem}
+.bstate{font-size:15px;margin:0 0 12px}
+.btools{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+.btools button,.btools .btn{min-height:38px;font-size:14px;padding:0 12px}
+.bfilebtn{cursor:pointer}
+.bhelp{font-size:14px;color:var(--mute);margin-top:6px}
+.bhelp code{background:var(--soft);padding:1px 5px;border-radius:4px}
+.bactions{flex-wrap:wrap;gap:8px}
+.bprev{border-top:2px dashed var(--line);margin-top:20px}
+@media(max-width:560px){.lpheadrow{flex-wrap:wrap}.blognav{gap:4px 12px}}
+.bcount{font-size:14px;color:var(--mute);margin:4px 0;display:flex;flex-wrap:wrap;gap:4px 14px}
+.bauto{color:var(--green-text)}
+.bform textarea#bBody.soltar{outline:3px dashed var(--accent);outline-offset:2px}
+.bseobox{margin:8px 0 14px}
+.bseobox>summary{cursor:pointer;font-size:15px;color:var(--ink);font-weight:600;min-height:32px}
+.bseo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:12px;margin:8px 0}
+.bgoogle,.bshare{background:light-dark(#fff,#2b2a22);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-family:Arial,sans-serif;overflow:hidden}
+.bgoogle small,.bshare small{display:block;color:light-dark(#4d5156,#bdc1c6);font-size:12px}
+.bgoogle b{display:block;color:light-dark(#1a0dab,#8ab4f8);font-size:18px;font-weight:400;margin:2px 0}
+.bgoogle p,.bshare p{margin:0;font-size:13px;color:light-dark(#4d5156,#bdc1c6)}
+.bshare{padding:0;display:flex;flex-direction:column}
+.bshare>img,.bsharelogo{width:100%;aspect-ratio:1.91/1;object-fit:cover;background:var(--soft);display:grid;place-items:center}
+.bsharelogo img{width:64px;height:64px}
+.bshare>div:last-child{padding:8px 12px}
+.bshare b{display:block;font-size:15px;color:light-dark(#111,#eee);margin:2px 0}
+.lpportal{max-width:46rem;margin:12px auto 28px;padding:22px 24px;background:var(--paper);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:16px 24px;flex-wrap:wrap}
+.lpportal>div{flex:1 1 22rem}
+.lpportal h2{font-size:24px;margin:0 0 6px}
+.lpportal p{margin:6px 0;color:var(--mute)}
+.lpportalkicker{font:600 12px var(--sans)!important;letter-spacing:.2em;text-transform:uppercase;color:var(--green-text)!important;margin:0!important}
+.lpportal .btn{border-radius:999px;padding:0 24px;font-size:16px;justify-content:center}
+.bvisual{min-height:22rem;border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--bg);outline:none;overflow-wrap:break-word}
+.bvisual:focus{border-color:var(--accent);box-shadow:0 0 0 2px light-dark(#f3d6c8,#5a4632)}
+.bvisual.soltar{outline:3px dashed var(--accent);outline-offset:2px}
+.bvisual:empty::before{content:attr(data-placeholder);color:var(--mute)}
+.bvisual blockquote{background:var(--soft);border-left:4px solid var(--accent);border-radius:8px;padding:12px 16px;margin:0 0 18px}
+.bvisual h2:first-child,.bvisual p:first-child{margin-top:0}
+.bvisual figure{cursor:default}
+.blist .bmarca{width:22px;height:22px;margin:0 4px 0 0;flex:none;accent-color:var(--accent)}
+.blist .danger{margin-left:auto}
+.bbulk{display:flex;align-items:center;gap:10px;margin:-8px 0 20px}
+.bbulk button.danger{border-color:var(--danger)}
+.bform .f{position:relative}
+.bfotobar{position:absolute;z-index:5;display:flex;gap:8px;flex-wrap:wrap;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.bfotobar button{min-height:40px;font-size:14px}
+.bvisual figure{cursor:pointer}
+.bvisual figure.bfotosel img{outline:3px solid var(--accent);outline-offset:2px}
+/* Lugar de foto (só no editor): caixa tracejada "Foto aqui", com a legenda sugerida e o botão de escolher. */
+.bvisual figure.bvaga{margin:0 0 18px}
+.bvagabox{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:22px 14px;border:2px dashed var(--accent);border-radius:10px;background:var(--soft);color:var(--ink)}
+.bvagabox b{font:600 13px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.bvagabox span{font-style:italic}
+.bvagabox button{min-height:44px;margin-top:4px}
+.bvisual figure.bvaga.soltar .bvagabox,.bvisual figure.bvaga.bfotosel .bvagabox{border-style:solid;box-shadow:0 0 0 3px var(--accent)}
+.bvagas{color:var(--danger);font-weight:600}
+.bcapadica{margin:4px 0 0;font-style:italic}
+/* Capa ao escrever: as duas molduras mostram o corte de verdade (lista 16:10, alto do texto 16:9); arrastar enquadra. */
+.bcapafotos{display:flex;flex-wrap:wrap;gap:14px;margin:4px 0}
+.bcapafotos figure{margin:0;flex:1 1 14rem;max-width:24rem}
+.bcapafotos figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+.bcapaquadro{aspect-ratio:16/10;overflow:hidden;border-radius:8px;background:var(--soft);border:1px solid var(--line);cursor:grab;touch-action:none;user-select:none}
+.bcapaquadro.bcapafaixa{aspect-ratio:16/9}
+.bcapaquadro:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.bcapaquadro.arrastando{cursor:grabbing}
+.bcapaquadro img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+/* Foto em pé não toma a tela toda. */
+.btext figure img{max-height:min(80vh,42rem);width:auto}
+/* Fotos seguidas: lado a lado, como um álbum (duas por linha no celular). */
+.btext .bfotos{display:grid;gap:12px;margin:22px 0;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+.btext .bfotos.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.btext .bfotos figure{margin:0}
+.btext .bfotos figcaption{font-size:14px}
+@media (max-width:600px){.btext .bfotos.n3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Sobre o autor: no fim de cada texto do blog. */
+.bautor{display:flex;gap:18px;align-items:flex-start;margin:32px 0 8px;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.bautor img{width:96px;height:96px;border-radius:50%;object-fit:cover;flex:none;background:var(--soft)}
+.bautor h2{font-size:21px;margin:0 0 6px}
+.bautor p{margin:0 0 8px;line-height:1.6}
+.bautor .bautorkicker{font:600 12px var(--sans);letter-spacing:.15em;text-transform:uppercase;color:var(--mute);margin:0 0 2px}
+@media (max-width:480px){.bautor{flex-direction:column;align-items:center;text-align:center}}
+.bautorbox{margin:0 0 24px;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.bautorbox summary{font-weight:600;cursor:pointer;min-height:32px}
+.bautorfoto{display:block;width:96px;height:96px;border-radius:50%;object-fit:cover;margin:4px 0}
+.bcheck{display:flex;align-items:center;gap:8px;margin:8px 0}
+.bcheck input{width:22px;height:22px;accent-color:var(--accent)}

@@ -1,0 +1,292 @@
+'use strict';
+// Blog de dicas: aberto para todos (e para o Google), mas só o administrador escreve.
+// Rascunho não aparece; texto publicado aparece na lista, na página e no sitemap; nada de HTML perigoso.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const assert = require('assert');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-blog-'));
+Object.assign(process.env, { DATA_DIR: dir, GEOCODER: 'off' });
+const { app, db } = require('../server');
+const T = require('../public/blog-texto');
+const server = app.listen(0);
+const base = `http://127.0.0.1:${server.address().port}`;
+
+function client() {
+  let cookie = '';
+  return async (method, url, body, isForm) => {
+    const headers = {};
+    if (cookie) headers.cookie = cookie;
+    let payload;
+    if (isForm) payload = body;
+    else if (body !== undefined) { headers['content-type'] = 'application/json'; payload = JSON.stringify(body); }
+    const r = await fetch(base + url, { method, headers, body: payload, redirect: 'manual' });
+    const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+    const text = await r.text(); let data; try { data = JSON.parse(text); } catch { data = text; }
+    return { status: r.status, data, headers: r.headers };
+  };
+}
+
+(async () => {
+  // O jeito simples de escrever vira HTML, sem deixar passar script nem link perigoso.
+  const h = T.html('## Comece pelos mais velhos\n\nPergunte **nomes** e *apelidos*. [FamilySearch](https://www.familysearch.org)\n\n- Certidões\n- Batismos\n\n1. um\n2. dois\n\n> Anote quem contou.\n\n![Vó Maria](/blog/img/0123456789abcdef)\n\n<script>alert(1)</script> [x](javascript:alert(1)) ![y](https://outro.site/a.jpg)');
+  assert.match(h, /<h2>Comece pelos mais velhos<\/h2>/);
+  assert.match(h, /<strong>nomes<\/strong> e <em>apelidos<\/em>/);
+  assert.match(h, /<a href="https:\/\/www\.familysearch\.org" target="_blank" rel="noopener">FamilySearch<\/a>/);
+  assert.match(h, /<ul><li>Certidões<\/li><li>Batismos<\/li><\/ul>/);
+  assert.match(h, /<ol><li>um<\/li><li>dois<\/li><\/ol>/);
+  assert.match(h, /<aside class="bdica"><p>Anote quem contou\.<\/p><\/aside>/);
+  assert.match(h, /<figure><img src="\/blog\/img\/0123456789abcdef" alt="Vó Maria"/);
+  assert.ok(!/<script/.test(h), 'script vira texto');
+  assert.ok(!/href="javascript/.test(h), 'link javascript: não vira link');
+  assert.ok(!/outro\.site\/a\.jpg"/.test(h.replace(/&[^;]+;/g, '')) || !/<img src="https:\/\/outro/.test(h), 'foto de outro site não entra');
+  assert.equal(T.slug('Como começar a Árvore, passo a passo!'), 'como-comecar-a-arvore-passo-a-passo');
+  // Arquivo .md pronto (com cabeçalho entre ---): título e resumo vão para os campos; o "# Título" sai do texto.
+  const md = T.lerArquivo('---\ntítulo: "Ocê é fi dequem?"\nsubtítulo: "Por que nasceu o Dequem"\nautor: Léo\n---\n\n# Ocê é fi dequem?\n\nQuem cresceu em Minas...\n\n## Começou numa conversa\n\n- **conversa:** cada relato\n');
+  assert.equal(md.title, 'Ocê é fi dequem?');
+  assert.equal(md.summary, 'Por que nasceu o Dequem');
+  assert.ok(md.body.startsWith('Quem cresceu em Minas'), md.body);
+  assert.match(T.html(md.body), /<ul><li><strong>conversa:<\/strong> cada relato<\/li><\/ul>/);
+  assert.equal(T.palavras('## Oi gente\n\n**Duas** palavras e [um link](https://a.com/x-y-z)\n\n![legenda longa aqui](/blog/img/0123456789abcdef)'), 7, 'conta só as palavras do texto');
+  assert.equal(T.minutos('palavra '.repeat(1000)), 5);
+  assert.equal(T.minutos(''), 1);
+  // Baixar .md e abrir de novo dá o mesmo texto; o modelo do repositório abre certo.
+  const ida = { title: 'Irmãos com "sobrenomes" diferentes', summary: 'Por que acontece.', body: '## Cartório\n\nTexto **forte**.' };
+  const volta = T.lerArquivo(T.paraArquivo(ida));
+  assert.deepEqual(volta, { title: 'Irmãos com ”sobrenomes” diferentes', summary: 'Por que acontece.', capa: '', body: ida.body });
+  assert.ok(!/capa:/.test(T.paraArquivo(ida)), 'sem capa sugerida, o .md não ganha a linha capa');
+  // Lugares de foto: ![legenda](foto). No blog não aparecem; no editor viram a caixa "Foto aqui"; a capa sugerida vai e volta no .md.
+  const comVaga = 'Antes.\n\n![Vó Maria em Catuji, 1965](foto)\n\nDepois.\n\n![](FOTO)';
+  assert.equal(T.vagas(comVaga), 2);
+  assert.ok(!/foto|figure/i.test(T.html(comVaga)), 'caixa vazia não aparece no blog');
+  assert.match(T.html(comVaga, { vagas: true }), /<figure class="bvaga" data-vaga="Vó Maria em Catuji, 1965">.*Foto aqui.*Escolher foto/);
+  assert.match(T.html('![<b>x</b>](foto)', { vagas: true }), /data-vaga="&lt;b&gt;x&lt;\/b&gt;"/, 'legenda escapada');
+  assert.equal(T.palavras(comVaga), 2, 'lugar de foto não conta palavras');
+  const comCapa = T.paraArquivo({ title: 'T', summary: 'R', capa: 'Foto antiga da família na porta de casa', body: comVaga });
+  assert.match(comCapa, /^---\ntítulo: "T"\nresumo: "R"\ncapa: "Foto antiga da família na porta de casa"\n---\n/);
+  assert.deepEqual(T.lerArquivo(comCapa), { title: 'T', summary: 'R', capa: 'Foto antiga da família na porta de casa', body: comVaga });
+  const modelo = T.lerArquivo(fs.readFileSync(path.join(__dirname, '..', 'docs', 'MODELO-blog.md'), 'utf8'));
+  assert.match(modelo.title, /^Título do texto/); assert.match(modelo.summary, /^Uma ou duas frases/); assert.match(modelo.body, /^Primeiro parágrafo/);
+  assert.equal(T.lerArquivo('# Só título\n\nTexto').title, 'Só título', 'sem cabeçalho, o título vem do # ');
+  assert.match(T.html('# Título grande'), /<h2>Título grande<\/h2>/, '# no meio do texto vira subtítulo');
+
+  const admin = client(), membro = client(), anon = client();
+  assert.equal((await admin('POST', '/api/setup', { name: 'Leo', email: 'leo@ex.com', password: 'senha-forte-1', terms: true, adult: true })).status, 200);
+  const inv = (await admin('POST', '/api/admin/invites', { role: 'member', label: 'tia' })).data.token;
+  assert.equal((await membro('POST', '/api/invites/' + inv, { name: 'Tia', email: 'tia@ex.com', password: 'senha-forte-2', terms: true, adult: true })).status, 200);
+
+  // Lista vazia: aberta para todos e liberada para o Google.
+  let r = await anon('GET', '/blog');
+  assert.equal(r.status, 200);
+  assert.match(r.data, /<h1>Blog do Dequem/);
+  assert.match(r.data, /Os primeiros textos estão sendo escritos/);
+  assert.equal(r.headers.get('x-robots-tag'), 'index, follow', 'blog aparece no Google');
+  assert.match((await anon('GET', '/')).headers.get('x-robots-tag'), /noindex/, 'o resto continua fora do Google');
+  assert.match((await anon('GET', '/api/status')).headers.get('x-robots-tag'), /noindex/);
+
+  // robots.txt: só o blog liberado; a tela de escrever, não.
+  const robots = (await anon('GET', '/robots.txt')).data;
+  assert.match(robots, /Allow: \/blog\n/);
+  assert.match(robots, /Disallow: \/blog\/escrever/);
+  assert.match(robots, /Disallow: \/\n/);
+  assert.match(robots, /Sitemap: http:\/\/127\.0\.0\.1:\d+\/sitemap\.xml/);
+
+  // Só o administrador escreve.
+  const novo = { title: 'Como começar a árvore', summary: 'Converse com os mais velhos.', body: '## Primeiro passo\n\nPergunte: ocê é fi dequem?' };
+  assert.equal((await anon('POST', '/api/blog/posts', novo)).status, 403, 'sem conta não escreve');
+  assert.equal((await membro('POST', '/api/blog/posts', novo)).status, 403, 'membro da família não escreve');
+  assert.equal((await membro('GET', '/api/blog/posts')).status, 403);
+  assert.equal((await anon('GET', '/blog/escrever')).status, 302, 'tela de escrever pede para entrar');
+  assert.equal((await membro('GET', '/blog/escrever')).status, 302);
+  assert.equal((await admin('GET', '/blog/escrever')).status, 200);
+  assert.equal((await admin('POST', '/api/blog/posts', { title: '  ' })).status, 400, 'precisa de título');
+
+  r = await admin('POST', '/api/blog/posts', novo);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const post = r.data.post;
+  assert.equal(post.slug, 'como-comecar-a-arvore');
+  assert.equal(post.status, 'rascunho');
+
+  // Rascunho: não aparece para ninguém além do administrador.
+  assert.equal((await anon('GET', '/blog/como-comecar-a-arvore')).status, 404);
+  assert.match((await anon('GET', '/blog/como-comecar-a-arvore')).data, /entre na sua conta/, 'rascunho: página explica que precisa entrar');
+  assert.equal((await membro('GET', '/blog/como-comecar-a-arvore')).status, 404);
+  assert.doesNotMatch((await anon('GET', '/blog')).data, /Como começar a árvore/);
+  r = await admin('GET', '/blog/como-comecar-a-arvore');
+  assert.equal(r.status, 200);
+  assert.match(r.data, /Rascunho: só você vê/);
+  assert.match(r.data, /<meta name="robots" content="noindex">/);
+  assert.doesNotMatch((await anon('GET', '/sitemap.xml')).data, /como-comecar/);
+
+  // Enquanto é rascunho, o endereço acompanha o título.
+  r = await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, title: 'Como começar a árvore da família' });
+  assert.equal(r.data.post.slug, 'como-comecar-a-arvore-da-familia');
+
+  // Foto: só imagem de verdade; sai sem dados escondidos, com cópia pequena para a lista.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+  let fd = new FormData(); fd.append('foto', new Blob([png], { type: 'image/png' }), 'vo.png');
+  assert.equal((await membro('POST', '/api/blog/imagens', fd, true)).status, 403, 'membro não envia foto do blog');
+  fd = new FormData(); fd.append('foto', new Blob([png], { type: 'image/png' }), 'vo.png');
+  r = await admin('POST', '/api/blog/imagens', fd, true);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const img = r.data;
+  assert.match(img.url, /^\/blog\/img\/[a-f0-9]{16}$/);
+  fd = new FormData(); fd.append('foto', new Blob([Buffer.from('não é foto')], { type: 'image/jpeg' }), 'x.jpg');
+  assert.equal((await admin('POST', '/api/blog/imagens', fd, true)).status, 400, 'arquivo que não é foto é recusado');
+  const foto = await fetch(base + img.url);
+  assert.equal(foto.status, 200);
+  assert.match(foto.headers.get('content-type'), /^image\//);
+  assert.equal((await fetch(base + img.url + '?mini=1')).status, 200);
+  assert.equal((await fetch(base + '/blog/img/0000000000000000')).status, 404);
+
+  // Publicar: aparece na lista, na página, no sitemap, com capa e botão de ouvir.
+  const dica = (await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, coverHint: '  Foto da  família ' })).data.post;
+  assert.equal(dica.coverHint, 'Foto da família', 'capa sugerida guardada');
+  assert.equal((await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, coverFocus: '500 2' })).data.post.coverFocus, '', 'enquadramento estranho vira o meio');
+  await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, title: 'Como começar a árvore da família', cover: img.id, coverFocus: '30 20.4', body: novo.body + `\n\n![Vó Maria](${img.url})\n\n![Vô João](${img.url})\n\n<script>alert(1)</script>` });
+  assert.equal((await membro('POST', `/api/blog/posts/${post.id}/publicar`)).status, 403);
+  r = await admin('POST', `/api/blog/posts/${post.id}/publicar`);
+  assert.equal(r.data.post.status, 'publicado');
+  assert.ok(r.data.post.publishedAt);
+  r = await anon('GET', '/blog');
+  assert.match(r.data, /href="\/blog\/como-comecar-a-arvore-da-familia"/);
+  assert.match(r.data, /Converse com os mais velhos\./);
+  assert.match(r.data, new RegExp(`/blog/img/${img.id}\\?mini=1`));
+  assert.match(r.data, /class="bcover"[^>]+style="object-position:30% 20%"/, 'capa enquadrada na lista');
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('x-robots-tag'), 'index, follow');
+  assert.match(r.data, /<h1>Como começar a árvore da família<\/h1>/);
+  assert.match(r.data, /<h2>Primeiro passo<\/h2>/);
+  assert.match(r.data, /data-blogsay="texto"/, 'botão de ouvir em voz alta');
+  assert.match(r.data, /class="bcoverbig" src="[^"]+" alt="" style="object-position:30% 20%"/, 'capa enquadrada no alto do texto');
+  assert.match(r.data, /<div class="bfotos n2"><figure><img[^>]+alt="Vó Maria"[\s\S]*?<figure><img[^>]+alt="Vô João"[\s\S]*?<\/figure><\/div>/, 'fotos seguidas ficam lado a lado');
+  assert.match(r.data, /1 min de leitura/, 'tempo de leitura');
+  assert.match(r.data, /<script src="\/cookies\.js"><\/script>/, 'mesmo aviso de cookies do resto do site');
+  assert.match(r.data, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/blog\/img\//, 'foto aparece ao compartilhar no WhatsApp');
+  assert.match(r.data, /&lt;script&gt;alert\(1\)/);
+  assert.doesNotMatch(r.data, /<script>alert/);
+  assert.doesNotMatch(r.data, /Rascunho/);
+  assert.match((await anon('GET', '/sitemap.xml')).data, /<loc>http:\/\/127\.0\.0\.1:\d+\/blog\/como-comecar-a-arvore-da-familia<\/loc>/);
+
+  // Depois de publicado, o endereço não muda (links já compartilhados continuam valendo).
+  r = await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, title: 'Título novo' });
+  assert.equal(r.data.post.slug, 'como-comecar-a-arvore-da-familia');
+  assert.match((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data, /<h1>Título novo<\/h1>/);
+
+  // Dois textos com o mesmo título ganham endereços diferentes; "escrever" e "img" não podem ser endereço.
+  const b = (await admin('POST', '/api/blog/posts', { title: 'Título novo' })).data.post;
+  assert.equal(b.slug, 'titulo-novo');
+  const c = (await admin('POST', '/api/blog/posts', { title: 'Título novo' })).data.post;
+  assert.equal(c.slug, 'titulo-novo-2');
+  assert.equal((await admin('POST', '/api/blog/posts', { title: 'Escrever' })).data.post.slug, 'escrever-2');
+
+  // Tirar do ar: volta a ser rascunho. Apagar: some do site e da lista, mas continua no banco.
+  await admin('POST', `/api/blog/posts/${post.id}/tirar`);
+  assert.equal((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).status, 404);
+  assert.doesNotMatch((await anon('GET', '/sitemap.xml')).data, /como-comecar/);
+  await admin('POST', `/api/blog/posts/${b.id}/apagar`);
+  const lista = (await admin('GET', '/api/blog/posts')).data.posts;
+  assert.ok(!lista.some(p => p.id === b.id), 'apagado some da lista');
+  assert.ok(lista.some(p => p.id === post.id));
+  const { db } = require('../server');
+  assert.equal(db.prepare('SELECT status FROM blog_posts WHERE id=?').get(b.id).status, 'apagado', 'nada é apagado de verdade');
+
+  // Blog no endereço próprio (BLOG_HOST): blog.../ é a lista, blog.../SLUG é o texto, /blog do site principal leva para lá.
+  await admin('POST', `/api/blog/posts/${post.id}/publicar`);
+  process.env.BLOG_HOST = 'blog.localhost';
+  const porta = server.address().port;
+  const pedir = (host, url, cookie) => new Promise((ok, falha) => require('http').get({ host: '127.0.0.1', port: porta, path: url, headers: { host: `${host}:${porta}`, ...(cookie ? { cookie } : {}) } }, r => { let d = ''; r.on('data', c => d += c); r.on('end', () => ok({ status: r.statusCode, headers: r.headers, data: d })); }).on('error', falha));
+  let b2 = await pedir('blog.localhost', '/');
+  assert.equal(b2.status, 200);
+  assert.match(b2.data, /href="\/como-comecar-a-arvore-da-familia"/, 'no endereço do blog, os links não têm /blog');
+  assert.match(b2.data, new RegExp(`<link rel="canonical" href="http://blog\\.localhost:${porta}/">`));
+  assert.match(b2.data, new RegExp(`class="btn lpenter" href="http://localhost:${porta}/entrar">Entrar no livro da família`), 'no topo, a entrada para o livro');
+  b2 = await pedir('blog.localhost', '/como-comecar-a-arvore-da-familia');
+  assert.equal(b2.status, 200);
+  assert.equal(b2.headers['x-robots-tag'], 'index, follow');
+  assert.match(b2.data, new RegExp(`<link rel="canonical" href="http://blog\\.localhost:${porta}/como-comecar-a-arvore-da-familia">`));
+  assert.match(b2.data, new RegExp(`og:image" content="http://blog\\.localhost:${porta}/brand/icon-512\\.png"`));
+  assert.equal((await pedir('blog.localhost', '/blog/img/' + img.id)).status, 200, 'fotos abrem no endereço do blog');
+  assert.equal((await pedir('blog.localhost', '/style.css')).status, 200);
+  b2 = await pedir('blog.localhost', '/entrar');
+  assert.equal(b2.status, 302); assert.equal(b2.headers.location, `http://localhost:${porta}/entrar`, 'o resto vai para o site principal');
+  assert.equal((await pedir('blog.localhost', '/api/tree')).status, 302, 'a árvore nunca abre no endereço do blog');
+  assert.match((await pedir('blog.localhost', '/robots.txt')).data, new RegExp(`Allow: /\n\nSitemap: http://blog\\.localhost:${porta}/sitemap.xml`));
+  assert.match((await pedir('blog.localhost', '/sitemap.xml')).data, new RegExp(`<loc>http://blog\\.localhost:${porta}/como-comecar-a-arvore-da-familia</loc>`));
+  assert.match((await pedir('localhost', '/robots.txt')).data, /^User-agent: \*\nDisallow: \/\n$/, 'site principal: nada para o Google');
+  b2 = await pedir('localhost', '/blog');
+  assert.equal(b2.status, 301); assert.equal(b2.headers.location, `http://blog.localhost:${porta}/`);
+  b2 = await pedir('localhost', '/blog/como-comecar-a-arvore-da-familia');
+  assert.equal(b2.status, 301); assert.equal(b2.headers.location, `http://blog.localhost:${porta}/como-comecar-a-arvore-da-familia`);
+  const rasc = (await admin('POST', '/api/blog/posts', { title: 'Rascunho do Leo' })).data.post;
+  assert.equal((await pedir('localhost', '/blog/' + rasc.slug)).status, 404, 'rascunho não vai para o blog: fica no site principal');
+  assert.equal((await pedir('localhost', '/blog/escrever')).status, 302);
+  assert.equal((await pedir('localhost', '/blog/escrever')).headers.location, '/entrar', 'tela de escrever continua no site principal');
+  delete process.env.BLOG_HOST;
+
+  // Texto da semana enviado de fora: só com a chave, vira rascunho (nunca publicado), não duplica, avisa o administrador.
+  const receber = (md, chave, tipo = 'text/markdown; charset=utf-8') => fetch(base + '/api/blog/receber', { method: 'POST', headers: { 'content-type': tipo, ...(chave ? { authorization: 'Bearer ' + chave } : {}) }, body: md }).then(async r => ({ status: r.status, data: await r.json() }));
+  const semana = '---\ntítulo: "Onde achar a certidão do bisavô"\nresumo: "Cartório, paróquia e FamilySearch."\ncapa: "Livro antigo de cartório"\n---\n\nTexto.\n\n![Livro de batismo, 1890](foto)\n';
+  assert.equal((await receber(semana, 'x'.repeat(40))).status, 404, 'sem BLOG_CHAVE no .env, fica desligado');
+  process.env.BLOG_CHAVE = 'k'.repeat(48);
+  assert.equal((await receber(semana)).status, 401, 'sem chave não entra');
+  assert.equal((await receber(semana, 'errada'.repeat(8))).status, 401, 'chave errada não entra');
+  const ok = await receber(semana, 'k'.repeat(48));
+  assert.equal(ok.status, 200); assert.equal(ok.data.post.status, 'rascunho');
+  const chegou = (await admin('GET', '/api/blog/posts')).data.posts.find(p => p.id === ok.data.post.id);
+  assert.equal(chegou.status, 'rascunho', 'chega como rascunho'); assert.equal(chegou.coverHint, 'Livro antigo de cartório'); assert.equal(chegou.summary, 'Cartório, paróquia e FamilySearch.');
+  assert.equal(chegou.body, 'Texto.\n\n![Livro de batismo, 1890](foto)');
+  assert.equal((await anon('GET', '/blog/' + ok.data.post.slug)).status, 404, 'rascunho recebido não aparece para ninguém');
+  assert.match(JSON.stringify((await admin('GET', '/api/notifications')).data.notifications), /Chegou um texto novo para o blog: \\"Onde achar a certidão do bisavô\\".*1 lugar de foto/);
+  const dup = await receber(semana, 'k'.repeat(48));
+  assert.equal(dup.data.jaExiste, true); assert.equal(dup.data.post.id, ok.data.post.id, 'mandar de novo não duplica');
+  assert.equal((await receber('Sem cabeçalho nenhum', 'k'.repeat(48))).status, 400, 'sem título não entra');
+  assert.equal((await receber(semana, 'k'.repeat(48), 'application/x-www-form-urlencoded')).status, 400, 'só aceita o arquivo de texto');
+  for (let i = 0; i < 10; i++) await receber(semana, 'e'.repeat(48));
+  assert.equal((await receber(semana, 'k'.repeat(48))).status, 429, 'muitas chaves erradas fecham a porta');
+  delete process.env.BLOG_CHAVE;
+
+  // Sobre o autor: só o administrador mexe; "puxar da ficha" só sugere (nome e cidade, sem datas);
+  // a foto é sempre a foto de perfil da ficha (cópia limpa, que troca sozinha), e só aparece com "Mostrar" ligado.
+  assert.equal((await membro('GET', '/api/blog/autor')).status, 403);
+  r = await admin('GET', '/api/blog/autor');
+  assert.deepEqual(r.data.autor, { nome: '', sobre: '', mostrar: false });
+  assert.equal(r.data.foto, '', 'sem ficha, sem foto');
+  assert.match(r.data.sugestao.sobre, /^Leo criou o Dequem/);
+  const leoId = db.prepare("SELECT id FROM users WHERE email='leo@ex.com'").get().id;
+  const umPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  db.prepare("INSERT INTO people(id,name,birth,birth_place,photo_file_id,created_at,updated_at) VALUES('pleo','Wemerson Duarte Melo','12/03/1980','Itaipé','fleo',datetime('now'),datetime('now'))").run();
+  for (const id of ['fleo', 'fleo2']) {
+    fs.writeFileSync(path.join(dir, 'uploads', id + '.png'), umPng);
+    db.prepare("INSERT INTO files(id,person_id,stored_name,original_name,mime,size,created_by,created_at) VALUES(?,'pleo',?,'eu.png','image/png',70,?,datetime('now'))").run(id, id + '.png', leoId);
+  }
+  db.prepare("UPDATE users SET person_id='pleo' WHERE id=?").run(leoId);
+  r = await admin('GET', '/api/blog/autor');
+  assert.equal(r.data.sugestao.nome, 'Wemerson Duarte Melo');
+  assert.match(r.data.sugestao.sobre, /^Wemerson Duarte Melo nasceu em Itaipé e criou o Dequem/);
+  assert.ok(!/1980/.test(JSON.stringify(r.data)), 'nada de data de nascimento');
+  assert.equal(r.data.foto, `/blog/img/autor/${leoId}?v=fleo`, 'a foto é a do perfil da ficha');
+  assert.equal((await admin('GET', r.data.foto)).status, 200, 'o autor vê a prévia');
+  assert.equal((await anon('GET', r.data.foto)).status, 404, 'com "Mostrar" desligado, a foto não abre para ninguém');
+  assert.equal((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('bautor'), false);
+  assert.equal((await admin('PUT', '/api/blog/autor', { nome: '', mostrar: true })).status, 400);
+  r = await admin('PUT', '/api/blog/autor', { nome: 'Léo Duarte', sobre: 'Mora em Copenhague.\n<b>Mineiro</b> de coração.', mostrar: true });
+  assert.equal(r.data.autor.mostrar, true);
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.match(r.data, new RegExp(`<aside class="bautor" aria-label="Sobre o autor"><img src="/blog/img/autor/${leoId}\\?v=fleo" alt="Léo Duarte"[^>]*><div><p class="bautorkicker">Sobre o autor</p><h2>Léo Duarte</h2><p>Mora em Copenhague.</p><p>&lt;b&gt;Mineiro&lt;/b&gt; de coração.</p></div></aside>`));
+  const fotoPub = await fetch(base + `/blog/img/autor/${leoId}?v=fleo`);
+  assert.equal(fotoPub.status, 200); assert.equal(fotoPub.headers.get('content-type'), 'image/jpeg', 'cópia limpa em JPG');
+  db.prepare("UPDATE people SET photo_file_id='fleo2' WHERE id='pleo'").run();
+  assert.match((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data, new RegExp(`/blog/img/autor/${leoId}\\?v=fleo2`), 'trocou a foto da ficha, troca no blog');
+  await admin('PUT', '/api/blog/autor', { nome: 'Léo Duarte', mostrar: false });
+  assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('bautor'), 'desligado some');
+  db.prepare("UPDATE users SET person_id='' WHERE id=?").run(leoId);
+
+  // A página de entrada leva ao blog.
+  assert.match((await anon('GET', '/')).data, /href="\/blog"/);
+
+  console.log('OK: blog de dicas — aberto para todos e para o Google, só o administrador escreve, rascunho escondido, publicar, tirar do ar, apagar sem perder, fotos limpas, texto sem HTML perigoso, sitemap e robots');
+  server.close(); process.exit(0);
+})().catch(e => { console.error('FALHOU:', e.stack); process.exit(1); });
