@@ -146,6 +146,15 @@ function client() {
   assert.equal((await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, coverFocus: '500 2' })).data.post.coverFocus, '', 'enquadramento estranho vira o meio');
   await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, title: 'Como começar a árvore da família', cover: img.id, coverFocus: '30 20.4', body: novo.body + `\n\n![Vó Maria](${img.url})\n\n![Vô João](${img.url})\n\n<script>alert(1)</script>` });
   assert.equal((await membro('POST', `/api/blog/posts/${post.id}/publicar`)).status, 403);
+  // Marca de rascunho esquecida ("[arquivo ou autor]", "(preencher ...)") não deixa publicar.
+  assert.deepEqual(T.pendencias('T', '', 'veja [aqui](https://a.b) e ![foto](foto)\n> **dica**'), [], 'link e lugar de foto não são marca');
+  assert.equal(T.pendencias('T', '', '- Livro: [arquivo ou autor] / [site] (preencher ao escolher)').length, 1);
+  const certo = require('../server').db.prepare('SELECT title,summary,body,cover,cover_focus AS coverFocus FROM blog_posts WHERE id=?').get(post.id);
+  await admin('PUT', '/api/blog/posts/' + post.id, { ...certo, body: certo.body + '\n\n- Capa: [nome do fotógrafo] (preencher ao escolher)' });
+  r = await admin('POST', `/api/blog/posts/${post.id}/publicar`);
+  assert.equal(r.status, 400, 'não publica com marca de rascunho');
+  assert.match(r.data.error, /falta preencher/);
+  await admin('PUT', '/api/blog/posts/' + post.id, certo);
   r = await admin('POST', `/api/blog/posts/${post.id}/publicar`);
   assert.equal(r.data.post.status, 'publicado');
   assert.ok(r.data.post.publishedAt);
@@ -285,6 +294,33 @@ function client() {
   await admin('PUT', '/api/blog/autor', { nome: 'Léo Duarte', mostrar: false });
   assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('bautor'), 'desligado some');
   db.prepare("UPDATE users SET person_id='' WHERE id=?").run(leoId);
+
+  // Partilhar e comentar: links simples para WhatsApp e Facebook; comentário só aparece depois da aprovação.
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.match(r.data, /href="https:\/\/wa\.me\/\?text=T%C3%ADtulo%20novo%20http%3A%2F%2F[^"]+%2Fblog%2Fcomo-comecar-a-arvore-da-familia"/, 'WhatsApp com título e link');
+  assert.match(r.data, /facebook\.com\/sharer\/sharer\.php\?u=http/);
+  assert.match(r.data, /data-comentar="\d+"/, 'formulário de comentário');
+  const postId = Number(r.data.match(/data-comentar="(\d+)"/)[1]);
+  assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, nome: '', texto: 'oi' })).status, 400);
+  assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Robô', texto: 'compre', site: 'http://spam' })).status, 200, 'robô: finge que deu certo');
+  assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Ana', texto: 'a https://x.com b https://y.com c https://z.com' })).status, 400, 'muitos links');
+  assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Dona <b>Lia</b>', texto: 'Minha vó contava assim.\nE eu anotei.' })).status, 200);
+  assert.equal((await anon('POST', '/api/blog/comentar', { post: rasc.id, nome: 'Ana', texto: 'oi' })).status, 404, 'rascunho não recebe comentário');
+  assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('Minha vó contava'), 'esperando aprovação, não aparece');
+  assert.ok(!JSON.stringify((await admin('GET', '/api/blog/comentarios')).data).includes('compre'), 'o do robô nem foi guardado');
+  assert.match(JSON.stringify((await admin('GET', '/api/notifications')).data), /Dona <b>Lia<\/b> comentou no blog/);
+  assert.equal((await membro('GET', '/api/blog/comentarios')).status, 403);
+  const com = (await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.nome === 'Dona <b>Lia</b>');
+  assert.equal(com.status, 'pendente');
+  assert.equal((await membro('POST', `/api/blog/comentarios/${com.id}/aprovar`)).status, 403);
+  await admin('POST', `/api/blog/comentarios/${com.id}/aprovar`);
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.match(r.data, /Comentários \(1\)<\/h2>/);
+  assert.match(r.data, /<b>Dona &lt;b&gt;Lia&lt;\/b&gt;<\/b>[\s\S]*<p>Minha vó contava assim\.<\/p><p>E eu anotei\.<\/p>/, 'aprovado aparece, escapado');
+  await admin('POST', `/api/blog/comentarios/${com.id}/apagar`);
+  assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('Minha vó contava'), 'apagado sai do blog');
+  for (let i = 0; i < 4; i++) await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Zé', texto: 'oi ' + i });
+  assert.equal((await anon('POST', '/api/blog/comentar', { post: postId, nome: 'Zé', texto: 'mais' })).status, 429, '5 comentários seguidos e para');
 
   // Fotos sugeridas: o servidor baixa só de Unsplash, Pexels, Pixabay e Wikimedia (aqui trocados por um servidor local).
   const fotoPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');

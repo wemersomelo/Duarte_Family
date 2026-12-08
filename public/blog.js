@@ -2,6 +2,31 @@
 (function () {
   'use strict';
   document.addEventListener('click', e => { if (e.target.closest('[data-themebtn]') && window.cycleTheme) window.cycleTheme(); });
+  // Partilhar: copiar o link, ou o menu de partilhar do próprio celular (quando o aparelho tem).
+  document.querySelectorAll('[data-partilhar]').forEach(b => { b.hidden = !navigator.share; });
+  document.addEventListener('click', async e => {
+    const c = e.target.closest('[data-copiar]');
+    if (c) {
+      const url = c.getAttribute('data-copiar'), antes = c.textContent;
+      try { await navigator.clipboard.writeText(url); c.textContent = 'Link copiado!'; } catch { prompt('Copie o link:', url); }
+      setTimeout(() => { c.textContent = antes; }, 2500); return;
+    }
+    const p = e.target.closest('[data-partilhar]');
+    if (p) { try { await navigator.share({ title: p.getAttribute('data-titulo'), url: p.getAttribute('data-partilhar') }); } catch {} }
+  });
+  // Comentário: vai para o autor aprovar; aparece depois.
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-comentar]'); if (!f) return;
+    e.preventDefault();
+    const erro = f.querySelector('[data-comerro]'), btn = f.querySelector('button[type=submit]');
+    erro.textContent = ''; btn.disabled = true;
+    try {
+      const r = await fetch('/api/blog/comentar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: f.getAttribute('data-comentar'), nome: f.elements.nome.value, texto: f.elements.texto.value, site: f.elements.site.value }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Não foi possível enviar. Tente de novo.');
+      f.outerHTML = '<p class="bcomok" role="status"><b>Obrigado!</b> Seu comentário chegou. Ele aparece aqui depois que o autor ler.</p>';
+    } catch (err) { erro.textContent = err.message; btn.disabled = false; }
+  });
   const canSay = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function';
   document.documentElement.classList.toggle('nosay', !canSay);
   if (!canSay) return;

@@ -122,6 +122,8 @@
   $('#bSave').addEventListener('click', async e => { try { await salvar(); avisa(e.currentTarget, 'Salvo'); } catch (err) { erro(err); } });
   $('#bPub').addEventListener('click', async () => {
     if (visual) body.value = V.paraTexto(vis);
+    const falta = window.BlogTexto.pendencias(f.elements.title.value, f.elements.summary.value, body.value);
+    if (falta.length) return alert(`Ainda falta preencher antes de publicar:\n\n- ${falta.slice(0, 6).join('\n- ')}${falta.length > 6 ? `\n(e mais ${falta.length - 6})` : ''}\n\nTroque esses trechos pelo texto certo ou apague. O que está entre [colchetes] sem link é marca de rascunho.`);
     const n = window.BlogTexto.vagas(body.value);
     if (n && !confirm(`Ainda ${n === 1 ? 'falta 1 foto' : `faltam ${n} fotos`} no texto. As caixas vazias não aparecem no blog.\n\nPublicar assim mesmo?`)) return;
     if (!confirm('Publicar? O texto fica aberto para todo mundo e pode aparecer no Google.')) return;
@@ -445,6 +447,23 @@
     e.preventDefault(); const [x, y] = xy(); poe(x + d[0], y + d[1]); if (foco === '50 50') foco = ''; mexeu();
   });
   $('#bCapaMeio').addEventListener('click', () => { foco = ''; enquadra(); mexeu(); });
+
+  // Comentários: aprovar (aparece no blog) ou apagar. Os que esperam aprovação vêm primeiro.
+  async function comentarios() {
+    try {
+      const cs = (await api('/api/blog/comentarios')).comentarios, pend = cs.filter(c => c.status === 'pendente').length;
+      $('#cTit').textContent = pend ? `Comentários: ${pend} para aprovar` : 'Comentários';
+      if (pend) $('#cBox').open = true;
+      $('#cList').innerHTML = cs.length ? cs.map(c => `<li><p><b>${esc(c.nome)}</b> em <a href="/blog/${esc(c.slug)}#comentarios" target="_blank" rel="noopener">${esc(c.title)}</a> <small>${esc(dataCurta(c.createdAt))}</small>${c.status === 'aprovado' ? ' <span class="bbadge publicado">Aprovado</span>' : ' <span class="bbadge rascunho">Esperando</span>'}</p>${esc(c.texto).split(/\n+/).map(x => `<p>${x}</p>`).join('')}<p class="actions">${c.status === 'pendente' ? `<button type="button" class="primary" data-com="aprovar" data-id="${c.id}">Aprovar</button>` : ''}<button type="button" class="danger" data-com="apagar" data-id="${c.id}">Apagar</button></p></li>`).join('')
+        : '<li class="note">Nenhum comentário ainda.</li>';
+    } catch {}
+  }
+  $('#cList').addEventListener('click', async e => {
+    const b = e.target.closest('[data-com]'); if (!b) return;
+    if (b.dataset.com === 'apagar' && !confirm('Apagar este comentário? Ele sai do blog.')) return;
+    try { await api(`/api/blog/comentarios/${b.dataset.id}/${b.dataset.com}`, { method: 'POST' }); comentarios(); } catch (err) { alert(err.message); }
+  });
+  comentarios();
 
   // Sobre o autor: quadro no fim de cada texto. "Puxar da minha ficha" só preenche os campos (nada vai ao ar antes de Salvar).
   // A foto é sempre a de perfil da ficha na árvore (escolha do Leo): aqui só se mostra.

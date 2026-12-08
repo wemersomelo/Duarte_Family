@@ -119,6 +119,16 @@
     const urls = partes.filter(x => FONTE.test(x)).slice(0, 3);
     return { texto: partes.filter(x => !/^https?:/.test(x)).join(' ').trim(), urls };
   };
+  // Marcas de "falta preencher" esquecidas no texto (ex.: "[arquivo ou autor]", "(preencher ao escolher)", TODO).
+  // Links [texto](endereço) e lugares de foto não contam. Devolve os trechos, para avisar antes de publicar.
+  function pendencias(...partes) {
+    const out = [];
+    for (const l of partes.join('\n').replace(/\r\n?/g, '\n').split('\n')) {
+      const t = l.replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, ' ');
+      if (/\[[^\]\n]+\]|\(\s*preencher|\b(TODO|XXX|FIXME)\b|lorem ipsum/i.test(t)) out.push(l.trim().replace(/^[-#>*\s]+/, '').slice(0, 90));
+    }
+    return out;
+  }
   const fotos = src => [...String(src || '').matchAll(/\/blog\/img\/([a-f0-9]{16})/g)].map(m => m[1]);
   // Arquivo .md pronto (por exemplo, escrito com a ajuda de uma IA), com ou sem cabeçalho entre linhas ---:
   //   título: "..."   subtítulo: "..."   (também title, summary, resumo, subtitle)
@@ -148,6 +158,6 @@
   const aspas = v => '"' + String(v || '').replace(/\s+/g, ' ').trim().replace(/"/g, '”') + '"';
   // capa: a foto de capa que combina com o texto, em palavras (só quando ainda não tem foto de capa).
   const paraArquivo = ({ title, summary, capa, body }) => `---\ntítulo: ${aspas(title)}\nresumo: ${aspas(summary)}\n${capa && String(capa).trim() ? `capa: ${aspas(capa)}\n` : ''}---\n\n${String(body || '').trim()}\n`;
-  const api = { blocos, html, slug, fotos, vagas, sugeridas, listaVagas, porFoto, capaPartes, FONTE, sugestaoUrl, esc, lerArquivo, paraArquivo, palavras, minutos };
+  const api = { pendencias, blocos, html, slug, fotos, vagas, sugeridas, listaVagas, porFoto, capaPartes, FONTE, sugestaoUrl, esc, lerArquivo, paraArquivo, palavras, minutos };
   if (typeof module === 'object' && module.exports) module.exports = api; else g.BlogTexto = api;
 })(typeof window !== 'undefined' ? window : globalThis);

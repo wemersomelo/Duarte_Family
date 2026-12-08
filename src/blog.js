@@ -131,6 +131,30 @@ ${body}
 
   // Enquadramento da capa escolhido ao escrever (arrastando a foto): o corte guarda esse ponto.
   const posicao = p => { const f = foco(p.cover_focus); return f ? ` style="object-position:${f.replace(' ', '% ')}%"` : ''; };
+  // Partilhar: só links (nada de script de rede social na página). No celular, o botão "Partilhar" abre o menu do próprio aparelho.
+  function partilhar(req, p) {
+    const url = raiz(req) + '/' + p.slug, u = encodeURIComponent(url), t = encodeURIComponent(p.title);
+    return `<section class="bpartilha" aria-labelledby="bPartTit"><h2 id="bPartTit">Gostou? Mande para a família</h2>
+<p class="bpartbtns"><a class="btn bwhats" href="https://wa.me/?text=${t}%20${u}" target="_blank" rel="noopener">WhatsApp</a>
+<a class="btn" href="https://www.facebook.com/sharer/sharer.php?u=${u}" target="_blank" rel="noopener">Facebook</a>
+<a class="btn" href="mailto:?subject=${t}&amp;body=${u}">E-mail</a>
+<button type="button" class="btn" data-copiar="${esc(url)}">Copiar o link</button>
+<button type="button" class="btn" data-partilhar="${esc(url)}" data-titulo="${esc(p.title)}" hidden>Partilhar...</button></p></section>`;
+  }
+  // Comentários: qualquer pessoa escreve (nome e comentário); só aparecem depois que o administrador aprova.
+  function comentarios(req, p) {
+    const lista = db.prepare("SELECT nome,texto,created_at FROM blog_comentarios WHERE post_id=? AND status='aprovado' ORDER BY id").all(p.id);
+    return `<section class="bcomentarios" id="comentarios" aria-labelledby="bComTit"><h2 id="bComTit">${lista.length ? `Comentários (${lista.length})` : 'Comentários'}</h2>
+${lista.length ? `<ol class="bcomlista">${lista.map(c => `<li><p class="bcomquem"><b>${esc(c.nome)}</b> <small>${esc(dataBR(c.created_at))}</small></p>${c.texto.split(/\n+/).map(x => `<p>${esc(x)}</p>`).join('')}</li>`).join('')}</ol>` : '<p class="note">Ainda não tem comentário. Conte o que achou, ou uma história da sua família.</p>'}
+<form class="bcomform" data-comentar="${p.id}">
+  <label class="f">Seu nome<input name="nome" maxlength="80" required autocomplete="name"></label>
+  <label class="f">Comentário<textarea name="texto" rows="4" maxlength="2000" required></textarea></label>
+  <label class="bhp" aria-hidden="true">Não preencha<input name="site" tabindex="-1" autocomplete="off"></label>
+  <p class="note">O comentário aparece aqui depois que o autor ler. Seu nome e o comentário ficam abertos para todos. Não escreva telefone, endereço nem dados de pessoas vivas. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
+  <p class="err" role="alert" data-comerro></p>
+  <p><button type="submit" class="primary">Enviar comentário</button></p>
+</form></section>`;
+  }
   function sobreAutor(p) {
     const a = autorDe(p.author_id);
     if (!a || !a.mostrar || !a.nome) return '';
@@ -209,7 +233,9 @@ ${p.summary ? `<p class="bsummary">${esc(p.summary)}</p>` : ''}
 <div class="btext">
 ${T.html(p.body)}
 </div>
+${rascunho ? '' : partilhar(req, p)}
 ${sobreAutor(p)}
+${rascunho ? '' : comentarios(req, p)}
 </article>
 <section class="lpstory bcta"><h2>Comece a árvore da sua família</h2><p>O Dequem guarda as prosas dos mais velhos numa árvore da família, com fotos e lembranças. Cada família tem o seu livro, fechado.</p><p><a class="btn primary lpcta" href="${M(req)}/#pedir">Quero a árvore da minha família</a></p></section>`
     }));
@@ -283,6 +309,10 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
   app.post('/api/blog/posts/:id/:acao(publicar|tirar|apagar)', needAdmin, (req, res) => {
     const p = acha(req.params.id); if (!p) return res.status(404).json({ error: 'Texto não encontrado.' });
     const acao = req.params.acao;
+    if (acao === 'publicar') {
+      const falta = T.pendencias(p.title, p.summary, p.body);
+      if (falta.length) return res.status(400).json({ error: 'Ainda falta preencher: ' + falta.slice(0, 3).join(' / '), falta });
+    }
     if (acao === 'publicar') db.prepare("UPDATE blog_posts SET status='publicado', published_at=COALESCE(published_at, ?), updated_at=? WHERE id=?").run(now(), now(), p.id);
     if (acao === 'tirar') db.prepare("UPDATE blog_posts SET status='rascunho', updated_at=? WHERE id=?").run(now(), p.id);
     // Apagar: some do site e da lista, mas fica guardado no banco.
@@ -319,6 +349,35 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     db.prepare('INSERT INTO blog_images(id,file,mini,mime,created_by,created_at) VALUES(?,?,?,?,?,?)').run(id, file, mini, mime, userId, now());
     return id;
   }
+
+  // ---------- comentários ----------
+  const vezes = new Map(); // limite por endereço de internet: 5 comentários a cada 15 minutos (só na memória)
+  app.post('/api/blog/comentar', (req, res) => {
+    const b = req.body || {}, ip = String(req.ip || ''), agora = Date.now();
+    const v = (vezes.get(ip) || []).filter(t => agora - t < 15 * 60e3);
+    if (v.length >= 5) return res.status(429).json({ error: 'Muitos comentários seguidos. Espere um pouco.' });
+    if (b.site) return res.json({ ok: true }); // robô: finge que deu certo
+    const p = db.prepare("SELECT id,title FROM blog_posts WHERE id=? AND status='publicado'").get(Number(b.post) || 0);
+    if (!p) return res.status(404).json({ error: 'Texto não encontrado.' });
+    const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80), texto = String(b.texto || '').replace(/\r\n?/g, '\n').trim().slice(0, 2000);
+    if (!nome || !texto) return res.status(400).json({ error: 'Escreva o seu nome e o comentário.' });
+    if ((texto.match(/https?:\/\//g) || []).length > 2) return res.status(400).json({ error: 'Muitos links no comentário.' });
+    v.push(agora); vezes.set(ip, v);
+    db.prepare("INSERT INTO blog_comentarios(post_id,nome,texto,status,created_at) VALUES(?,?,?,'pendente',?)").run(p.id, nome, texto, now());
+    const aviso = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
+    for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all())
+      aviso.run(a.id, null, `${nome} comentou no blog, em "${p.title}". Abra "Escrever no blog" para aprovar ou apagar.`, null, now());
+    res.json({ ok: true });
+  });
+  app.get('/api/blog/comentarios', needAdmin, (req, res) => {
+    res.json({ comentarios: db.prepare("SELECT c.id,c.nome,c.texto,c.status,c.created_at createdAt,p.title,p.slug FROM blog_comentarios c JOIN blog_posts p ON p.id=c.post_id WHERE c.status<>'apagado' ORDER BY c.status='pendente' DESC, c.id DESC LIMIT 200").all() });
+  });
+  app.post('/api/blog/comentarios/:id/:acao(aprovar|apagar)', needAdmin, (req, res) => {
+    const c = db.prepare('SELECT * FROM blog_comentarios WHERE id=?').get(Number(req.params.id));
+    if (!c) return res.status(404).json({ error: 'Comentário não encontrado.' });
+    db.prepare('UPDATE blog_comentarios SET status=? WHERE id=?').run(req.params.acao === 'aprovar' ? 'aprovado' : 'apagado', c.id);
+    res.json({ ok: true });
+  });
 
   // ---------- fotos sugeridas (Unsplash, Pexels, Pixabay, Wikimedia Commons) ----------
   // O texto pode trazer o endereço de fotos livres para cada lugar de foto. O editor mostra a foto por aqui (só o

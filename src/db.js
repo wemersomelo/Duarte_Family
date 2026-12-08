@@ -302,6 +302,11 @@ function openDb(file) {
       author_id INTEGER, author_name TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT, published_at TEXT
     );
     CREATE INDEX IF NOT EXISTS blog_posts_status ON blog_posts(status, published_at);
+    -- Comentários do blog: aparecem só depois que o administrador aprova (status pendente, aprovado ou apagado; apagar só esconde).
+    CREATE TABLE IF NOT EXISTS blog_comentarios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL, nome TEXT NOT NULL, texto TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pendente', created_at TEXT NOT NULL
+    );
     -- Sobre o autor (fim de cada texto do blog): o que o próprio autor escreveu e conferiu. Público.
     CREATE TABLE IF NOT EXISTS blog_autores (
       user_id INTEGER PRIMARY KEY, nome TEXT DEFAULT '', sobre TEXT DEFAULT '', foto TEXT DEFAULT '', mostrar INTEGER NOT NULL DEFAULT 0, updated_at TEXT
