@@ -329,7 +329,7 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
       if (!T.FONTE.test(u)) throw new Error('Endereço de foto não permitido.');
       // Nos testes: os sites de fotos são trocados por um servidor local (nada sai para a internet).
       const destino = process.env.BLOG_FONTE_TESTE ? u.replace(/^https:\/\/[^/]+/, process.env.BLOG_FONTE_TESTE) : u;
-      const r = await fetch(destino, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'Dequem-blog/1.0 (+https://dequem.com.br/blog)', accept: 'image/*' } });
+      const r = await fetch(destino, { redirect: 'manual', signal: AbortSignal.timeout(60000), headers: { 'user-agent': 'Dequem-blog/1.0 (+https://dequem.com.br/blog)', accept: 'image/*' } });
       if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u).href; continue; }
       if (!r.ok) throw new Error('O site da foto não respondeu. Tente de novo ou escolha outra.');
       const tipo = String(r.headers.get('content-type') || '').split(';')[0].trim();
@@ -342,12 +342,22 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     throw new Error('O site da foto mandou para outro lugar.');
   }
   const previas = new Map(); // cópias pequenas das sugestões, para o editor não baixar de novo a cada vez
+  // Para a prévia, pede ao site uma versão pequena (bem mais rápido em internet lenta).
+  function pequena(url) {
+    try {
+      const u = new URL(url);
+      if (/^images\.(unsplash|pexels)\.com$/.test(u.hostname)) { u.searchParams.set('w', '480'); u.searchParams.delete('h'); return u.href; }
+      if (u.hostname === 'cdn.pixabay.com') return url.replace(/_(1280|1920)(\.\w+)$/, '_640$2');
+    } catch {}
+    return url;
+  }
   app.get('/api/blog/sugestao', needAdmin, async (req, res) => {
     const url = String(req.query.url || '');
     try {
       let mini = previas.get(url);
       if (!mini) {
-        const { buf } = await baixar(url);
+        let buf;
+        try { buf = (await baixar(pequena(url))).buf; } catch { buf = (await baixar(url)).buf; }
         mini = sharp ? await sharp(buf, { failOn: 'error' }).rotate().resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer() : buf;
         if (previas.size > 200) previas.delete(previas.keys().next().value);
         previas.set(url, mini);

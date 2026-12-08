@@ -21,7 +21,7 @@
   const sugestaoUrl = u => '/api/blog/sugestao?url=' + encodeURIComponent(u);
   // A caixa do editor: "Foto aqui" (escolher do computador) ou as fotos sugeridas, para tocar numa e usar.
   function vagaHtml(leg, opcoes) {
-    const op = opcoes.map((o, i) => `<button type="button" class="bopcao${i ? '' : ' on'}" data-opcao="${i}" data-url="${esc(o.url)}" data-leg="${esc(o.leg)}" aria-pressed="${i ? 'false' : 'true'}" aria-label="Opção ${i + 1}: ${esc(o.leg)}"><img src="${esc(sugestaoUrl(o.url))}" alt="" loading="lazy"></button>`).join('');
+    const op = opcoes.map((o, i) => `<button type="button" class="bopcao${i ? '' : ' on'}" data-opcao="${i}" data-url="${esc(o.url)}" data-leg="${esc(o.leg)}" aria-pressed="${i ? 'false' : 'true'}" aria-label="Opção ${i + 1}: ${esc(o.leg)}"><img src="${esc(sugestaoUrl(o.url))}" alt="Carregando a foto..."></button>`).join('');
     const titulo = !opcoes.length ? 'Foto aqui' : opcoes.length === 1 ? 'Foto sugerida' : `${opcoes.length} fotos sugeridas: toque na que preferir`;
     const legenda = opcoes.length ? opcoes[0].leg : leg;
     return `<figure class="bvaga${opcoes.length ? ' bsugerida' : ''}" data-vaga="${esc(leg)}"><div class="bvagabox"><b>${titulo}</b>${op ? `<span class="bopcoes">${op}</span>` : ''}${legenda ? `<span class="bvagaleg">${esc(legenda)}</span>` : ''}<span class="bvagabtns">${opcoes.length ? '<button type="button" class="primary" data-usar>Usar esta foto</button> ' : ''}<button type="button" data-escolher>${opcoes.length ? 'Escolher outra do computador' : 'Escolher foto'}</button></span></div></figure>`;

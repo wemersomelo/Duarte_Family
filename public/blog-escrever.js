@@ -61,7 +61,7 @@
     const cp = window.BlogTexto.capaPartes(capaDica);
     $('#bCapaDica').hidden = !!cover || !capaDica;
     $('#bCapaDica').innerHTML = (cp.texto ? `Sugestão de capa: ${esc(cp.texto)}` : 'Sugestão de capa:') + (cp.urls.length
-      ? `<span class="bcapaops">${cp.urls.map((u, i) => `<button type="button" class="bcapaop" data-capaurl="${esc(u)}" aria-label="Usar a opção ${i + 1} como capa"><img src="${esc(window.BlogTexto.sugestaoUrl(u))}" alt="" loading="lazy"><span>Usar como capa</span></button>`).join('')}</span>` : '');
+      ? `<span class="bcapaops">${cp.urls.map((u, i) => `<button type="button" class="bcapaop" data-capaurl="${esc(u)}" aria-label="Usar a opção ${i + 1} como capa"><img src="${esc(window.BlogTexto.sugestaoUrl(u))}" alt="Carregando a foto..."><span>Usar como capa</span></button>`).join('')}</span>` : '');
     previa();
   }
   function estado() {
@@ -414,6 +414,13 @@
     catch (err) { $('#bErr').textContent = err.message; }
   });
   $('#bUsarTodas').addEventListener('click', usarTodas);
+  // Prévia de foto sugerida que não carregou (internet lenta): tenta de novo uma vez; se não der, avisa.
+  const deNovo = e => {
+    const img = e.target; if (!img.matches || !img.matches('.bopcao img, .bcapaop img')) return;
+    if (!img.dataset.tentou) { img.dataset.tentou = '1'; setTimeout(() => { img.src = img.src + '&de-novo=1'; }, 2000); }
+    else img.alt = 'A foto não carregou agora. Dá para usar mesmo assim.';
+  };
+  vis.addEventListener('error', deNovo, true); $('#bCapaDica').addEventListener('error', deNovo, true);
   $('#bCoverRm').addEventListener('click', () => { cover = ''; foco = ''; mostraCapa(); mexeu(); });
   // Arrastar a capa para enquadrar: a foto anda junto com o dedo, até a borda dela.
   // A moldura da lista (16:10) é a que se arrasta; a do alto do texto (16:9) acompanha.
