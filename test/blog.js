@@ -272,7 +272,9 @@ function client() {
   assert.equal((await anon('GET', r.data.foto)).status, 404, 'com "Mostrar" desligado, a foto não abre para ninguém');
   assert.equal((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('bautor'), false);
   assert.equal((await admin('PUT', '/api/blog/autor', { nome: '', mostrar: true })).status, 400);
+  assert.match((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data, /Por Leo · /, 'sem "Sobre o autor", vale o nome da conta');
   r = await admin('PUT', '/api/blog/autor', { nome: 'Léo Duarte', sobre: 'Mora em Copenhague.\n<b>Mineiro</b> de coração.', mostrar: true });
+  assert.match((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data, /Por Léo Duarte · /, 'embaixo do título, o mesmo nome de "Sobre o autor"');
   assert.equal(r.data.autor.mostrar, true);
   r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
   assert.match(r.data, new RegExp(`<aside class="bautor" aria-label="Sobre o autor"><img src="/blog/img/autor/${leoId}\\?v=fleo" alt="Léo Duarte"[^>]*><div><p class="bautorkicker">Sobre o autor</p><h2>Léo Duarte</h2><p>Mora em Copenhague.</p><p>&lt;b&gt;Mineiro&lt;/b&gt; de coração.</p></div></aside>`));

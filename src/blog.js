@@ -193,7 +193,9 @@ ${lista}
     const rascunho = p.status !== 'publicado';
     if (rascunho && !isAdmin(req)) return next(); // rascunho: só o administrador vê
     if (rascunho) res.set('Cache-Control', 'no-store'); else publico(res);
-    const autor = p.author_name ? `Por ${esc(p.author_name)} · ` : '';
+    // "Por ..." embaixo do título: o nome de "Sobre o autor", se o autor escreveu um; senão, o nome da conta.
+    const ap = autorDe(p.author_id), nomeAutor = (ap && ap.nome) || p.author_name;
+    const autor = nomeAutor ? `Por ${esc(nomeAutor)} · ` : '';
     res.type('html').send(pagina({
       req, title: `${p.title} · Dequem`, desc: p.summary || p.title, canonical: '/' + p.slug, image: p.cover ? imgUrl(p.cover) : '', robots: !rascunho,
       body: `<article class="bpost">
