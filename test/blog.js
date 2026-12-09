@@ -233,6 +233,30 @@ function client() {
   assert.equal((await pedir('localhost', '/blog/' + rasc.slug)).status, 404, 'rascunho não vai para o blog: fica no site principal');
   assert.equal((await pedir('localhost', '/blog/escrever')).status, 302);
   assert.equal((await pedir('localhost', '/blog/escrever')).headers.location, '/entrar', 'tela de escrever continua no site principal');
+  // Entrou no livro, entrou no blog: o site principal põe o cookie do blog no domínio comum.
+  {
+    Object.assign(process.env, { DOMAIN: 'dequem.test', BLOG_HOST: 'blog.dequem.test' });
+    const adm = db.prepare("SELECT id FROM users WHERE role='admin' LIMIT 1").get();
+    const sid = require('crypto').randomBytes(16).toString('hex');
+    db.prepare('INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)').run(sid, adm.id, Date.now() + 864e5);
+    let q = await pedir('dequem.test', '/api/me', 'sid=' + sid);
+    const ck = [].concat(q.headers['set-cookie'] || []).find(c => c.startsWith('leitor='));
+    assert.ok(ck && /Domain=dequem\.test/.test(ck) && /HttpOnly/.test(ck), 'cookie do blog no domínio comum');
+    const leitorCk = ck.split(';')[0];
+    q = await pedir('dequem.test', '/api/me', 'sid=' + sid + '; ' + leitorCk);
+    assert.ok(![].concat(q.headers['set-cookie'] || []).some(c => c.startsWith('leitor=')), 'já tem: não põe de novo');
+    q = await pedir('blog.dequem.test', '/como-comecar-a-arvore-da-familia', leitorCk);
+    assert.match(q.data, /Comentando como <b>/, 'no blog, já entrado');
+    q = await pedir('blog.dequem.test', '/como-comecar-a-arvore-da-familia');
+    assert.match(q.data, /href="http:\/\/dequem\.test\/blog\/comentar\/como-comecar-a-arvore-da-familia">Entrar<\/a>/, 'sem conta: Entrar');
+    assert.match(q.data, /href="http:\/\/dequem\.test\/comecar">Criar conta<\/a>/, 'sem conta: Criar conta');
+    q = await pedir('dequem.test', '/blog/comentar/como-comecar-a-arvore-da-familia');
+    assert.equal(q.headers.location, '/entrar?volta=%2Fblog%2Fcomentar%2Fcomo-comecar-a-arvore-da-familia', 'Entrar sem conta: vai entrar e volta');
+    q = await pedir('dequem.test', '/blog/comentar/como-comecar-a-arvore-da-familia', 'sid=' + sid);
+    assert.equal(q.headers.location, `http://blog.dequem.test:${porta}/como-comecar-a-arvore-da-familia#comentarios`, 'entrado: volta para os comentários');
+    assert.ok([].concat(q.headers['set-cookie'] || []).some(c => c.startsWith('leitor=')), 'e leva o cookie do blog');
+    delete process.env.DOMAIN;
+  }
   delete process.env.BLOG_HOST;
 
   // Texto da semana enviado de fora: só com a chave, vira rascunho (nunca publicado), não duplica, avisa o administrador.
@@ -302,10 +326,10 @@ function client() {
   const postId = require('../server').db.prepare("SELECT id FROM blog_posts WHERE slug='como-comecar-a-arvore-da-familia'").get().id;
   // Comentar é só para quem tem conta num livro (escolha do Leo). Quem não entrou vê o convite.
   assert.match(r.data, /data-leitor/, 'pede para entrar com a conta');
-  assert.match(r.data, /href="\/comecar">Comece o livro da sua família/, 'convite para começar o livro');
+  assert.match(r.data, /href="\/blog\/comentar\/como-comecar-a-arvore-da-familia">Entrar<\/a> <a class="btn" href="\/comecar">Criar conta<\/a>/, 'Entrar ou Criar conta');
   const fora = client();
   r = await fora('GET', '/blog/como-comecar-a-arvore-da-familia');
-  assert.match(r.data, /<form class="bcomform bcomentrar" data-leitor>/);
+  assert.match(r.data, /<form class="bcomform" data-leitor>/, 'conta de outro livro: código no e-mail');
   assert.ok(!/data-comentar=/.test(r.data), 'sem entrar, sem caixa de comentário');
   assert.equal((await fora('POST', '/api/blog/comentar', { post: postId, texto: 'oi' })).status, 401, 'sem entrar não comenta');
   // Inscrição só do blog: nome e e-mail, código de 6 números no e-mail. Não abre a árvore.

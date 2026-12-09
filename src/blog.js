@@ -40,7 +40,7 @@ const blogOrigem = req => `${proto(req)}://${BLOG_HOST()}${porta(req)}`;
 // Endereço do site principal, para quem está no endereço do blog (no PC: blog.localhost:3001 -> localhost:3001).
 const principal = req => process.env.DOMAIN ? `${proto(req)}://${process.env.DOMAIN}` : `${proto(req)}://${String(req.headers.host || '').replace(/^[^.]+\./, '')}`;
 // Endereços do site principal que nunca são texto do blog.
-const RESERVADOS = ['escrever', 'img', 'entrar', 'termos', 'privacidade', 'comecar', 'livro', 'familia', 'convite', 'senha', 'ouvir', 'api', 'vendor', 'brand', 'fonts', 'blog'];
+const RESERVADOS = ['escrever', 'comentar', 'img', 'entrar', 'termos', 'privacidade', 'comecar', 'livro', 'familia', 'convite', 'senha', 'ouvir', 'api', 'vendor', 'brand', 'fonts', 'blog'];
 const ARQUIVOS = /^\/(style\.css|theme\.js|cookies\.js|blog\.js|blog-texto\.js|sw\.js|manifest\.webmanifest|fonts\/|brand\/|blog\/img\/)/;
 
 // Vem antes de tudo (até dos livros por código): decide o que o endereço do blog mostra.
@@ -64,7 +64,7 @@ module.exports.host = function ({ db }) {
   };
 };
 
-module.exports.montar = function montarBlog({ app, db, dataDir, sharp, needAdmin, siteUrl, maxMb, log }) {
+module.exports.montar = function montarBlog({ app, db, dataDir, sharp, needAdmin, siteUrl, maxMb, log, dominioComum = () => '' }) {
   const DIR = path.join(dataDir, 'uploads', 'blog');
   fs.mkdirSync(DIR, { recursive: true });
   const now = () => new Date().toISOString();
@@ -163,21 +163,25 @@ ${todos.length ? `<ol class="bcomlista">${lista}</ol>` : '<p class="note">Ainda 
 ${(() => {
   const l = leitorDe(req);
   if (l && l.bloqueado) return '<p class="note">Esta conta não pode mais comentar no blog.</p>';
-  if (!l) return `<form class="bcomform bcomentrar" data-leitor>
-  <p><b>Para comentar, entre com a sua conta.</b> Comentar é para quem tem o livro da família no Dequem. Ainda não tem? <a href="${M(req)}/comecar">Comece o livro da sua família</a>: é de graça.</p>
+  if (!l) return `<div class="bcomentrar">
+  <p><b>Para comentar, entre na sua conta.</b> Comentar é para quem tem o livro da família no Dequem.</p>
+  <p class="bcomentrarbtns"><a class="btn primary" href="${M(req)}/blog/comentar/${esc(p.slug)}">Entrar</a> <a class="btn" href="${M(req)}/comecar">Criar conta</a></p>
+  <details class="bcomoutro"><summary>Sua conta é do livro de outra família?</summary>
+  <form class="bcomform" data-leitor>
   <div data-passo="1">
     <label class="f">E-mail da sua conta<input name="email" type="email" maxlength="160" autocomplete="email" inputmode="email"></label>
     <label class="bhp" aria-hidden="true">Não preencha<input name="site" tabindex="-1" autocomplete="off"></label>
-    <p><button type="submit" class="primary">Receber o código</button></p>
+    <p><button type="submit" class="primary">Receber o código no e-mail</button></p>
   </div>
   <div data-passo="2" hidden>
     <p>Se <b data-leitoremail></b> tem conta num livro, o código de 6 números chega em instantes. Confira também a caixa de spam.</p>
     <label class="f">Código<input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
     <p><button type="submit" class="primary">Entrar</button> <button type="button" class="link" data-outroemail>usar outro e-mail</button></p>
   </div>
-  <p class="note">Tolerância zero com discriminação e racismo. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
   <p class="err" role="alert" data-comerro></p>
-</form>`;
+  </form></details>
+  <p class="note">Tolerância zero com discriminação e racismo. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
+</div>`;
   return `<form class="bcomform" data-comentar="${p.id}">
   <p class="bcomaresp" data-aresp hidden>Respondendo a <b data-arespnome></b>. <button type="button" class="link" data-semresp>não responder</button></p>
   <input type="hidden" name="parent" value="">
@@ -246,6 +250,12 @@ ${lista}
     res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Robots-Tag': 'all' }).type(path.extname(file)).sendFile(path.join(DIR, path.basename(file)));
   });
 
+  // "Entrar" para comentar: passa pelo site principal (onde a conta está) e volta para os comentários do texto, já entrado.
+  app.get('/blog/comentar/:slug', (req, res) => {
+    const slug = T.slug(req.params.slug);
+    if (!req.user) return res.redirect(302, '/entrar?volta=' + encodeURIComponent('/blog/comentar/' + slug));
+    res.redirect(302, (BLOG_HOST() && !noBlog(req) ? blogOrigem(req) + '/' : '/blog/') + slug + '#comentarios');
+  });
   app.get('/blog/:slug', (req, res, next) => {
     const p = db.prepare("SELECT * FROM blog_posts WHERE slug=? AND status<>'apagado'").get(String(req.params.slug));
     if (!p) return next();
@@ -392,18 +402,38 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
   const mail = require('./mail'), BRAND = require('./brand');
   const hash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
   const LEITOR_DIAS = 180;
-  const lerCookie = (req, nome) => { const m = String(req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + nome + '=([^;]+)')); return m ? decodeURIComponent(m[1]) : ''; };
+  const lerCookies = (req, nome) => [...String(req.headers.cookie || '').matchAll(new RegExp('(?:^|;\\s*)' + nome + '=([^;]+)', 'g'))].map(m => { try { return decodeURIComponent(m[1]); } catch { return ''; } }).filter(Boolean);
+  const sessaoLeitor = tk => db.prepare('SELECT l.* FROM blog_sessoes s JOIN blog_leitores l ON l.id=s.leitor_id WHERE s.token=? AND s.expires>?').get(hash(tk), Date.now()) || null;
   function leitorDe(req) {
     if (req._leitor !== undefined) return req._leitor;
     let l = null;
-    const tk = lerCookie(req, 'leitor');
-    if (tk) l = db.prepare('SELECT l.* FROM blog_sessoes s JOIN blog_leitores l ON l.id=s.leitor_id WHERE s.token=? AND s.expires>?').get(hash(tk), Date.now()) || null;
-    if (!l && req.user && req.user.email) {
-      const email = String(req.user.email).toLowerCase();
-      l = db.prepare('SELECT * FROM blog_leitores WHERE email=?').get(email);
-      if (!l) { db.prepare('INSERT INTO blog_leitores(email,nome,user_id,created_at) VALUES(?,?,?,?)').run(email, String(req.user.name || 'Família').slice(0, 80), req.user.id, now()); l = db.prepare('SELECT * FROM blog_leitores WHERE email=?').get(email); }
-    }
+    for (const tk of lerCookies(req, 'leitor')) if (!l) l = sessaoLeitor(tk);
+    if (!l && req.user && req.user.email) l = leitorDaConta(req.user);
     return (req._leitor = l);
+  }
+  // Entrou no livro, entrou no blog (escolha do Leo): com o blog em endereço próprio (BLOG_HOST), o site principal
+  // põe o cookie "leitor" no domínio comum (.dequem.com.br), e o blog já reconhece a pessoa. Chamado a cada pedido
+  // de quem está entrado no site principal; só age quando falta o cookie.
+  function leitorDaConta(u) {
+    const email = String(u.email || '').toLowerCase();
+    let l = db.prepare('SELECT * FROM blog_leitores WHERE email=?').get(email);
+    if (!l) l = db.prepare('SELECT * FROM blog_leitores WHERE id=?').get(db.prepare("INSERT INTO blog_leitores(email,nome,user_id,livro,created_at,last_at) VALUES(?,?,?,'',?,?)").run(email, String(u.name || 'Família').slice(0, 80), u.id, now(), now()).lastInsertRowid);
+    else if (l.nome !== u.name || l.user_id !== u.id) { db.prepare("UPDATE blog_leitores SET nome=?, user_id=?, livro='', last_at=? WHERE id=?").run(String(u.name || l.nome).slice(0, 80), u.id, now(), l.id); l = db.prepare('SELECT * FROM blog_leitores WHERE id=?').get(l.id); }
+    return l;
+  }
+  const novaSessao = l => { const tk = crypto.randomBytes(32).toString('hex'); db.prepare('INSERT INTO blog_sessoes(token,leitor_id,expires) VALUES(?,?,?)').run(hash(tk), l.id, Date.now() + LEITOR_DIAS * 864e5); return tk; };
+  function passe(req, res) {
+    if (!req.user || !req.user.email || !BLOG_HOST() || noBlog(req)) return;
+    const dom = dominioComum(req); if (!dom) return;
+    const l = leitorDaConta(req.user);
+    if (l.bloqueado || lerCookies(req, 'leitor').some(tk => { const x = sessaoLeitor(tk); return x && x.id === l.id; })) return;
+    res.append('Set-Cookie', `leitor=${novaSessao(l)}; HttpOnly; SameSite=Lax; Path=/; Domain=${dom}; Max-Age=${LEITOR_DIAS * 86400}${secure() ? '; Secure' : ''}`);
+  }
+  // Saiu do livro: sai do blog também.
+  function sair(req) {
+    for (const tk of lerCookies(req, 'leitor')) db.prepare('DELETE FROM blog_sessoes WHERE token=?').run(hash(tk));
+    const dom = dominioComum(req);
+    return [`leitor=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure() ? '; Secure' : ''}`].concat(dom ? [`leitor=; HttpOnly; SameSite=Lax; Path=/; Domain=${dom}; Max-Age=0${secure() ? '; Secure' : ''}`] : []);
   }
   // A conta com esse e-mail: primeiro no livro principal, depois nos livros por código (cada um tem o seu banco).
   function contaDoEmail(email) {
@@ -458,15 +488,13 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     if (!l) l = db.prepare('SELECT * FROM blog_leitores WHERE id=?').get(db.prepare('INSERT INTO blog_leitores(email,nome,user_id,livro,created_at,last_at) VALUES(?,?,?,?,?,?)').run(email, conta.nome, conta.userId, conta.livro, now(), now()).lastInsertRowid);
     else db.prepare('UPDATE blog_leitores SET nome=?, user_id=?, livro=?, last_at=? WHERE id=?').run(conta.nome, conta.userId, conta.livro, now(), l.id);
     if (l.bloqueado) return res.status(403).json({ error: 'Esta conta não pode mais comentar no blog.' });
-    const tk = crypto.randomBytes(32).toString('hex');
-    db.prepare('INSERT INTO blog_sessoes(token,leitor_id,expires) VALUES(?,?,?)').run(hash(tk), l.id, Date.now() + LEITOR_DIAS * 864e5);
+    const tk = novaSessao(l);
     db.prepare('DELETE FROM blog_sessoes WHERE expires<?').run(Date.now());
     res.setHeader('Set-Cookie', `leitor=${tk}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${LEITOR_DIAS * 86400}${secure() ? '; Secure' : ''}`);
     res.json({ ok: true });
   });
   app.post('/api/blog/leitor/sair', (req, res) => {
-    const tk = lerCookie(req, 'leitor'); if (tk) db.prepare('DELETE FROM blog_sessoes WHERE token=?').run(hash(tk));
-    res.setHeader('Set-Cookie', `leitor=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure() ? '; Secure' : ''}`);
+    res.setHeader('Set-Cookie', sair(req));
     res.json({ ok: true });
   });
   // Bloquear: a pessoa não comenta mais com esse e-mail, e todos os comentários dela saem do blog (ficam guardados).
@@ -656,4 +684,5 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
       aviso.run(a.id, null, `Chegou um texto novo para o blog: "${c.title}". Está como rascunho${fotos ? `, com ${fotos === 1 ? '1 lugar' : fotos + ' lugares'} de foto` : ''}. Abra "Escrever no blog" para revisar e publicar.`, null, t);
     res.json({ ok: true, post: { id, slug: db.prepare('SELECT slug FROM blog_posts WHERE id=?').get(id).slug, status: 'rascunho' } });
   });
+  return { passe, sair };
 };

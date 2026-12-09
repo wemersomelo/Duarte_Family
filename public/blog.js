@@ -18,7 +18,7 @@
   document.addEventListener('click', async e => {
     const f = document.querySelector('[data-comentar]');
     const r = e.target.closest('[data-responder]');
-    if (r && !f) { const lf = document.querySelector('[data-leitor]'); if (lf) { lf.scrollIntoView({ block: 'center' }); lf.elements.email.focus(); } return; }
+    if (r && !f) { const lf = document.querySelector('.bcomentrar'); if (lf) lf.scrollIntoView({ block: 'center' }); return; }
     if (r && f) {
       f.elements.parent.value = r.getAttribute('data-responder');
       f.querySelector('[data-arespnome]').textContent = r.getAttribute('data-nome');

@@ -716,16 +716,14 @@ async function setupData() {
   // Partilhar e comentar no celular: o comentário aparece na hora; responder fica embaixo; denunciar avisa o administrador.
   assert.ok(await bl.locator('.bpartilha a:has-text("WhatsApp")').isVisible(), 'botão do WhatsApp');
   bl.on('dialog', d => d.accept());
-  // Comentar é só para quem tem conta num livro: entra com o e-mail da conta e o código que chega.
-  assert.match(await bl.locator('[data-leitor]').textContent(), /Comece o livro da sua família/, 'convite para quem não tem conta');
-  db.prepare("INSERT INTO users(name,email,pass_hash,role,active,created_at) VALUES('Dona Lia','lia@ex.com','x','member',1,?)").run(new Date().toISOString());
-  await bl.locator('[data-leitor] [name=email]').fill('lia@ex.com');
-  await bl.locator('[data-leitor] [data-passo="1"] button').click();
-  await bl.waitForSelector('[data-leitor] [name=codigo]', { state: 'visible' });
-  const mail = require('../src/mail');
-  let cod; for (let t = 0; t < 100 && !cod; t++) { const m = mail.sent.find(x => x.to === 'lia@ex.com'); cod = m && m.text.match(/\b(\d{6})\b/)[1]; if (!cod) await new Promise(ok => setTimeout(ok, 30)); }
-  await bl.locator('[data-leitor] [name=codigo]').fill(cod);
-  await bl.locator('[data-leitor] [data-passo="2"] button[type=submit]').click();
+  // Comentar é só para quem tem conta num livro: "Entrar" leva para a entrada do site e volta para os comentários, já entrado.
+  assert.match(await bl.locator('.bcomentrar').textContent(), /Entrar.*Criar conta/s, 'sem conta: Entrar ou Criar conta');
+  db.prepare("INSERT INTO users(name,email,pass_hash,role,active,created_at) VALUES('Dona Lia','lia@ex.com',?,'member',1,?)").run(require('bcryptjs').hashSync('senha-da-lia-1', 4), new Date().toISOString());
+  await bl.locator('.bcomentrar a:has-text("Entrar")').click();
+  await bl.waitForSelector('#auth:not([hidden]) #authForm');
+  await bl.fill('#authForm [name=email]', 'lia@ex.com');
+  await bl.fill('#authForm [name=password]', 'senha-da-lia-1');
+  await bl.locator('#authBtn').click();
   await bl.waitForSelector('.bcomcomo');
   assert.match(await bl.locator('.bcomcomo').textContent(), /Comentando como Dona Lia/);
   await bl.locator('.bcomform [name=texto]').fill('Minha vó contava essa história.');
@@ -753,6 +751,7 @@ async function setupData() {
   await bl.locator('[data-blogsay="texto"]').click();
   await bl.waitForFunction(() => window.__said.includes('Dica: Anote sempre quem contou.'));
   assert.equal(await bl.evaluate(() => window.__said[0]), 'Como começar a árvore.');
+  await bl.evaluate(() => fetch('/api/logout', { method: 'POST' })); // Dona Lia sai
   // Rascunho aberto sem ter entrado: a página manda entrar e, depois de entrar, o texto abre sozinho.
   await bl.goto(base + '/blog/rascunho-que-nao-existe');
   assert.match(await bl.locator('.bpost a[href^="/entrar"]').getAttribute('href'), /volta=%2Fblog%2Frascunho-que-nao-existe/);
