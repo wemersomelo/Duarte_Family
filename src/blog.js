@@ -40,7 +40,7 @@ const blogOrigem = req => `${proto(req)}://${BLOG_HOST()}${porta(req)}`;
 // Endereço do site principal, para quem está no endereço do blog (no PC: blog.localhost:3001 -> localhost:3001).
 const principal = req => process.env.DOMAIN ? `${proto(req)}://${process.env.DOMAIN}` : `${proto(req)}://${String(req.headers.host || '').replace(/^[^.]+\./, '')}`;
 // Endereços do site principal que nunca são texto do blog.
-const RESERVADOS = ['escrever', 'comentar', 'img', 'entrar', 'termos', 'privacidade', 'comecar', 'livro', 'familia', 'convite', 'senha', 'ouvir', 'api', 'vendor', 'brand', 'fonts', 'blog'];
+const RESERVADOS = ['escrever', 'comentar', 'parcerias', 'img', 'entrar', 'termos', 'privacidade', 'comecar', 'livro', 'familia', 'convite', 'senha', 'ouvir', 'api', 'vendor', 'brand', 'fonts', 'blog'];
 const ARQUIVOS = /^\/(style\.css|theme\.js|cookies\.js|blog\.js|blog-texto\.js|sw\.js|manifest\.webmanifest|fonts\/|brand\/|blog\/img\/)/;
 
 // Vem antes de tudo (até dos livros por código): decide o que o endereço do blog mostra.
@@ -53,18 +53,19 @@ module.exports.host = function ({ db }) {
       if (ARQUIVOS.test(p) || p === '/robots.txt' || p === '/sitemap.xml') return next();
       if (p === '/') { req.url = '/blog' + qs; return next(); }
       const m = p.match(/^\/([a-z0-9-]{1,90})\/?$/);
-      if (m && !RESERVADOS.includes(m[1])) { req.url = '/blog/' + m[1] + qs; return next(); }
+      if (m && (!RESERVADOS.includes(m[1]) || m[1] === 'parcerias')) { req.url = '/blog/' + m[1] + qs; return next(); }
       return res.redirect(302, principal(req) + req.originalUrl);
     }
     // Site principal: a lista e os textos publicados vão para o endereço do blog. Rascunho fica (o administrador vê aqui).
     if (p === '/blog' || p === '/blog/') return res.redirect(301, blogOrigem(req) + '/');
+    if (p === '/blog/parcerias') return res.redirect(301, blogOrigem(req) + '/parcerias');
     const m = p.match(/^\/blog\/([a-z0-9-]{1,90})\/?$/);
     if (m && !RESERVADOS.includes(m[1]) && db.prepare("SELECT 1 FROM blog_posts WHERE slug=? AND status='publicado'").get(m[1])) return res.redirect(301, blogOrigem(req) + '/' + m[1]);
     next();
   };
 };
 
-module.exports.montar = function montarBlog({ app, db, dataDir, sharp, needAdmin, siteUrl, maxMb, log, dominioComum = () => '' }) {
+module.exports.montar = function montarBlog({ app, db, dataDir, sharp, needAdmin, siteUrl, maxMb, log, dominioComum = () => '', contato = () => process.env.LEGAL_EMAIL || '' }) {
   const DIR = path.join(dataDir, 'uploads', 'blog');
   fs.mkdirSync(DIR, { recursive: true });
   const now = () => new Date().toISOString();
@@ -121,6 +122,7 @@ ${body}
     <nav aria-label="Links do site">
       <a href="${M(req)}/">Conheça o Dequem</a>
       <a href="${lista(req)}">Blog</a>
+      <a href="${L(req)}/parcerias">Parcerias</a>
       <a href="${M(req)}/termos">Termos e privacidade</a>
       <button type="button" class="link" data-cookies hidden>Cookies</button>
       <button type="button" class="link" data-themebtn>Tema</button>
@@ -250,6 +252,29 @@ ${lista}
     res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Robots-Tag': 'all' }).type(path.extname(file)).sendFile(path.join(DIR, path.basename(file)));
   });
 
+  // Parcerias e textos de convidados (guest post). Link pago vai marcado como patrocinado (rel="sponsored"), como o Google pede.
+  app.get('/blog/parcerias', (req, res) => {
+    const email = process.env.PARCERIAS_EMAIL || contato();
+    publico(res);
+    res.type('html').send(pagina({
+      req, title: 'Parcerias e textos de convidados · Blog do Dequem', canonical: '/parcerias',
+      desc: 'Parcerias e textos de convidados no blog do Dequem: genealogia, história de família e memória. Como propor e as regras.',
+      body: `<article class="bpost bparcerias"><h1>Parcerias e textos de convidados</h1>
+<p class="bsummary">O blog do Dequem fala de genealogia, história de família e memória, para quem quer encontrar os antepassados e guardar as lembranças de quem veio antes.</p>
+<div class="btext">
+<h2>O que aceitamos</h2>
+<ul><li><strong>Textos de convidados</strong> (guest post) sobre árvore genealógica, cartórios e registros de igreja, imigração, arquivos, sobrenomes, história das famílias e das cidades.</li>
+<li><strong>Parcerias</strong> com arquivos, pesquisadores, genealogistas, museus, associações e serviços ligados à história da família.</li></ul>
+<h2>Regras</h2>
+<ul><li>Texto original, em português, útil de verdade para quem pesquisa a família. A gente lê, pode pedir ajustes e escolhe o que entra.</li>
+<li>Tolerância zero com discriminação e racismo.</li>
+<li>Não publicamos apostas, remédios, empréstimos, criptomoedas nem conteúdo enganoso.</li>
+<li><strong>Link pago ou de parceria comercial vai marcado como patrocinado</strong>, como o Google pede, e o texto avisa o leitor. Isso não muda: é bom para quem lê e para o seu site.</li></ul>
+<h2>Como propor</h2>
+${email ? `<p>Mande um e-mail para <a href="mailto:${esc(email)}?subject=${encodeURIComponent('Parceria no blog do Dequem')}">${esc(email)}</a> com o seu nome, o seu site e a ideia do texto ou da parceria. A gente responde em poucos dias.</p>` : '<p>Escreva pelo contato que está nos <a href="' + M(req) + '/termos">termos</a>.</p>'}
+</div></article>`
+    }));
+  });
   // "Entrar" para comentar: passa pelo site principal (onde a conta está) e volta para os comentários do texto, já entrado.
   app.get('/blog/comentar/:slug', (req, res) => {
     const slug = T.slug(req.params.slug);
@@ -298,6 +323,7 @@ ${p.summary ? `<p class="bsummary">${esc(p.summary)}</p>` : ''}
 <div class="btext">
 ${T.html(p.body)}
 </div>
+${T.patrocinado(p.body) ? '<p class="note bpagonota">Este texto tem link patrocinado (pago), marcado como tal.</p>' : ''}
 ${rascunho ? '' : partilhar(req, p)}
 ${sobreAutor(p)}
 ${rascunho ? '' : comentarios(req, p)}
@@ -324,7 +350,7 @@ ${rascunho ? '' : comentarios(req, p)}
     const item = (loc, mod) => `  <url><loc>${esc(url + loc)}</loc>${mod ? `<lastmod>${esc(String(mod).slice(0, 10))}</lastmod>` : ''}</url>`;
     res.type('application/xml').set('Cache-Control', 'no-cache').send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].published_at)), ...posts.map(p => item('/' + p.slug, p.updated_at || p.published_at))].join('\n')}
+${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].published_at)), ...posts.map(p => item('/' + p.slug, p.updated_at || p.published_at)), item('/parcerias')].join('\n')}
 </urlset>`);
   });
   // No endereço do blog, o Google pode olhar tudo (a tela de escrever fica no site principal).

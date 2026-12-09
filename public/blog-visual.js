@@ -23,7 +23,8 @@
     if (tag === 'EM' || tag === 'I') return marca('*', dentro().replace(/\*/g, ''));
     if (tag === 'A') {
       const h = n.getAttribute('href') || '', t = dentro().trim();
-      return /^(https?:\/\/|\/)[^\s()]+$/.test(h) && t ? `[${t.replace(/[[\]]/g, '')}](${h})` : dentro();
+      const pago = /\bsponsored\b/.test(n.getAttribute('rel') || '') && /^https?:/.test(h); // link pago: fica marcado
+      return /^(https?:\/\/|\/)[^\s()]+$/.test(h) && t ? `[${t.replace(/[[\]]/g, '')}](${h}${pago ? ' "patrocinado"' : ''})` : dentro();
     }
     return dentro();
   }
