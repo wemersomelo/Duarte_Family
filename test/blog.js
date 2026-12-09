@@ -217,6 +217,27 @@ function client() {
     assert.equal(b3.prepare('SELECT COUNT(*) n FROM blog_posts_antes').get().n, 2, 'o texto de antes fica guardado');
     b3.close();
   }
+  // Link pago: [texto](url "patrocinado") vira rel="sponsored", e o texto avisa o leitor.
+  assert.match(T.html('Veja [a loja](https://loja.ex.com "patrocinado") e [o arquivo](https://arq.ex.com).'), /<a href="https:\/\/loja\.ex\.com" target="_blank" rel="sponsored noopener" class="bpago">a loja<\/a> e <a href="https:\/\/arq\.ex\.com" target="_blank" rel="noopener">o arquivo<\/a>/);
+  assert.equal(T.patrocinado('[a](https://x.com "patrocinado")'), true); assert.equal(T.patrocinado('[a](https://x.com)'), false);
+  assert.deepEqual(T.pendencias('T', '', 'Veja [a loja](https://loja.ex.com "patrocinado").'), [], 'link pago não é marca de rascunho');
+  {
+    const pg = (await admin('POST', '/api/blog/posts', { title: 'Com link pago' })).data.post;
+    await admin('PUT', '/api/blog/posts/' + pg.id, { title: 'Com link pago', body: 'Veja [a loja](https://loja.ex.com "patrocinado").' });
+    await admin('POST', `/api/blog/posts/${pg.id}/publicar`);
+    const h = (await anon('GET', '/blog/com-link-pago')).data;
+    assert.match(h, /rel="sponsored noopener"/); assert.match(h, /Este texto tem link patrocinado/);
+    await admin('POST', `/api/blog/posts/${pg.id}/apagar`);
+  }
+  // Página de parcerias: aberta, com o e-mail de contato, no sitemap e no rodapé.
+  {
+    const h = await anon('GET', '/blog/parcerias');
+    assert.equal(h.status, 200); assert.match(h.data, /<h1>Parcerias e textos de convidados<\/h1>/);
+    assert.match(h.data, /href="mailto:[^"?]+@[^"?]+\?subject=Parceria%20no%20blog%20do%20Dequem"/, 'e-mail de contato');
+    assert.match(h.data, /marcado como patrocinado/);
+    assert.match((await anon('GET', '/blog')).data, /<a href="\/blog\/parcerias">Parcerias<\/a>/, 'no rodapé');
+    assert.match((await anon('GET', '/sitemap.xml')).data, /\/parcerias<\/loc>/);
+  }
   // Endereço: cópia apagada ou rascunho antigo do mesmo texto não segura o endereço (nada de "-2" à toa).
   {
     const um = (await admin('POST', '/api/blog/posts', { title: 'Mesmo título' })).data.post;
@@ -264,6 +285,8 @@ function client() {
   assert.match(b2.data, new RegExp(`og:image" content="http://blog\\.localhost:${porta}/brand/icon-512\\.png"`));
   assert.equal((await pedir('blog.localhost', '/blog/img/' + img.id)).status, 200, 'fotos abrem no endereço do blog');
   assert.equal((await pedir('blog.localhost', '/style.css')).status, 200);
+  assert.equal((await pedir('blog.localhost', '/parcerias')).status, 200, 'parcerias no endereço do blog');
+  assert.equal((await pedir('localhost', '/blog/parcerias')).headers.location, `http://blog.localhost:${porta}/parcerias`);
   b2 = await pedir('blog.localhost', '/entrar');
   assert.equal(b2.status, 302); assert.equal(b2.headers.location, `http://localhost:${porta}/entrar`, 'o resto vai para o site principal');
   assert.equal((await pedir('blog.localhost', '/api/tree')).status, 302, 'a árvore nunca abre no endereço do blog');

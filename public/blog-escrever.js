@@ -235,6 +235,12 @@
       if (getSelection().isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(u.trim())}">${esc(u.trim())}</a>`);
       else document.execCommand('createLink', false, u.trim());
     }
+    if (t === 'linkpago') { // link pago ou de parceria: vai com rel="sponsored", e o texto avisa o leitor
+      const u = prompt('Endereço do link pago (começando com https://)', 'https://'); volta();
+      if (!u || !/^https?:\/\/\S+$/.test(u.trim())) return;
+      const txt = getSelection().toString().trim() || u.trim();
+      document.execCommand('insertHTML', false, `<a href="${esc(u.trim())}" rel="sponsored">${esc(txt)}</a>`);
+    }
     sincroniza();
   }
   $('.btools').addEventListener('mousedown', e => { if (visual && e.target.closest('[data-tool]')) e.preventDefault(); }); // o cursor fica no texto
@@ -251,6 +257,10 @@
     if (t === 'link') {
       const u = prompt('Endereço do link (começando com https://)', 'https://'); if (!u || !/^https?:\/\/\S+$/.test(u.trim())) return;
       inserir('[', `](${u.trim()})`, 'texto do link');
+    }
+    if (t === 'linkpago') {
+      const u = prompt('Endereço do link pago (começando com https://)', 'https://'); if (!u || !/^https?:\/\/\S+$/.test(u.trim())) return;
+      inserir('[', `](${u.trim()} "patrocinado")`, 'texto do link');
     }
   });
   // Colar no modo visual: fotos sobem para o blog; texto de outro lugar entra limpo (só as formatações do blog);

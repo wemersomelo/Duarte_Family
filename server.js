@@ -2371,7 +2371,7 @@ function sendHome(req, res) {
   sendIndex(req, res);
 }
 // Blog de dicas: só no site principal, aberto para todos (src/blog.js).
-if (!BOOK_CODE) ({ passe: blogPasse, sair: blogSair } = require('./src/blog').montar({ app, db, dataDir: DATA_DIR, sharp, needAdmin, siteUrl: baseUrl, maxMb: MAX_UPLOAD_MB, log, dominioComum: dominioDaEscolha }));
+if (!BOOK_CODE) ({ passe: blogPasse, sair: blogSair } = require('./src/blog').montar({ app, db, dataDir: DATA_DIR, sharp, needAdmin, siteUrl: baseUrl, maxMb: MAX_UPLOAD_MB, log, dominioComum: dominioDaEscolha, contato: () => legal().email }));
 app.get(['/', '/index.html'], sendHome);
 app.get(['/entrar', '/entrar/'], sendIndex);
 app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').set('Cache-Control', 'no-cache').send(JSON.stringify({

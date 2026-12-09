@@ -566,6 +566,13 @@ async function setupData() {
   assert.ok(await bw.locator('#bBody').isVisible());
   await bw.locator('#bModo').click();
   assert.ok(await bw.locator('#bVisual').isVisible());
+  // Link pago: o botão marca o link (rel="sponsored") e a marca "patrocinado" fica no texto.
+  await bw.locator('#bVisual').click(); await bw.keyboard.press('End');
+  await bw.evaluate(() => { window.__p0 = window.prompt; window.prompt = () => 'https://loja.ex.com'; });
+  await bw.locator('[data-tool="linkpago"]').click();
+  await bw.evaluate(() => { window.prompt = window.__p0; });
+  await bw.waitForFunction(() => /\(https:\/\/loja\.ex\.com "patrocinado"\)/.test(document.querySelector('#bBody').value));
+  assert.equal(await bw.locator('#bVisual a[rel="sponsored"]').count(), 1, 'link pago marcado no editor');
   await bw.locator('#bCoverFile').setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: png });
   await bw.waitForSelector('#bCapaFotos:not([hidden])');
   // Enquadrar a capa: arrastar a foto (ou as setas do teclado); as duas molduras mostram o corte.
