@@ -80,7 +80,7 @@ module.exports.montar = function montarBlog({ app, db, dataDir, sharp, needAdmin
   const M = req => req.blogHost ? principal(req) : ''; // páginas do site principal (entrar, termos, pedir o livro)
 
   // ---------- páginas abertas ----------
-  function pagina({ title, desc, canonical, image, body, robots = true, req }) {
+  function pagina({ title, desc, canonical, image, body, robots = true, req, head = '' }) {
     const canon = raiz(req) + (canonical || (BLOG_HOST() ? '/' : ''));
     return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -99,7 +99,7 @@ ${robots ? '' : '<meta name="robots" content="noindex">\n'}<link rel="canonical"
 <meta property="og:url" content="${esc(canon)}">
 <meta property="og:image" content="${esc(fotosEm(req) + (image || '/brand/icon-512.png'))}">
 <meta property="og:locale" content="pt_BR">
-<link rel="icon" href="/brand/icon-32.png" type="image/png" sizes="32x32">
+${head}<link rel="icon" href="/brand/icon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/brand/icon-180.png">
 <script src="/theme.js"></script>
 <link rel="preload" href="/fonts/montserrat-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -256,6 +256,25 @@ ${lista}
     if (!req.user) return res.redirect(302, '/entrar?volta=' + encodeURIComponent('/blog/comentar/' + slug));
     res.redirect(302, (BLOG_HOST() && !noBlog(req) ? blogOrigem(req) + '/' : '/blog/') + slug + '#comentarios');
   });
+  // Para o Google: data e autor do texto (BlogPosting, schema.org). É só dado, o navegador não roda.
+  // Sai só no texto publicado e só com o que a página já mostra (título, resumo, capa, nome do autor, datas).
+  function marcacao(req, p, nomeAutor) {
+    const url = raiz(req) + '/' + p.slug, pub = p.published_at || p.created_at, mud = p.updated_at || pub;
+    const dado = {
+      '@context': 'https://schema.org', '@type': 'BlogPosting',
+      headline: p.title, description: p.summary || p.title, url, mainEntityOfPage: url, inLanguage: 'pt-BR',
+      image: [fotosEm(req) + (p.cover ? imgUrl(p.cover) : '/brand/icon-512.png')],
+      datePublished: pub, dateModified: mud,
+      ...(nomeAutor ? { author: { '@type': 'Person', name: nomeAutor } } : {}),
+      publisher: { '@type': 'Organization', name: 'Dequem', logo: { '@type': 'ImageObject', url: fotosEm(req) + '/brand/icon-512.png' } }
+    };
+    // "<" vira \u003c: nenhum texto consegue fechar a marca <script>.
+    const json = JSON.stringify(dado).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+    return `<meta property="article:published_time" content="${esc(pub)}">
+<meta property="article:modified_time" content="${esc(mud)}">
+<script type="application/ld+json">${json}</script>
+`;
+  }
   app.get('/blog/:slug', (req, res, next) => {
     const p = db.prepare("SELECT * FROM blog_posts WHERE slug=? AND status<>'apagado'").get(String(req.params.slug));
     if (!p) return next();
@@ -267,6 +286,7 @@ ${lista}
     const autor = nomeAutor ? `Por ${esc(nomeAutor)} · ` : '';
     res.type('html').send(pagina({
       req, title: `${p.title} · Dequem`, desc: p.summary || p.title, canonical: '/' + p.slug, image: p.cover ? imgUrl(p.cover) : '', robots: !rascunho,
+      head: rascunho ? '' : marcacao(req, p, nomeAutor),
       body: `<article class="bpost">
 ${rascunho ? `<p class="bdraft">Rascunho: só você vê esta página. <a href="/blog/escrever#${p.id}">Voltar a escrever</a></p>` : ''}
 <p class="bback"><a href="${lista(req)}">‹ Voltar ao blog</a></p>

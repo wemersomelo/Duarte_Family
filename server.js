@@ -590,7 +590,10 @@ app.get(['/termos', '/privacidade'], (req, res) => {
     .replace(/\{\{BRAND_NAME\}\}/g, escHtml(BRAND.name)).replace(/\{\{VERSION\}\}/g, TERMS_VERSION)
     .replace(GA_ID ? /<!--SEMGA-->[\s\S]*?<!--\/SEMGA-->/g : /<!--GA-->[\s\S]*?<!--\/GA-->/g, '') // texto do Google Analytics só quando está ligado
     .replace(/\{\{LEGAL_NAME\}\}/g, escHtml(L.name)).replace(/\{\{LEGAL_EMAIL\}\}/g, escHtml(L.email)).replace(/\{\{LEGAL_ADDRESS\}\}/g, escHtml(L.address));
-  res.set('Cache-Control', 'no-cache').type('html').send(req.path === '/privacidade' ? html.replace('<main class="lp legal">', '<main class="lp legal" data-goto="privacidade">') : html);
+  // No site principal, os termos podem aparecer no Google (/privacidade é a mesma página: aponta para /termos).
+  const html2 = BOOK_CODE ? html : html.replace('</head>', `<link rel="canonical" href="${escHtml(baseUrl(req))}/termos">\n</head>`);
+  if (!BOOK_CODE && req.path === '/termos') res.set('X-Robots-Tag', 'index, follow');
+  res.set('Cache-Control', 'no-cache').type('html').send(req.path === '/privacidade' ? html2.replace('<main class="lp legal">', '<main class="lp legal" data-goto="privacidade">') : html2);
 });
 const acceptTerms = (uid) => db.prepare('UPDATE users SET terms_version=?, terms_at=? WHERE id=?').run(TERMS_VERSION, now(), uid);
 // Direito de oposição: a própria pessoa (ou o administrador) oculta os dados dela dos outros membros.
@@ -2363,10 +2366,14 @@ function sendIndex(req, res) {
 // quem já entrou, ou é visitante pelo link da família, vê a árvore. Entrar fica em /entrar.
 // Endereços com ?parâmetros (avisos, chave) continuam no app. Na primeira instalação, a conta do
 // administrador também se cria em /entrar.
+let comecarHtml = null;
 function sendHome(req, res) {
   const fresh = !req.user && !req.guest && !Object.keys(req.query).length;
   if (!BOOK_CODE && fresh) {
-    return res.set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'public', 'comecar.html'));
+    // A página de entrada pode aparecer no Google (escolha do Leo, dez/2026). A árvore, não: ela só abre depois de entrar.
+    if (!comecarHtml || process.env.NODE_ENV === 'development') comecarHtml = fs.readFileSync(path.join(__dirname, 'public', 'comecar.html'), 'utf8');
+    return res.set({ 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'index, follow' }).type('html')
+      .send(comecarHtml.replace('</head>', `<link rel="canonical" href="${escHtml(baseUrl(req))}/">\n</head>`));
   }
   sendIndex(req, res);
 }
@@ -2413,10 +2420,12 @@ app.get('/familia/:token', (req, res) => {
 });
 // Código de livro que não existe: volta para a entrada com um aviso.
 if (!BOOK_CODE) app.get(/^\/[A-Za-z0-9]{5}\/?$/, (req, res) => res.redirect(302, '/?livro=naoencontrado'));
-// O Google só olha o blog (no site principal). A árvore, a entrada e os livros das famílias ficam fora da busca.
+// O Google só olha a página de entrada, os termos e o blog (no site principal). A árvore e os livros das famílias ficam fora da busca.
+// "/$" é só o endereço / (quem não entrou vê a página de entrada; a árvore só abre depois de entrar).
+const ROBOTS_ENTRADA = 'Allow: /$\nAllow: /termos$\nAllow: /style.css\nAllow: /theme.js\nAllow: /cookies.js\nAllow: /comecar.js\nAllow: /fonts/\nAllow: /brand/\n';
 app.get('/robots.txt', (req, res) => res.type('text/plain').send(BOOK_CODE ? 'User-agent: *\nDisallow: /\n'
-  : process.env.BLOG_HOST ? 'User-agent: *\nDisallow: /\n' // o blog tem endereço próprio, com o seu robots.txt
-  : `User-agent: *\nAllow: /blog\nAllow: /style.css\nAllow: /fonts/\nAllow: /brand/\nDisallow: /blog/escrever\nDisallow: /\n\nSitemap: ${baseUrl(req)}/sitemap.xml\n`));
+  : process.env.BLOG_HOST ? `User-agent: *\n${ROBOTS_ENTRADA}Disallow: /\n` // o blog tem endereço próprio, com o seu robots.txt
+  : `User-agent: *\n${ROBOTS_ENTRADA}Allow: /blog\nDisallow: /blog/escrever\nDisallow: /\n\nSitemap: ${baseUrl(req)}/sitemap.xml\n`));
 app.get(/^\/((convite|senha)\/[\w-]+)?$/, sendIndex);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Não encontrado.' }));
 // Erros: resposta simples, sem detalhes internos.
