@@ -29,9 +29,10 @@
   // Negrito, itálico e links dentro de uma linha (o texto já vem escapado).
   function inline(s) {
     return esc(s)
-      .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)/g, (_, t, u) => {
+      // [texto](https://... "patrocinado"): link pago, marcado para o Google (rel="sponsored").
+      .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/)[^\s)]+)(\s+&quot;patrocinado&quot;)?\)/g, (_, t, u, pago) => {
         const fora = /^https?:/.test(u);
-        return `<a href="${u}"${fora ? ' target="_blank" rel="noopener"' : ''}>${t}</a>`;
+        return `<a href="${u}"${fora ? ` target="_blank" rel="${pago ? 'sponsored noopener' : 'noopener'}"` : ''}${pago && fora ? ' class="bpago"' : ''}>${t}</a>`;
       })
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
@@ -133,6 +134,8 @@
     }
     return out;
   }
+  // O texto tem link pago (patrocinado)?
+  const patrocinado = src => /\]\(https?:\/\/[^\s)]+\s+"patrocinado"\)/.test(String(src || ''));
   const fotos = src => [...String(src || '').matchAll(/\/blog\/img\/([a-f0-9]{16})/g)].map(m => m[1]);
   // Arquivo .md pronto (por exemplo, escrito com a ajuda de uma IA), com ou sem cabeçalho entre linhas ---:
   //   título: "..."   subtítulo: "..."   (também title, summary, resumo, subtitle)
@@ -162,6 +165,6 @@
   const aspas = v => '"' + String(v || '').replace(/\s+/g, ' ').trim().replace(/"/g, '”') + '"';
   // capa: a foto de capa que combina com o texto, em palavras (só quando ainda não tem foto de capa).
   const paraArquivo = ({ title, summary, capa, body }) => `---\ntítulo: ${aspas(title)}\nresumo: ${aspas(summary)}\n${capa && String(capa).trim() ? `capa: ${aspas(capa)}\n` : ''}---\n\n${String(body || '').trim()}\n`;
-  const api = { pendencias, blocos, html, slug, fotos, vagas, sugeridas, listaVagas, porFoto, capaPartes, FONTE, sugestaoUrl, esc, lerArquivo, paraArquivo, palavras, minutos };
+  const api = { patrocinado, pendencias, blocos, html, slug, fotos, vagas, sugeridas, listaVagas, porFoto, capaPartes, FONTE, sugestaoUrl, esc, lerArquivo, paraArquivo, palavras, minutos };
   if (typeof module === 'object' && module.exports) module.exports = api; else g.BlogTexto = api;
 })(typeof window !== 'undefined' ? window : globalThis);
