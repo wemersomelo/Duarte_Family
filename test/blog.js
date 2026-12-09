@@ -149,6 +149,8 @@ function client() {
   // Marca de rascunho esquecida ("[arquivo ou autor]", "(preencher ...)") não deixa publicar.
   assert.deepEqual(T.pendencias('T', '', 'veja [aqui](https://a.b) e ![foto](foto)\n> **dica**'), [], 'link e lugar de foto não são marca');
   assert.equal(T.pendencias('T', '', '- Livro: [arquivo ou autor] / [site] (preencher ao escolher)').length, 1);
+  assert.deepEqual(T.pendencias('T', '', 'Todo mundo pergunta. Cartórios de todo o Brasil.'), [], '"todo" é palavra comum');
+  assert.equal(T.pendencias('T', '', 'TODO: trocar').length, 1);
   const certo = require('../server').db.prepare('SELECT title,summary,body,cover,cover_focus AS coverFocus FROM blog_posts WHERE id=?').get(post.id);
   await admin('PUT', '/api/blog/posts/' + post.id, { ...certo, body: certo.body + '\n\n- Capa: [nome do fotógrafo] (preencher ao escolher)' });
   r = await admin('POST', `/api/blog/posts/${post.id}/publicar`);

@@ -121,11 +121,12 @@
   };
   // Marcas de "falta preencher" esquecidas no texto (ex.: "[arquivo ou autor]", "(preencher ao escolher)", TODO).
   // Links [texto](endereço) e lugares de foto não contam. Devolve os trechos, para avisar antes de publicar.
+  // TODO, XXX e FIXME só em maiúsculas ("de todo o Brasil" é texto normal).
   function pendencias(...partes) {
     const out = [];
     for (const l of partes.join('\n').replace(/\r\n?/g, '\n').split('\n')) {
       const t = l.replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, ' ');
-      if (/\[[^\]\n]+\]|\(\s*preencher|\b(TODO|XXX|FIXME)\b|lorem ipsum/i.test(t)) out.push(l.trim().replace(/^[-#>*\s]+/, '').slice(0, 90));
+      if (/\[[^\]\n]+\]|\(\s*preencher|lorem ipsum/i.test(t) || /\b(TODO|XXX|FIXME)\b/.test(t)) out.push(l.trim().replace(/^[-#>*\s]+/, '').slice(0, 90));
     }
     return out;
   }
