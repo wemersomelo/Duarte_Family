@@ -82,11 +82,24 @@ function client() {
   assert.match(r.data, /<h1>Blog do Dequem/);
   assert.match(r.data, /Os primeiros textos estão sendo escritos/);
   assert.equal(r.headers.get('x-robots-tag'), 'index, follow', 'blog aparece no Google');
-  assert.match((await anon('GET', '/')).headers.get('x-robots-tag'), /noindex/, 'o resto continua fora do Google');
-  assert.match((await anon('GET', '/api/status')).headers.get('x-robots-tag'), /noindex/);
+  assert.match((await anon('GET', '/api/status')).headers.get('x-robots-tag'), /noindex/, 'o resto continua fora do Google');
+  assert.match((await anon('GET', '/entrar')).headers.get('x-robots-tag'), /noindex/);
+  assert.match((await anon('GET', '/privacidade')).headers.get('x-robots-tag'), /noindex/, '/privacidade é cópia de /termos');
 
-  // robots.txt: só o blog liberado; a tela de escrever, não.
+  // Página de entrada e termos: liberados para o Google (escolha do Leo), com endereço oficial.
+  let ent = await anon('GET', '/');
+  assert.equal(ent.headers.get('x-robots-tag'), 'index, follow', 'a página de entrada aparece no Google');
+  assert.match(ent.data, /<link rel="canonical" href="http:\/\/127\.0\.0\.1:\d+\/">/);
+  ent = await anon('GET', '/termos');
+  assert.equal(ent.headers.get('x-robots-tag'), 'index, follow', 'os termos aparecem no Google');
+  assert.match(ent.data, /<link rel="canonical" href="http:\/\/127\.0\.0\.1:\d+\/termos">/);
+  assert.match(ent.data, /<meta name="description" content="Termos de uso/);
+  assert.match((await anon('GET', '/privacidade')).data, /<link rel="canonical" href="http:\/\/127\.0\.0\.1:\d+\/termos">/);
+
+  // robots.txt: só a entrada, os termos e o blog liberados; a tela de escrever e a árvore, não.
   const robots = (await anon('GET', '/robots.txt')).data;
+  assert.match(robots, /Allow: \/\$\n/);
+  assert.match(robots, /Allow: \/termos\$\n/);
   assert.match(robots, /Allow: \/blog\n/);
   assert.match(robots, /Disallow: \/blog\/escrever/);
   assert.match(robots, /Disallow: \/\n/);
@@ -219,6 +232,17 @@ function client() {
   assert.equal(b2.headers['x-robots-tag'], 'index, follow');
   assert.match(b2.data, new RegExp(`<link rel="canonical" href="http://blog\\.localhost:${porta}/como-comecar-a-arvore-da-familia">`));
   assert.match(b2.data, new RegExp(`og:image" content="http://blog\\.localhost:${porta}/brand/icon-512\\.png"`));
+  // Data e autor para o Google (BlogPosting), sem nada que feche o <script>.
+  const ld = b2.data.match(/<script type="application\/ld\+json">([^<]*)<\/script>/);
+  assert.ok(ld, 'marcação de data e autor no texto publicado');
+  const dado = JSON.parse(ld[1]);
+  assert.equal(dado['@type'], 'BlogPosting');
+  assert.equal('<h1>' + dado.headline + '</h1>', b2.data.match(/<h1>[^<]*<\/h1>/)[0], 'título igual ao da página');
+  assert.ok(dado.author && dado.author.name, 'autor do texto');
+  assert.equal(dado.url, `http://blog.localhost:${porta}/como-comecar-a-arvore-da-familia`);
+  assert.ok(dado.datePublished && dado.dateModified);
+  assert.equal(dado.publisher.name, 'Dequem');
+  assert.match(b2.data, /<meta property="article:published_time" content="\d{4}-/);
   assert.equal((await pedir('blog.localhost', '/blog/img/' + img.id)).status, 200, 'fotos abrem no endereço do blog');
   assert.equal((await pedir('blog.localhost', '/style.css')).status, 200);
   b2 = await pedir('blog.localhost', '/entrar');
@@ -226,7 +250,9 @@ function client() {
   assert.equal((await pedir('blog.localhost', '/api/tree')).status, 302, 'a árvore nunca abre no endereço do blog');
   assert.match((await pedir('blog.localhost', '/robots.txt')).data, new RegExp(`Allow: /\n\nSitemap: http://blog\\.localhost:${porta}/sitemap.xml`));
   assert.match((await pedir('blog.localhost', '/sitemap.xml')).data, new RegExp(`<loc>http://blog\\.localhost:${porta}/como-comecar-a-arvore-da-familia</loc>`));
-  assert.match((await pedir('localhost', '/robots.txt')).data, /^User-agent: \*\nDisallow: \/\n$/, 'site principal: nada para o Google');
+  const rb = (await pedir('localhost', '/robots.txt')).data;
+  assert.match(rb, /^User-agent: \*\nAllow: \/\$\nAllow: \/termos\$\n[\s\S]*Disallow: \/\n$/, 'site principal: só a entrada e os termos para o Google');
+  assert.doesNotMatch(rb, /Allow: \/blog|Sitemap/, 'o blog tem o seu próprio robots.txt');
   b2 = await pedir('localhost', '/blog');
   assert.equal(b2.status, 301); assert.equal(b2.headers.location, `http://blog.localhost:${porta}/`);
   b2 = await pedir('localhost', '/blog/como-comecar-a-arvore-da-familia');
