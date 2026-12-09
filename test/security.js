@@ -39,7 +39,8 @@ function client() {
   assert.match(h.get('content-security-policy'), /object-src 'none'/);
   assert.equal(h.get('x-frame-options'), 'DENY');
   assert.match(h.get('strict-transport-security'), /max-age=/);
-  assert.match(h.get('x-robots-tag'), /noindex/);
+  assert.match((await anon('GET', '/entrar')).headers.get('x-robots-tag'), /noindex/);
+  assert.match((await anon('GET', '/api/status')).headers.get('x-robots-tag'), /noindex/);
   assert.match((await anon('GET', '/robots.txt')).data.toString(), /Disallow: \//);
 
   // foto com GPS: a localização é removida
