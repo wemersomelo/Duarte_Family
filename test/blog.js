@@ -150,6 +150,10 @@ function client() {
   assert.deepEqual(T.pendencias('T', '', 'veja [aqui](https://a.b) e ![foto](foto)\n> **dica**'), [], 'link e lugar de foto não são marca');
   assert.equal(T.pendencias('T', '', '- Livro: [arquivo ou autor] / [site] (preencher ao escolher)').length, 1);
   assert.deepEqual(T.pendencias('T', '', 'Todo mundo pergunta. Cartórios de todo o Brasil.'), [], '"todo" é palavra comum');
+  // Sobra de foto sugerida (pedaço da linha que ficou depois de escolher a foto) também não deixa publicar.
+  const sug1 = '![Fotos numa caixa. Foto: Ana / Unsplash](https://images.unsplash.com/photo-1?w=1600)', sug2 = '![Mãos. Foto: Zé / Unsplash](https://images.unsplash.com/photo-2?w=1600)';
+  assert.deepEqual(T.pendencias('T', '', `Texto.\n\n${sug1}\n${sug2}\n\nMais.`), [], 'lugar de foto com opções não é sobra');
+  assert.match(T.pendencias('T', '', `![](/blog/img/0123456789abcdef)\nma caixa. Foto: Ana / Unsplash](https://images.unsplash.com/photo-1?w=1600)\n${sug2}`)[0], /^sobra de foto sugerida/);
   assert.equal(T.pendencias('T', '', 'TODO: trocar').length, 1);
   const certo = require('../server').db.prepare('SELECT title,summary,body,cover,cover_focus AS coverFocus FROM blog_posts WHERE id=?').get(post.id);
   await admin('PUT', '/api/blog/posts/' + post.id, { ...certo, body: certo.body + '\n\n- Capa: [nome do fotógrafo] (preencher ao escolher)' });
@@ -193,6 +197,45 @@ function client() {
   assert.equal(c.slug, 'titulo-novo-2');
   assert.equal((await admin('POST', '/api/blog/posts', { title: 'Escrever' })).data.post.slug, 'escrever-2');
 
+  // Conserto ao iniciar: texto publicado com "-2" volta ao endereço do título (o "-2" leva para lá), a sobra de foto
+  // sugerida sai do texto e links para endereços que não existem mais vão para o texto certo. O texto de antes fica guardado.
+  {
+    const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-blogfix-')), { openDb } = require('../src/db');
+    const b2 = openDb(path.join(d2, 'arvore.db')), t = new Date().toISOString();
+    const ins = b2.prepare("INSERT INTO blog_posts(slug,title,summary,body,status,created_at,published_at) VALUES(?,?,'',?,?,?,?)");
+    ins.run('oce-e-fi-dequem', 'Ocê é fi dequem?', 'velho', 'apagado', t, null);
+    ins.run('oce-e-fi-dequem-2', 'Ocê é fi dequem?', 'Antes.\n\n![Caixa](/blog/img/0123456789abcdef)\n[ma caixa de madeira. Foto: Ana / Unsplash](https://images.unsplash.com/photo-1?w=1600) ![Mãos. Foto: Zé / Unsplash](https://images.unsplash.com/photo-2?w=1600)\n![Mãos. Foto: Zé / Unsplash](https://images.unsplash.com/photo-2?w=1600)\n\nDepois.\n\nLeia [irmãos](https://blog.dequem.test/irmaos-com-sobrenomes-diferentes) e [o guia](https://blog.dequem.test/como-fazer-arvore-2).', 'publicado', t, t);
+    ins.run('por-que-os-irmaos-do-seu-bisavo-tinham-sobrenomes-diferentes', 'Por que os irmãos do seu bisavô tinham sobrenomes diferentes?', 'x', 'publicado', t, t);
+    ins.run('como-fazer-arvore-2', 'Como fazer árvore', 'Volta para [o começo](https://blog.dequem.test/oce-e-fi-dequem-2#comentarios).', 'publicado', t, t);
+    b2.close();
+    require('child_process').execFileSync(process.execPath, ['-e', "require('./server'); process.exit(0)"], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATA_DIR: d2, BLOG_HOST: 'blog.dequem.test', DOMAIN: 'dequem.test', PORT: '0' }, stdio: 'pipe' });
+    const b3 = openDb(path.join(d2, 'arvore.db'));
+    const oce = b3.prepare("SELECT * FROM blog_posts WHERE title='Ocê é fi dequem?' AND status='publicado'").get();
+    assert.equal(oce.slug, 'oce-e-fi-dequem', '"-2" volta ao endereço do título');
+    assert.equal(oce.body, 'Antes.\n\n![Caixa](/blog/img/0123456789abcdef)\n\nDepois.\n\nLeia [irmãos](https://blog.dequem.test/por-que-os-irmaos-do-seu-bisavo-tinham-sobrenomes-diferentes) e [o guia](https://blog.dequem.test/como-fazer-arvore).', 'sobra sai, links certos');
+    assert.equal(b3.prepare("SELECT body FROM blog_posts WHERE title='Como fazer árvore'").get().body, 'Volta para [o começo](https://blog.dequem.test/oce-e-fi-dequem#comentarios).');
+    assert.equal(b3.prepare('SELECT COUNT(*) n FROM blog_posts_antes').get().n, 2, 'o texto de antes fica guardado');
+    b3.close();
+  }
+  // Endereço: cópia apagada ou rascunho antigo do mesmo texto não segura o endereço (nada de "-2" à toa).
+  {
+    const um = (await admin('POST', '/api/blog/posts', { title: 'Mesmo título' })).data.post;
+    assert.equal(um.slug, 'mesmo-titulo');
+    await admin('POST', `/api/blog/posts/${um.id}/apagar`);
+    const dois = (await admin('POST', '/api/blog/posts', { title: 'Mesmo título' })).data.post;
+    assert.equal(dois.slug, 'mesmo-titulo', 'apagado cede o endereço');
+    const tres = (await admin('POST', '/api/blog/posts', { title: 'Mesmo título' })).data.post;
+    assert.equal(tres.slug, 'mesmo-titulo-2', 'rascunho segura enquanto ninguém publica');
+    await admin('PUT', '/api/blog/posts/' + tres.id, { title: 'Mesmo título', body: 'Texto.' });
+    const pub = (await admin('POST', `/api/blog/posts/${tres.id}/publicar`)).data.post;
+    assert.equal(pub.slug, 'mesmo-titulo', 'ao publicar, o rascunho antigo cede o endereço');
+    assert.match(require('../server').db.prepare('SELECT slug FROM blog_posts WHERE id=?').get(dois.id).slug, new RegExp(`^mesmo-titulo-${dois.id}`));
+    // Endereço antigo de texto publicado leva para o novo.
+    require('../server').db.prepare('INSERT INTO blog_slugs_antigos(slug,post_id) VALUES(?,?)').run('mesmo-titulo-2', tres.id);
+    const velho = await anon('GET', '/blog/mesmo-titulo-2');
+    assert.equal(velho.status, 301); assert.equal(velho.headers.get('location'), '/blog/mesmo-titulo');
+    await admin('POST', `/api/blog/posts/${tres.id}/apagar`);
+  }
   // Tirar do ar: volta a ser rascunho. Apagar: some do site e da lista, mas continua no banco.
   await admin('POST', `/api/blog/posts/${post.id}/tirar`);
   assert.equal((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).status, 404);

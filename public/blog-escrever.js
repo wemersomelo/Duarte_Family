@@ -199,7 +199,14 @@
   const comecoDeLinha = () => { const a = body.selectionStart; return a === 0 || body.value[a - 1] === '\n' ? '' : '\n\n'; };
   // No modo visual, os botões mexem no texto da tela. Guarda onde estava o cursor, porque a pergunta do link tira o foco.
   let guardado = null;
-  const lembra = () => { const sel = getSelection(); if (sel.rangeCount && vis.contains(sel.anchorNode)) guardado = sel.getRangeAt(0).cloneRange(); };
+  // Cursor dentro de uma foto ou de uma caixa "Foto aqui" (que não se escreve) não conta: o que entrar vai para depois dela.
+  const fixa = n => { const el = n && (n.nodeType === 1 ? n : n.parentElement); return el && el.closest('[contenteditable="false"]'); };
+  const lembra = () => {
+    const sel = getSelection(); if (!sel.rangeCount || !vis.contains(sel.anchorNode)) return;
+    const f = fixa(sel.anchorNode) || fixa(sel.focusNode);
+    if (f && vis.contains(f)) { const r = document.createRange(); r.setStartAfter(f); r.collapse(true); guardado = r; return; }
+    guardado = sel.getRangeAt(0).cloneRange();
+  };
   const volta = () => {
     vis.focus();
     if (guardado && !vis.contains(guardado.startContainer)) { guardado = document.createRange(); guardado.selectNodeContents(vis); guardado.collapse(false); } // o texto foi redesenhado: vai para o fim
@@ -334,7 +341,13 @@
         document.execCommand('insertHTML', false, `<figure contenteditable="false"><img src="${r.url}" alt="${esc(leg)}">${leg ? `<figcaption>${esc(leg)}</figcaption>` : ''}</figure><p><br></p>`);
         sincroniza(); return;
       }
-      body.setSelectionRange(body.selectionEnd, body.selectionEnd);
+      // Nunca no meio de uma linha de foto (lugar de foto ou foto já posta): vai para o fim daquela linha.
+      let fim = body.selectionEnd;
+      if (/^!\[/.test(body.value.slice(body.value.lastIndexOf('\n', fim - 1) + 1))) { // e as opções seguidas do mesmo lugar
+        const v = body.value; fim = v.indexOf('\n', fim); if (fim < 0) fim = v.length;
+        while (fim < v.length && v.startsWith('![', fim + 1)) { const prox = v.indexOf('\n', fim + 1); fim = prox < 0 ? v.length : prox; }
+      }
+      body.setSelectionRange(fim, fim);
       inserir(comecoDeLinha() + `![${leg}](${r.url})\n\n`);
       mexeu();
     } catch (err) { $('#bErr').textContent = err.message; }

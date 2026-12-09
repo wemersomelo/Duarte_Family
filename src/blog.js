@@ -288,6 +288,8 @@ ${rascunho ? '' : comentarios(req, p)}
 
   // Texto que não existe, ou rascunho visto por quem não entrou: página simples, em vez de "Cannot GET".
   app.get('/blog/:slug', (req, res) => {
+    const velho = db.prepare("SELECT p.slug FROM blog_slugs_antigos a JOIN blog_posts p ON p.id=a.post_id WHERE a.slug=? AND p.status='publicado'").get(T.slug(req.params.slug));
+    if (velho) return res.redirect(301, L(req) + '/' + velho.slug);
     res.status(404).set('X-Robots-Tag', 'noindex').type('html').send(pagina({
       req, title: 'Texto não encontrado · Dequem', desc: 'Texto não encontrado.', canonical: '', robots: false,
       body: `<article class="bpost"><h1>Texto não encontrado</h1><p>Este texto não existe ou ainda não foi publicado.</p>${req.user ? '' : `<p>Se ele é seu e ainda é rascunho, <a href="${M(req)}/entrar?volta=${encodeURIComponent('/blog/' + T.slug(req.params.slug))}">entre na sua conta</a>. Depois de entrar, o texto abre sozinho.</p>`}<p><a href="${lista(req)}">Ver o blog</a></p></article>`
@@ -322,10 +324,61 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     coverFocus: foco(b.coverFocus),
     coverHint: String(b.coverHint || '').replace(/\s+/g, ' ').trim().slice(0, 300) // capa sugerida, em palavras
   });
-  function slugLivre(base, id) {
-    let s = T.slug(base), n = 2;
-    while (RESERVADOS.includes(s) || db.prepare('SELECT 1 FROM blog_posts WHERE slug=? AND id<>?').get(s, id || 0)) s = `${T.slug(base).slice(0, 74)}-${n++}`;
+  // Endereço do texto a partir do título. Texto apagado não segura o endereço: ele passa para "endereço-ID".
+  // Ao publicar, também o rascunho (por exemplo, uma cópia antiga do mesmo texto) cede o endereço. Só um texto
+  // publicado mantém o seu: aí o novo ganha -2, -3...
+  function slugLivre(base, id, publicando) {
+    const quer = T.slug(base);
+    const dono = db.prepare('SELECT id,status FROM blog_posts WHERE slug=? AND id<>?').get(quer, id || 0);
+    if (!RESERVADOS.includes(quer) && dono && (dono.status === 'apagado' || (publicando && dono.status === 'rascunho'))) {
+      let outro = `${quer.slice(0, 66)}-${dono.id}`; // o "-ID" pode já existir: acha um livre
+      for (let k = 2; db.prepare('SELECT 1 FROM blog_posts WHERE slug=?').get(outro); k++) outro = `${quer.slice(0, 66)}-${dono.id}-${k}`;
+      db.prepare('UPDATE blog_posts SET slug=? WHERE id=?').run(outro, dono.id);
+      return quer;
+    }
+    let s = quer, n = 2;
+    while (RESERVADOS.includes(s) || db.prepare('SELECT 1 FROM blog_posts WHERE slug=? AND id<>?').get(s, id || 0)) s = `${quer.slice(0, 74)}-${n++}`;
     return s;
+  }
+  // Endereço antigo de texto publicado (que mudou) leva para o novo, para links e o Google não se perderem.
+  const guardaAntigo = (slug, id) => db.prepare('INSERT INTO blog_slugs_antigos(slug,post_id) VALUES(?,?) ON CONFLICT(slug) DO UPDATE SET post_id=excluded.post_id').run(slug, id);
+  // Conserto (uma vez a cada início): texto publicado com "-2" porque uma cópia antiga segurava o endereço.
+  for (const p of db.prepare("SELECT id,slug,title FROM blog_posts WHERE status='publicado'").all()) {
+    const quer = T.slug(p.title); if (p.slug === quer || !p.slug.startsWith(quer + '-')) continue;
+    const novo = slugLivre(p.title, p.id, true); if (novo !== quer) continue;
+    guardaAntigo(p.slug, p.id); db.prepare('UPDATE blog_posts SET slug=? WHERE id=?').run(novo, p.id);
+  }
+  // Conserto dos textos publicados (a cada início; só mexe no que está quebrado, e guarda o texto de antes):
+  // 1) sobra de foto sugerida (pedaço de linha com endereço de Unsplash etc. fora de um lugar de foto) sai, junto
+  //    com as opções coladas nela; 2) link para outro texto do blog com endereço que não existe mais vai para o certo
+  //    (endereço antigo guardado, ou o único texto publicado que tem as mesmas palavras).
+  {
+    const PARADAS = new Set(['a', 'o', 'as', 'os', 'e', 'de', 'da', 'do', 'das', 'dos', 'com', 'para', 'pra', 'um', 'uma', 'no', 'na', 'em']);
+    const pubs = db.prepare("SELECT id,slug FROM blog_posts WHERE status='publicado'").all(), vivos = new Set(pubs.map(p => p.slug));
+    const certo = slug => {
+      if (vivos.has(slug) || RESERVADOS.includes(slug)) return null;
+      const a = db.prepare("SELECT p.slug FROM blog_slugs_antigos a JOIN blog_posts p ON p.id=a.post_id WHERE a.slug=? AND p.status='publicado'").get(slug);
+      if (a) return a.slug;
+      const pal = slug.split('-').filter(w => w && !PARADAS.has(w) && !/^\d+$/.test(w)); if (pal.length < 2) return null;
+      const acha = pubs.filter(p => pal.every(w => p.slug.split('-').includes(w)));
+      return acha.length === 1 ? acha[0].slug : null;
+    };
+    const hosts = [BLOG_HOST(), process.env.DOMAIN && semPorta(process.env.DOMAIN)].filter(Boolean).map(h => h.replace(/[.]/g, '\\.')).join('|');
+    const LINK = new RegExp(`\\]\\(((?:https?:\\/\\/(?:${hosts || 'x^'}))?(?:\\/blog)?\\/)([a-z0-9-]{2,90})(#[^)\\s]*)?\\)`, 'g');
+    db.exec(`CREATE TABLE IF NOT EXISTS blog_posts_antes (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL, body TEXT, motivo TEXT, created_at TEXT NOT NULL)`);
+    for (const p of db.prepare("SELECT id,body FROM blog_posts WHERE status='publicado'").all()) {
+      const linhas = String(p.body || '').split('\n'), FONTE_L = /\]\(https:\/\/(images\.unsplash\.com|images\.pexels\.com|cdn\.pixabay\.com|upload\.wikimedia\.org)\//i;
+      const VAGA_L = l => /^!\[[^\]]*\]\(https:\/\//.test(l.trim()) && FONTE_L.test(l) && T.listaVagas(l.trim()).length === 1;
+      const tira = new Set();
+      linhas.forEach((l, i) => { if (FONTE_L.test(l) && !VAGA_L(l)) tira.add(i); });
+      for (const i of [...tira]) { for (let k = i + 1; k < linhas.length && VAGA_L(linhas[k]); k++) tira.add(k); for (let k = i - 1; k >= 0 && VAGA_L(linhas[k]); k--) tira.add(k); }
+      let body = linhas.filter((_, i) => !tira.has(i)).join('\n').replace(/\n{3,}/g, '\n\n');
+      body = body.replace(LINK, (m, pre, slug, h) => { const c = certo(slug); return c ? `](${pre}${c}${h || ''})` : m; });
+      if (body !== p.body) {
+        db.prepare('INSERT INTO blog_posts_antes(post_id,body,motivo,created_at) VALUES(?,?,?,?)').run(p.id, p.body, 'conserto: sobra de foto sugerida ou link antigo', now());
+        db.prepare('UPDATE blog_posts SET body=? WHERE id=?').run(body, p.id);
+      }
+    }
   }
   const saida = p => ({ id: p.id, slug: p.slug, title: p.title, summary: p.summary, body: p.body, cover: p.cover, coverHint: p.cover_hint || '', coverFocus: p.cover_focus || '', status: p.status, createdAt: p.created_at, updatedAt: p.updated_at, publishedAt: p.published_at });
 
@@ -358,7 +411,14 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
       const falta = T.pendencias(p.title, p.summary, p.body);
       if (falta.length) return res.status(400).json({ error: 'Ainda falta preencher: ' + falta.slice(0, 3).join(' / '), falta });
     }
-    if (acao === 'publicar') db.prepare("UPDATE blog_posts SET status='publicado', published_at=COALESCE(published_at, ?), updated_at=? WHERE id=?").run(now(), now(), p.id);
+    if (acao === 'publicar') {
+      // Só troca "-2" pelo endereço do título quando ele está livre (ou com cópia apagada ou rascunho antigo).
+      const quer = T.slug(p.title);
+      let slug = p.slug;
+      if (p.status !== 'publicado' && slug !== quer && slug.startsWith(quer + '-')) { slug = slugLivre(p.title, p.id, true); if (slug !== quer) slug = p.slug; }
+      if (slug !== p.slug && p.published_at) guardaAntigo(p.slug, p.id);
+      db.prepare("UPDATE blog_posts SET status='publicado', slug=?, published_at=COALESCE(published_at, ?), updated_at=? WHERE id=?").run(slug, now(), now(), p.id);
+    }
     if (acao === 'tirar') db.prepare("UPDATE blog_posts SET status='rascunho', updated_at=? WHERE id=?").run(now(), p.id);
     // Apagar: some do site e da lista, mas fica guardado no banco.
     if (acao === 'apagar') db.prepare("UPDATE blog_posts SET status='apagado', updated_at=? WHERE id=?").run(now(), p.id);

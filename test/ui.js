@@ -11,6 +11,7 @@ const { chromium } = require('playwright');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-ui-'));
 Object.assign(process.env, { DATA_DIR: dir, SMTP_HOST: 'test', SMTP_USER: 'site@ex.com', SMTP_PASS: 'x', GEOCODER: 'off', PERGUNTA_TIPO: 'pais' });
 const { app, db } = require('../server');
+const T = require('../public/blog-texto');
 const server = app.listen(0);
 const port = server.address().port;
 const base = `http://127.0.0.1:${port}`;
@@ -653,6 +654,25 @@ async function setupData() {
   await bw.waitForFunction(() => [...document.querySelectorAll('#bVisual .bopcao img')].every(i => i.complete && i.naturalWidth > 0), null, { timeout: 8000 });
   assert.equal(await bw.locator('#bUsarTodas').textContent(), 'Usar as 2 fotos sugeridas');
   assert.equal(await bw.locator('#bCapaDica .bcapaop').count(), 2, 'duas opções de capa');
+  // Cursor dentro da legenda da caixa (que não se escreve) e colar uma foto: a foto vai para depois da caixa, e as opções ficam inteiras.
+  const antesColar = await bw.locator('#bBody').inputValue();
+  await bw.evaluate(async b64 => {
+    const t = document.querySelector('#bVisual figure.bvaga .bvagaleg').firstChild, r = document.createRange();
+    r.setStart(t, 3); r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    await new Promise(ok => setTimeout(ok, 50));
+    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), dt = new DataTransfer();
+    dt.items.add(new File([bin], 'p.png', { type: 'image/png' }));
+    document.querySelector('#bVisual').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, png.toString('base64'));
+  await bw.waitForFunction(() => document.querySelector('#bVisual figure:not(.bvaga) img'));
+  await bw.waitForFunction(a => document.querySelector('#bBody').value !== a, antesColar);
+  {
+    const v = await bw.locator('#bBody').inputValue();
+    assert.match(v, /\(https:\/\/images\.pexels\.com\/[^)]+\)\n\n!\[[^\]]*\]\(\/blog\/img\/[a-f0-9]{16}\)/, 'foto colada depois da caixa');
+    assert.deepEqual(T.pendencias('x', '', v), [], 'nenhuma sobra de foto sugerida');
+  }
+  await bw.locator('#bVisual figure:not(.bvaga)').click(); await bw.locator('#bFotoRm').click();
+  await bw.waitForFunction(() => !document.querySelector('#bVisual figure:not(.bvaga)'));
   await bw.locator('#bVisual figure.bvaga').first().locator('.bopcao').nth(1).click();
   assert.equal(await bw.locator('#bVisual figure.bvaga').first().locator('.bvagaleg').textContent(), 'Cartório. Foto: Bia / Pexels', 'a legenda acompanha a opção');
   await bw.locator('#bVisual figure.bvaga').first().locator('[data-usar]').click();
