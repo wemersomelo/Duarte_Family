@@ -329,6 +329,8 @@ function openDb(file) {
       bloqueado INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, last_at TEXT);
     CREATE TABLE IF NOT EXISTS blog_sessoes (token TEXT PRIMARY KEY, leitor_id INTEGER NOT NULL, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS blog_codigos (email TEXT PRIMARY KEY, nome TEXT NOT NULL, code_hash TEXT NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);`);
+  // Endereços antigos de textos publicados do blog (levam para o novo endereço).
+  db.exec(`CREATE TABLE IF NOT EXISTS blog_slugs_antigos (slug TEXT PRIMARY KEY, post_id INTEGER NOT NULL)`);
   if (!cols('blog_leitores').includes('livro')) db.exec(`ALTER TABLE blog_leitores ADD COLUMN livro TEXT DEFAULT ''`);
   if (!cols('blog_comentarios').includes('parent_id')) db.exec(`ALTER TABLE blog_comentarios ADD COLUMN parent_id INTEGER`);
   if (!cols('blog_comentarios').includes('denuncias')) db.exec(`ALTER TABLE blog_comentarios ADD COLUMN denuncias INTEGER NOT NULL DEFAULT 0`);

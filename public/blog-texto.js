@@ -126,7 +126,10 @@
     const out = [];
     for (const l of partes.join('\n').replace(/\r\n?/g, '\n').split('\n')) {
       const t = l.replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, ' ');
-      if (/\[[^\]\n]+\]|\(\s*preencher|lorem ipsum/i.test(t) || /\b(TODO|XXX|FIXME)\b/.test(t)) out.push(l.trim().replace(/^[-#>*\s]+/, '').slice(0, 90));
+      // Sobra de foto sugerida: endereço de Unsplash, Pexels, Pixabay ou Wikimedia fora de uma linha de lugar de foto
+      // (por exemplo, um pedaço da linha que ficou para trás depois de escolher a foto).
+      const sobra = /\]\(https:\/\/(images\.unsplash\.com|images\.pexels\.com|cdn\.pixabay\.com|upload\.wikimedia\.org)\//i.test(l) && !VAGA.test(l.trim());
+      if (sobra || /\[[^\]\n]+\]|\(\s*preencher|lorem ipsum/i.test(t) || /\b(TODO|XXX|FIXME)\b/.test(t)) out.push((sobra ? 'sobra de foto sugerida: ' : '') + l.trim().replace(/^[-#>*\s]+/, '').slice(0, 90));
     }
     return out;
   }
