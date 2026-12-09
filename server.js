@@ -113,6 +113,9 @@ app.use((req, res, next) => {
   }
   next();
 });
+// Entrou no livro, entrou no blog: com o blog em endereço próprio, põe o cookie do blog (src/blog.js, passe()).
+let blogPasse = null, blogSair = null;
+app.use((req, res, next) => { if (req.user && blogPasse) try { blogPasse(req, res); } catch (e) { console.error('blog passe:', e.message); } next(); });
 const needUser = (req, res, next) => req.user ? next() : res.status(401).json({ error: 'Entre na sua conta.' });
 const needUserOrGuest = (req, res, next) => (req.user || req.guest) ? next() : res.status(401).json({ error: 'Entre na sua conta.' });
 
@@ -486,7 +489,7 @@ app.post('/api/login/code/verify', (req, res) => {
 
 app.post('/api/logout', (req, res) => {
   if (req.sid) db.prepare('DELETE FROM sessions WHERE token=?').run(req.sid);
-  res.setHeader('Set-Cookie', [`${CK('sid')}=; HttpOnly; SameSite=Lax; Path=${CPATH}; Max-Age=0`, `${CK('fam')}=; HttpOnly; SameSite=Lax; Path=${CPATH}; Max-Age=0`]);
+  res.setHeader('Set-Cookie', [`${CK('sid')}=; HttpOnly; SameSite=Lax; Path=${CPATH}; Max-Age=0`, `${CK('fam')}=; HttpOnly; SameSite=Lax; Path=${CPATH}; Max-Age=0`].concat(blogSair ? blogSair(req) : []));
   res.json({ ok: true });
 });
 
@@ -2368,7 +2371,7 @@ function sendHome(req, res) {
   sendIndex(req, res);
 }
 // Blog de dicas: só no site principal, aberto para todos (src/blog.js).
-if (!BOOK_CODE) require('./src/blog').montar({ app, db, dataDir: DATA_DIR, sharp, needAdmin, siteUrl: baseUrl, maxMb: MAX_UPLOAD_MB, log });
+if (!BOOK_CODE) ({ passe: blogPasse, sair: blogSair } = require('./src/blog').montar({ app, db, dataDir: DATA_DIR, sharp, needAdmin, siteUrl: baseUrl, maxMb: MAX_UPLOAD_MB, log, dominioComum: dominioDaEscolha }));
 app.get(['/', '/index.html'], sendHome);
 app.get(['/entrar', '/entrar/'], sendIndex);
 app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').set('Cache-Control', 'no-cache').send(JSON.stringify({

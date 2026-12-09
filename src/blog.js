@@ -24,6 +24,12 @@ const MIMES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp'
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const dataBR = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getUTCDate()} de ${MESES[d.getUTCMonth()]} de ${d.getUTCFullYear()}`; };
 
+// Palavras que podem ser preconceito, racismo ou ofensa: o comentário fica escondido até o administrador ler (não é apagado).
+// Lista curta de propósito; o resto fica por conta do "Denunciar" e do administrador.
+const SUSPEITAS = ['macaco', 'macaca', 'macacos', 'macacas', 'ticao', 'beicudo', 'beicuda', 'preto sujo', 'preta suja', 'preto imundo', 'raca inferior', 'sub raca', 'subraca',
+  'cabelo ruim', 'viado', 'baitola', 'sapatao', 'traveco', 'retardado', 'retardada', 'mongoloide', 'judeu safado', 'nordestino burro', 'puta', 'caralho', 'vagabunda'];
+const normal = t => ' ' + String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+const suspeita = t => { const n = normal(t); return SUSPEITAS.some(w => n.includes(' ' + w + ' ')); };
 const semPorta = h => String(h || '').toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
 const BLOG_HOST = () => semPorta(process.env.BLOG_HOST);
 const secure = () => process.env.COOKIE_SECURE === '1';
@@ -34,7 +40,7 @@ const blogOrigem = req => `${proto(req)}://${BLOG_HOST()}${porta(req)}`;
 // Endereço do site principal, para quem está no endereço do blog (no PC: blog.localhost:3001 -> localhost:3001).
 const principal = req => process.env.DOMAIN ? `${proto(req)}://${process.env.DOMAIN}` : `${proto(req)}://${String(req.headers.host || '').replace(/^[^.]+\./, '')}`;
 // Endereços do site principal que nunca são texto do blog.
-const RESERVADOS = ['escrever', 'img', 'entrar', 'termos', 'privacidade', 'comecar', 'livro', 'familia', 'convite', 'senha', 'ouvir', 'api', 'vendor', 'brand', 'fonts', 'blog'];
+const RESERVADOS = ['escrever', 'comentar', 'img', 'entrar', 'termos', 'privacidade', 'comecar', 'livro', 'familia', 'convite', 'senha', 'ouvir', 'api', 'vendor', 'brand', 'fonts', 'blog'];
 const ARQUIVOS = /^\/(style\.css|theme\.js|cookies\.js|blog\.js|blog-texto\.js|sw\.js|manifest\.webmanifest|fonts\/|brand\/|blog\/img\/)/;
 
 // Vem antes de tudo (até dos livros por código): decide o que o endereço do blog mostra.
@@ -58,7 +64,7 @@ module.exports.host = function ({ db }) {
   };
 };
 
-module.exports.montar = function montarBlog({ app, db, dataDir, sharp, needAdmin, siteUrl, maxMb, log }) {
+module.exports.montar = function montarBlog({ app, db, dataDir, sharp, needAdmin, siteUrl, maxMb, log, dominioComum = () => '' }) {
   const DIR = path.join(dataDir, 'uploads', 'blog');
   fs.mkdirSync(DIR, { recursive: true });
   const now = () => new Date().toISOString();
@@ -131,6 +137,63 @@ ${body}
 
   // Enquadramento da capa escolhido ao escrever (arrastando a foto): o corte guarda esse ponto.
   const posicao = p => { const f = foco(p.cover_focus); return f ? ` style="object-position:${f.replace(' ', '% ')}%"` : ''; };
+  // Partilhar: só links (nada de script de rede social na página). No celular, o botão "Partilhar" abre o menu do próprio aparelho.
+  function partilhar(req, p) {
+    const url = raiz(req) + '/' + p.slug, u = encodeURIComponent(url), t = encodeURIComponent(p.title);
+    return `<section class="bpartilha" aria-labelledby="bPartTit"><h2 id="bPartTit">Gostou? Mande para a família</h2>
+<p class="bpartbtns"><a class="btn bwhats" href="https://wa.me/?text=${t}%20${u}" target="_blank" rel="noopener">WhatsApp</a>
+<a class="btn" href="https://www.facebook.com/sharer/sharer.php?u=${u}" target="_blank" rel="noopener">Facebook</a>
+<a class="btn" href="mailto:?subject=${t}&amp;body=${u}">E-mail</a>
+<button type="button" class="btn" data-copiar="${esc(url)}">Copiar o link</button>
+<button type="button" class="btn" data-partilhar="${esc(url)}" data-titulo="${esc(p.title)}" hidden>Partilhar...</button></p></section>`;
+  }
+  // Comentários (como num fórum): aparecem na hora, com respostas (um nível, para ler fácil no celular) e "Denunciar".
+  // Preconceito, racismo ou ofensa: o administrador apaga; palavra suspeita ou 3 denúncias escondem até ele ler.
+  function comentarios(req, p) {
+    const todos = db.prepare("SELECT id,parent_id,nome,texto,created_at FROM blog_comentarios WHERE post_id=? AND status='aprovado' ORDER BY id").all(p.id);
+    const raiz = todos.filter(c => !c.parent_id || !todos.some(x => x.id === c.parent_id));
+    const um = (c, resp) => `<li id="c${c.id}"><p class="bcomquem"><b>${esc(c.nome)}</b> <small>${esc(dataBR(c.created_at))}</small></p>${c.texto.split(/\n+/).map(x => `<p>${esc(x)}</p>`).join('')}
+<p class="bcomacoes">${resp ? `<button type="button" class="link" data-responder="${c.id}" data-nome="${esc(c.nome)}">Responder</button>` : ''}<button type="button" class="link" data-denunciar="${c.id}">Denunciar</button></p>`;
+    const lista = raiz.map(c => {
+      const filhos = todos.filter(x => x.parent_id === c.id);
+      return um(c, true) + (filhos.length ? `<ol class="bcomresp">${filhos.map(f => um(f, false) + '</li>').join('')}</ol>` : '') + '</li>';
+    }).join('');
+    return `<section class="bcomentarios" id="comentarios" aria-labelledby="bComTit"><h2 id="bComTit">${todos.length ? `Comentários (${todos.length})` : 'Comentários'}</h2>
+${todos.length ? `<ol class="bcomlista">${lista}</ol>` : '<p class="note">Ainda não tem comentário. Conte o que achou, ou uma história da sua família.</p>'}
+${(() => {
+  const l = leitorDe(req);
+  if (l && l.bloqueado) return '<p class="note">Esta conta não pode mais comentar no blog.</p>';
+  if (!l) return `<div class="bcomentrar">
+  <p><b>Para comentar, entre na sua conta.</b> Comentar é para quem tem o livro da família no Dequem.</p>
+  <p class="bcomentrarbtns"><a class="btn primary" href="${M(req)}/blog/comentar/${esc(p.slug)}">Entrar</a> <a class="btn" href="${M(req)}/comecar">Criar conta</a></p>
+  <details class="bcomoutro"><summary>Sua conta é do livro de outra família?</summary>
+  <form class="bcomform" data-leitor>
+  <div data-passo="1">
+    <label class="f">E-mail da sua conta<input name="email" type="email" maxlength="160" autocomplete="email" inputmode="email"></label>
+    <label class="bhp" aria-hidden="true">Não preencha<input name="site" tabindex="-1" autocomplete="off"></label>
+    <p><button type="submit" class="primary">Receber o código no e-mail</button></p>
+  </div>
+  <div data-passo="2" hidden>
+    <p>Se <b data-leitoremail></b> tem conta num livro, o código de 6 números chega em instantes. Confira também a caixa de spam.</p>
+    <label class="f">Código<input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+    <p><button type="submit" class="primary">Entrar</button> <button type="button" class="link" data-outroemail>usar outro e-mail</button></p>
+  </div>
+  <p class="err" role="alert" data-comerro></p>
+  </form></details>
+  <p class="note">Tolerância zero com discriminação e racismo. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
+</div>`;
+  return `<form class="bcomform" data-comentar="${p.id}">
+  <p class="bcomaresp" data-aresp hidden>Respondendo a <b data-arespnome></b>. <button type="button" class="link" data-semresp>não responder</button></p>
+  <input type="hidden" name="parent" value="">
+  <p class="bcomcomo">Comentando como <b>${esc(l.nome)}</b>. <button type="button" class="link" data-leitorsair>sair</button></p>
+  <label class="f">Comentário<textarea name="texto" rows="4" maxlength="2000" required></textarea></label>
+  <label class="bhp" aria-hidden="true">Não preencha<input name="site" tabindex="-1" autocomplete="off"></label>
+  <p class="note">Seu nome e o comentário aparecem na hora, abertos para todos. Tolerância zero com discriminação e racismo: o comentário é retirado, e racismo é crime no Brasil. Não escreva telefone, endereço nem dados de pessoas vivas. <a href="${M(req)}/termos#blog">Saiba mais</a></p>
+  <p class="err" role="alert" data-comerro></p>
+  <p><button type="submit" class="primary">Enviar comentário</button></p>
+</form>`;
+})()}</section>`;
+  }
   function sobreAutor(p) {
     const a = autorDe(p.author_id);
     if (!a || !a.mostrar || !a.nome) return '';
@@ -150,9 +213,9 @@ ${body}
 </article>`).join('\n')}</div>` : '<p class="bnone">Os primeiros textos estão sendo escritos. Volte daqui a pouco.</p>';
     publico(res).type('html').send(pagina({
       req, title: 'Blog do Dequem · Dicas de genealogia', canonical: '',
-      desc: 'Dicas simples para montar a árvore da sua família e pesquisar os antepassados: conversar com os mais velhos, achar certidões, registros de igreja e imigração.',
+      desc: 'Do “ocê é fi dequem?” à árvore da família: dicas, documentos e histórias para encontrar seus antepassados e guardar a memória de quem veio antes.',
       body: `<section class="bhead"><h1>Blog do Dequem ${sayBtn('Ouvir')}</h1>
-<p class="lplead">Como montar a árvore da família e pesquisar os antepassados, passo a passo, do jeito simples.</p></section>
+<p class="lplead">Do “ocê é fi dequem?” à árvore da família: dicas, documentos e histórias para encontrar seus antepassados e guardar a memória de quem veio antes.</p></section>
 ${lista}
 <section class="lpstory bcta"><h2>Comece a árvore da sua família</h2><p>O Dequem guarda as prosas dos mais velhos numa árvore da família, com fotos e lembranças. Cada família tem o seu livro, fechado.</p><p><a class="btn primary lpcta" href="${M(req)}/#pedir">Quero a árvore da minha família</a></p></section>`
     }));
@@ -187,13 +250,21 @@ ${lista}
     res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Robots-Tag': 'all' }).type(path.extname(file)).sendFile(path.join(DIR, path.basename(file)));
   });
 
+  // "Entrar" para comentar: passa pelo site principal (onde a conta está) e volta para os comentários do texto, já entrado.
+  app.get('/blog/comentar/:slug', (req, res) => {
+    const slug = T.slug(req.params.slug);
+    if (!req.user) return res.redirect(302, '/entrar?volta=' + encodeURIComponent('/blog/comentar/' + slug));
+    res.redirect(302, (BLOG_HOST() && !noBlog(req) ? blogOrigem(req) + '/' : '/blog/') + slug + '#comentarios');
+  });
   app.get('/blog/:slug', (req, res, next) => {
     const p = db.prepare("SELECT * FROM blog_posts WHERE slug=? AND status<>'apagado'").get(String(req.params.slug));
     if (!p) return next();
     const rascunho = p.status !== 'publicado';
     if (rascunho && !isAdmin(req)) return next(); // rascunho: só o administrador vê
     if (rascunho) res.set('Cache-Control', 'no-store'); else publico(res);
-    const autor = p.author_name ? `Por ${esc(p.author_name)} · ` : '';
+    // "Por ..." embaixo do título: o nome de "Sobre o autor", se o autor escreveu um; senão, o nome da conta.
+    const ap = autorDe(p.author_id), nomeAutor = (ap && ap.nome) || p.author_name;
+    const autor = nomeAutor ? `Por ${esc(nomeAutor)} · ` : '';
     res.type('html').send(pagina({
       req, title: `${p.title} · Dequem`, desc: p.summary || p.title, canonical: '/' + p.slug, image: p.cover ? imgUrl(p.cover) : '', robots: !rascunho,
       body: `<article class="bpost">
@@ -207,7 +278,9 @@ ${p.summary ? `<p class="bsummary">${esc(p.summary)}</p>` : ''}
 <div class="btext">
 ${T.html(p.body)}
 </div>
+${rascunho ? '' : partilhar(req, p)}
 ${sobreAutor(p)}
+${rascunho ? '' : comentarios(req, p)}
 </article>
 <section class="lpstory bcta"><h2>Comece a árvore da sua família</h2><p>O Dequem guarda as prosas dos mais velhos numa árvore da família, com fotos e lembranças. Cada família tem o seu livro, fechado.</p><p><a class="btn primary lpcta" href="${M(req)}/#pedir">Quero a árvore da minha família</a></p></section>`
     }));
@@ -281,6 +354,10 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
   app.post('/api/blog/posts/:id/:acao(publicar|tirar|apagar)', needAdmin, (req, res) => {
     const p = acha(req.params.id); if (!p) return res.status(404).json({ error: 'Texto não encontrado.' });
     const acao = req.params.acao;
+    if (acao === 'publicar') {
+      const falta = T.pendencias(p.title, p.summary, p.body);
+      if (falta.length) return res.status(400).json({ error: 'Ainda falta preencher: ' + falta.slice(0, 3).join(' / '), falta });
+    }
     if (acao === 'publicar') db.prepare("UPDATE blog_posts SET status='publicado', published_at=COALESCE(published_at, ?), updated_at=? WHERE id=?").run(now(), now(), p.id);
     if (acao === 'tirar') db.prepare("UPDATE blog_posts SET status='rascunho', updated_at=? WHERE id=?").run(now(), p.id);
     // Apagar: some do site e da lista, mas fica guardado no banco.
@@ -317,6 +394,177 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     db.prepare('INSERT INTO blog_images(id,file,mini,mime,created_by,created_at) VALUES(?,?,?,?,?,?)').run(id, file, mini, mime, userId, now());
     return id;
   }
+
+  // ---------- quem comenta: só quem tem conta num livro ----------
+  // Escolha do Leo: comentar é para quem tem conta num livro de família (o principal ou um livro por código), para
+  // incentivar a começar o livro. No blog a pessoa entra com o e-mail da conta e um código de 6 números (10 min,
+  // 5 tentativas); o cookie "leitor" vale só no blog e não abre livro nenhum. Entrado no site principal, comenta direto.
+  const mail = require('./mail'), BRAND = require('./brand');
+  const hash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+  const LEITOR_DIAS = 180;
+  const lerCookies = (req, nome) => [...String(req.headers.cookie || '').matchAll(new RegExp('(?:^|;\\s*)' + nome + '=([^;]+)', 'g'))].map(m => { try { return decodeURIComponent(m[1]); } catch { return ''; } }).filter(Boolean);
+  const sessaoLeitor = tk => db.prepare('SELECT l.* FROM blog_sessoes s JOIN blog_leitores l ON l.id=s.leitor_id WHERE s.token=? AND s.expires>?').get(hash(tk), Date.now()) || null;
+  function leitorDe(req) {
+    if (req._leitor !== undefined) return req._leitor;
+    let l = null;
+    for (const tk of lerCookies(req, 'leitor')) if (!l) l = sessaoLeitor(tk);
+    if (!l && req.user && req.user.email) l = leitorDaConta(req.user);
+    return (req._leitor = l);
+  }
+  // Entrou no livro, entrou no blog (escolha do Leo): com o blog em endereço próprio (BLOG_HOST), o site principal
+  // põe o cookie "leitor" no domínio comum (.dequem.com.br), e o blog já reconhece a pessoa. Chamado a cada pedido
+  // de quem está entrado no site principal; só age quando falta o cookie.
+  function leitorDaConta(u) {
+    const email = String(u.email || '').toLowerCase();
+    let l = db.prepare('SELECT * FROM blog_leitores WHERE email=?').get(email);
+    if (!l) l = db.prepare('SELECT * FROM blog_leitores WHERE id=?').get(db.prepare("INSERT INTO blog_leitores(email,nome,user_id,livro,created_at,last_at) VALUES(?,?,?,'',?,?)").run(email, String(u.name || 'Família').slice(0, 80), u.id, now(), now()).lastInsertRowid);
+    else if (l.nome !== u.name || l.user_id !== u.id) { db.prepare("UPDATE blog_leitores SET nome=?, user_id=?, livro='', last_at=? WHERE id=?").run(String(u.name || l.nome).slice(0, 80), u.id, now(), l.id); l = db.prepare('SELECT * FROM blog_leitores WHERE id=?').get(l.id); }
+    return l;
+  }
+  const novaSessao = l => { const tk = crypto.randomBytes(32).toString('hex'); db.prepare('INSERT INTO blog_sessoes(token,leitor_id,expires) VALUES(?,?,?)').run(hash(tk), l.id, Date.now() + LEITOR_DIAS * 864e5); return tk; };
+  function passe(req, res) {
+    if (!req.user || !req.user.email || !BLOG_HOST() || noBlog(req)) return;
+    const dom = dominioComum(req); if (!dom) return;
+    const l = leitorDaConta(req.user);
+    if (l.bloqueado || lerCookies(req, 'leitor').some(tk => { const x = sessaoLeitor(tk); return x && x.id === l.id; })) return;
+    res.append('Set-Cookie', `leitor=${novaSessao(l)}; HttpOnly; SameSite=Lax; Path=/; Domain=${dom}; Max-Age=${LEITOR_DIAS * 86400}${secure() ? '; Secure' : ''}`);
+  }
+  // Saiu do livro: sai do blog também.
+  function sair(req) {
+    for (const tk of lerCookies(req, 'leitor')) db.prepare('DELETE FROM blog_sessoes WHERE token=?').run(hash(tk));
+    const dom = dominioComum(req);
+    return [`leitor=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure() ? '; Secure' : ''}`].concat(dom ? [`leitor=; HttpOnly; SameSite=Lax; Path=/; Domain=${dom}; Max-Age=0${secure() ? '; Secure' : ''}`] : []);
+  }
+  // A conta com esse e-mail: primeiro no livro principal, depois nos livros por código (cada um tem o seu banco).
+  function contaDoEmail(email) {
+    const u = db.prepare('SELECT id,name FROM users WHERE email=? AND active=1').get(email);
+    if (u) return { nome: u.name, userId: u.id, livro: '' };
+    let livros = [];
+    try { livros = db.prepare("SELECT code FROM books WHERE status='active'").all(); } catch {}
+    for (const b of livros) {
+      const f = path.join(dataDir, 'livros-codigo', b.code, 'arvore.db');
+      if (!fs.existsSync(f)) continue;
+      let ldb;
+      try {
+        ldb = new (require('better-sqlite3'))(f, { readonly: true, fileMustExist: true });
+        const x = ldb.prepare('SELECT name FROM users WHERE email=? AND active=1').get(email);
+        if (x) return { nome: x.name, userId: null, livro: b.code };
+      } catch { /* livro sem banco ainda */ } finally { if (ldb) ldb.close(); }
+    }
+    return null;
+  }
+  const pedidos = new Map(); // limite de códigos por endereço de internet (só na memória)
+  const muitos = (chave, n) => { const agora = Date.now(), v = (pedidos.get(chave) || []).filter(t => agora - t < 15 * 60e3); if (v.length >= n) return true; v.push(agora); pedidos.set(chave, v); if (pedidos.size > 5000) pedidos.clear(); return false; };
+  app.get('/api/blog/leitor', (req, res) => { const l = leitorDe(req); res.json({ leitor: l && !l.bloqueado ? { nome: l.nome } : null }); });
+  app.post('/api/blog/leitor/codigo', (req, res) => {
+    const b = req.body || {}, email = String(b.email || '').trim().toLowerCase();
+    if (b.site) return res.json({ ok: true });
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 160) return res.status(400).json({ error: 'Confira o e-mail.' });
+    if (!mail.configured()) return res.status(503).json({ error: 'O envio de e-mail não está funcionando agora. Tente mais tarde.' });
+    if (muitos('ip|' + req.ip, 10) || muitos('em|' + email, 3)) return res.status(429).json({ error: 'Muitos pedidos. Espere 15 minutos.' });
+    // A resposta é a mesma, tenha ou não conta, para ninguém descobrir quem está cadastrado.
+    const conta = contaDoEmail(email), ant = db.prepare('SELECT created_at FROM blog_codigos WHERE email=?').get(email);
+    if (conta && !(ant && Date.now() - ant.created_at < 60e3)) { // no máximo um código por minuto
+      const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+      db.prepare('INSERT INTO blog_codigos(email,nome,code_hash,expires,tries,created_at) VALUES(?,?,?,?,0,?) ON CONFLICT(email) DO UPDATE SET nome=excluded.nome, code_hash=excluded.code_hash, expires=excluded.expires, tries=0, created_at=excluded.created_at')
+        .run(email, String(conta.nome || '').slice(0, 80), hash(code), Date.now() + 10 * 60e3, Date.now());
+      mail.send(email, `${BRAND.name}: seu código para comentar no blog é ${code}`, `Olá, ${conta.nome}!\n\nSeu código para comentar no blog do ${BRAND.name} é:\n\n${code}\n\nEle vale 10 minutos. Se não foi você que pediu, ignore este e-mail.\n\nNo blog aparece só o seu nome. Tolerância zero com discriminação e racismo.`);
+    }
+    res.json({ ok: true });
+  });
+  app.post('/api/blog/leitor/entrar', (req, res) => {
+    const email = String((req.body || {}).email || '').trim().toLowerCase(), code = String((req.body || {}).codigo || '').replace(/\D/g, '');
+    if (muitos('ent|' + req.ip, 20)) return res.status(429).json({ error: 'Muitas tentativas. Espere 15 minutos.' });
+    const row = db.prepare('SELECT * FROM blog_codigos WHERE email=?').get(email);
+    if (!row || row.expires < Date.now() || row.tries >= 5) { if (row) db.prepare('DELETE FROM blog_codigos WHERE email=?').run(email); return res.status(401).json({ error: 'Código vencido. Peça outro.' }); }
+    if (code.length !== 6 || !crypto.timingSafeEqual(Buffer.from(hash(code)), Buffer.from(row.code_hash))) {
+      db.prepare('UPDATE blog_codigos SET tries=tries+1 WHERE email=?').run(email);
+      return res.status(401).json({ error: row.tries + 1 >= 5 ? 'Código errado. Peça outro.' : 'Código errado. Confira o e-mail e tente de novo.' });
+    }
+    db.prepare('DELETE FROM blog_codigos WHERE email=?').run(email);
+    const conta = contaDoEmail(email);
+    if (!conta) return res.status(401).json({ error: 'Não achamos uma conta com esse e-mail.' });
+    let l = db.prepare('SELECT * FROM blog_leitores WHERE email=?').get(email);
+    if (!l) l = db.prepare('SELECT * FROM blog_leitores WHERE id=?').get(db.prepare('INSERT INTO blog_leitores(email,nome,user_id,livro,created_at,last_at) VALUES(?,?,?,?,?,?)').run(email, conta.nome, conta.userId, conta.livro, now(), now()).lastInsertRowid);
+    else db.prepare('UPDATE blog_leitores SET nome=?, user_id=?, livro=?, last_at=? WHERE id=?').run(conta.nome, conta.userId, conta.livro, now(), l.id);
+    if (l.bloqueado) return res.status(403).json({ error: 'Esta conta não pode mais comentar no blog.' });
+    const tk = novaSessao(l);
+    db.prepare('DELETE FROM blog_sessoes WHERE expires<?').run(Date.now());
+    res.setHeader('Set-Cookie', `leitor=${tk}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${LEITOR_DIAS * 86400}${secure() ? '; Secure' : ''}`);
+    res.json({ ok: true });
+  });
+  app.post('/api/blog/leitor/sair', (req, res) => {
+    res.setHeader('Set-Cookie', sair(req));
+    res.json({ ok: true });
+  });
+  // Bloquear: a pessoa não comenta mais com esse e-mail, e todos os comentários dela saem do blog (ficam guardados).
+  app.post('/api/blog/leitores/:id/bloquear', needAdmin, (req, res) => {
+    const l = db.prepare('SELECT * FROM blog_leitores WHERE id=?').get(Number(req.params.id) || 0);
+    if (!l) return res.status(404).json({ error: 'Não encontrado.' });
+    if (l.user_id && db.prepare("SELECT 1 FROM users WHERE id=? AND role='admin'").get(l.user_id)) return res.status(400).json({ error: 'Não dá para bloquear um administrador.' });
+    db.prepare('UPDATE blog_leitores SET bloqueado=1 WHERE id=?').run(l.id);
+    db.prepare('DELETE FROM blog_sessoes WHERE leitor_id=?').run(l.id);
+    db.prepare("UPDATE blog_comentarios SET status='apagado', motivo='bloqueado' WHERE leitor_id=? AND status<>'apagado'").run(l.id);
+    log(req, 'bloqueou leitor do blog', 'leitor ' + l.id, { nome: l.nome });
+    res.json({ ok: true });
+  });
+
+  // ---------- comentários ----------
+  const vezes = new Map(); // limite por endereço de internet: 5 comentários a cada 15 minutos (só na memória)
+  const denunciou = new Map(); // a mesma pessoa não denuncia o mesmo comentário duas vezes (só na memória)
+  const limite = (ip, n) => { const agora = Date.now(), v = (vezes.get(ip) || []).filter(t => agora - t < 15 * 60e3); if (v.length >= n) return false; v.push(agora); vezes.set(ip, v); return true; };
+  const avisaAdmin = texto => {
+    const aviso = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
+    for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) aviso.run(a.id, null, texto, null, now());
+  };
+  app.post('/api/blog/comentar', (req, res) => {
+    const b = req.body || {}, ip = String(req.ip || '');
+    if (b.site) return res.json({ ok: true, publicado: true }); // robô: finge que deu certo
+    const p = db.prepare("SELECT id,title FROM blog_posts WHERE id=? AND status='publicado'").get(Number(b.post) || 0);
+    if (!p) return res.status(404).json({ error: 'Texto não encontrado.' });
+    const l = leitorDe(req);
+    if (!l) return res.status(401).json({ error: 'Para comentar, entre com seu e-mail.' });
+    if (l.bloqueado) return res.status(403).json({ error: 'Esta conta não pode mais comentar no blog.' });
+    if (!(req.user && req.user.email && String(req.user.email).toLowerCase() === l.email) && !contaDoEmail(l.email)) return res.status(401).json({ error: 'Para comentar, entre com a sua conta.' });
+    const nome = l.nome, texto = String(b.texto || '').replace(/\r\n?/g, '\n').trim().slice(0, 2000);
+    if (!texto) return res.status(400).json({ error: 'Escreva o comentário.' });
+    if ((texto.match(/https?:\/\//g) || []).length > 2) return res.status(400).json({ error: 'Muitos links no comentário.' });
+    // Resposta: sempre presa ao comentário de cima (um nível só).
+    let pai = null;
+    if (b.parent) {
+      const c = db.prepare("SELECT id,parent_id FROM blog_comentarios WHERE id=? AND post_id=? AND status='aprovado'").get(Number(b.parent) || 0, p.id);
+      if (!c) return res.status(404).json({ error: 'Esse comentário não está mais no blog.' });
+      pai = c.parent_id || c.id;
+    }
+    if (!limite(ip, 5)) return res.status(429).json({ error: 'Muitos comentários seguidos. Espere um pouco.' });
+    const susp = suspeita(nome + ' ' + texto);
+    db.prepare('INSERT INTO blog_comentarios(post_id,parent_id,leitor_id,nome,texto,status,motivo,created_at) VALUES(?,?,?,?,?,?,?,?)').run(p.id, pai, l.id, nome, texto, susp ? 'pendente' : 'aprovado', susp ? 'palavra suspeita' : '', now());
+    avisaAdmin(susp ? `${nome} comentou no blog, em "${p.title}", com palavra que pode ser ofensa. O comentário está escondido: abra "Escrever no blog" para mostrar ou apagar.`
+      : `${nome} ${pai ? 'respondeu um comentário' : 'comentou'} no blog, em "${p.title}". Se tiver preconceito ou ofensa, apague em "Escrever no blog".`);
+    res.json({ ok: true, publicado: !susp });
+  });
+  app.post('/api/blog/comentarios/:id/denunciar', (req, res) => {
+    const ip = String(req.ip || ''), c = db.prepare("SELECT c.*,p.title FROM blog_comentarios c JOIN blog_posts p ON p.id=c.post_id WHERE c.id=? AND c.status='aprovado'").get(Number(req.params.id) || 0);
+    if (!c) return res.json({ ok: true });
+    const chave = ip + ':' + c.id; if (denunciou.has(chave)) return res.json({ ok: true });
+    if (!limite(ip, 10)) return res.status(429).json({ error: 'Espere um pouco.' });
+    denunciou.set(chave, Date.now()); if (denunciou.size > 5000) denunciou.clear();
+    const n = c.denuncias + 1, esconde = n >= 3;
+    db.prepare('UPDATE blog_comentarios SET denuncias=?, status=?, motivo=? WHERE id=?').run(n, esconde ? 'pendente' : c.status, esconde ? 'denúncias' : c.motivo, c.id);
+    avisaAdmin(`Denunciaram o comentário de ${c.nome} em "${c.title}"${esconde ? ' (3 denúncias: ficou escondido até você ler)' : ''}. Abra "Escrever no blog" para ver.`);
+    res.json({ ok: true });
+  });
+  app.get('/api/blog/comentarios', needAdmin, (req, res) => {
+    res.json({ comentarios: db.prepare("SELECT c.id,c.parent_id parentId,c.nome,c.texto,c.status,c.denuncias,c.motivo,c.created_at createdAt,p.title,p.slug,l.id leitorId,l.email,l.bloqueado FROM blog_comentarios c JOIN blog_posts p ON p.id=c.post_id LEFT JOIN blog_leitores l ON l.id=c.leitor_id WHERE c.status<>'apagado' ORDER BY (c.status='pendente' OR c.denuncias>0) DESC, c.id DESC LIMIT 200").all() });
+  });
+  app.post('/api/blog/comentarios/:id/:acao(aprovar|apagar)', needAdmin, (req, res) => {
+    const c = db.prepare('SELECT * FROM blog_comentarios WHERE id=?').get(Number(req.params.id));
+    if (!c) return res.status(404).json({ error: 'Comentário não encontrado.' });
+    if (req.params.acao === 'aprovar') db.prepare("UPDATE blog_comentarios SET status='aprovado', denuncias=0, motivo='' WHERE id=?").run(c.id);
+    else db.prepare("UPDATE blog_comentarios SET status='apagado' WHERE id=?").run(c.id);
+    log(req, req.params.acao === 'aprovar' ? 'mostrou comentário do blog' : 'apagou comentário do blog', 'comentario ' + c.id, { nome: c.nome });
+    res.json({ ok: true });
+  });
 
   // ---------- fotos sugeridas (Unsplash, Pexels, Pixabay, Wikimedia Commons) ----------
   // O texto pode trazer o endereço de fotos livres para cada lugar de foto. O editor mostra a foto por aqui (só o
@@ -436,4 +684,5 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
       aviso.run(a.id, null, `Chegou um texto novo para o blog: "${c.title}". Está como rascunho${fotos ? `, com ${fotos === 1 ? '1 lugar' : fotos + ' lugares'} de foto` : ''}. Abra "Escrever no blog" para revisar e publicar.`, null, t);
     res.json({ ok: true, post: { id, slug: db.prepare('SELECT slug FROM blog_posts WHERE id=?').get(id).slug, status: 'rascunho' } });
   });
+  return { passe, sair };
 };

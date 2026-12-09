@@ -7,7 +7,7 @@ const path = require('path');
 const assert = require('assert');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-blog-'));
-Object.assign(process.env, { DATA_DIR: dir, GEOCODER: 'off' });
+Object.assign(process.env, { DATA_DIR: dir, GEOCODER: 'off', SMTP_HOST: 'test', SMTP_USER: 'site@ex.com', SMTP_PASS: 'x' });
 const { app, db } = require('../server');
 const T = require('../public/blog-texto');
 const server = app.listen(0);
@@ -146,6 +146,15 @@ function client() {
   assert.equal((await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, coverFocus: '500 2' })).data.post.coverFocus, '', 'enquadramento estranho vira o meio');
   await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, title: 'Como começar a árvore da família', cover: img.id, coverFocus: '30 20.4', body: novo.body + `\n\n![Vó Maria](${img.url})\n\n![Vô João](${img.url})\n\n<script>alert(1)</script>` });
   assert.equal((await membro('POST', `/api/blog/posts/${post.id}/publicar`)).status, 403);
+  // Marca de rascunho esquecida ("[arquivo ou autor]", "(preencher ...)") não deixa publicar.
+  assert.deepEqual(T.pendencias('T', '', 'veja [aqui](https://a.b) e ![foto](foto)\n> **dica**'), [], 'link e lugar de foto não são marca');
+  assert.equal(T.pendencias('T', '', '- Livro: [arquivo ou autor] / [site] (preencher ao escolher)').length, 1);
+  const certo = require('../server').db.prepare('SELECT title,summary,body,cover,cover_focus AS coverFocus FROM blog_posts WHERE id=?').get(post.id);
+  await admin('PUT', '/api/blog/posts/' + post.id, { ...certo, body: certo.body + '\n\n- Capa: [nome do fotógrafo] (preencher ao escolher)' });
+  r = await admin('POST', `/api/blog/posts/${post.id}/publicar`);
+  assert.equal(r.status, 400, 'não publica com marca de rascunho');
+  assert.match(r.data.error, /falta preencher/);
+  await admin('PUT', '/api/blog/posts/' + post.id, certo);
   r = await admin('POST', `/api/blog/posts/${post.id}/publicar`);
   assert.equal(r.data.post.status, 'publicado');
   assert.ok(r.data.post.publishedAt);
@@ -224,6 +233,30 @@ function client() {
   assert.equal((await pedir('localhost', '/blog/' + rasc.slug)).status, 404, 'rascunho não vai para o blog: fica no site principal');
   assert.equal((await pedir('localhost', '/blog/escrever')).status, 302);
   assert.equal((await pedir('localhost', '/blog/escrever')).headers.location, '/entrar', 'tela de escrever continua no site principal');
+  // Entrou no livro, entrou no blog: o site principal põe o cookie do blog no domínio comum.
+  {
+    Object.assign(process.env, { DOMAIN: 'dequem.test', BLOG_HOST: 'blog.dequem.test' });
+    const adm = db.prepare("SELECT id FROM users WHERE role='admin' LIMIT 1").get();
+    const sid = require('crypto').randomBytes(16).toString('hex');
+    db.prepare('INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)').run(sid, adm.id, Date.now() + 864e5);
+    let q = await pedir('dequem.test', '/api/me', 'sid=' + sid);
+    const ck = [].concat(q.headers['set-cookie'] || []).find(c => c.startsWith('leitor='));
+    assert.ok(ck && /Domain=dequem\.test/.test(ck) && /HttpOnly/.test(ck), 'cookie do blog no domínio comum');
+    const leitorCk = ck.split(';')[0];
+    q = await pedir('dequem.test', '/api/me', 'sid=' + sid + '; ' + leitorCk);
+    assert.ok(![].concat(q.headers['set-cookie'] || []).some(c => c.startsWith('leitor=')), 'já tem: não põe de novo');
+    q = await pedir('blog.dequem.test', '/como-comecar-a-arvore-da-familia', leitorCk);
+    assert.match(q.data, /Comentando como <b>/, 'no blog, já entrado');
+    q = await pedir('blog.dequem.test', '/como-comecar-a-arvore-da-familia');
+    assert.match(q.data, /href="http:\/\/dequem\.test\/blog\/comentar\/como-comecar-a-arvore-da-familia">Entrar<\/a>/, 'sem conta: Entrar');
+    assert.match(q.data, /href="http:\/\/dequem\.test\/comecar">Criar conta<\/a>/, 'sem conta: Criar conta');
+    q = await pedir('dequem.test', '/blog/comentar/como-comecar-a-arvore-da-familia');
+    assert.equal(q.headers.location, '/entrar?volta=%2Fblog%2Fcomentar%2Fcomo-comecar-a-arvore-da-familia', 'Entrar sem conta: vai entrar e volta');
+    q = await pedir('dequem.test', '/blog/comentar/como-comecar-a-arvore-da-familia', 'sid=' + sid);
+    assert.equal(q.headers.location, `http://blog.dequem.test:${porta}/como-comecar-a-arvore-da-familia#comentarios`, 'entrado: volta para os comentários');
+    assert.ok([].concat(q.headers['set-cookie'] || []).some(c => c.startsWith('leitor=')), 'e leva o cookie do blog');
+    delete process.env.DOMAIN;
+  }
   delete process.env.BLOG_HOST;
 
   // Texto da semana enviado de fora: só com a chave, vira rascunho (nunca publicado), não duplica, avisa o administrador.
@@ -272,7 +305,9 @@ function client() {
   assert.equal((await anon('GET', r.data.foto)).status, 404, 'com "Mostrar" desligado, a foto não abre para ninguém');
   assert.equal((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('bautor'), false);
   assert.equal((await admin('PUT', '/api/blog/autor', { nome: '', mostrar: true })).status, 400);
+  assert.match((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data, /Por Leo · /, 'sem "Sobre o autor", vale o nome da conta');
   r = await admin('PUT', '/api/blog/autor', { nome: 'Léo Duarte', sobre: 'Mora em Copenhague.\n<b>Mineiro</b> de coração.', mostrar: true });
+  assert.match((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data, /Por Léo Duarte · /, 'embaixo do título, o mesmo nome de "Sobre o autor"');
   assert.equal(r.data.autor.mostrar, true);
   r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
   assert.match(r.data, new RegExp(`<aside class="bautor" aria-label="Sobre o autor"><img src="/blog/img/autor/${leoId}\\?v=fleo" alt="Léo Duarte"[^>]*><div><p class="bautorkicker">Sobre o autor</p><h2>Léo Duarte</h2><p>Mora em Copenhague.</p><p>&lt;b&gt;Mineiro&lt;/b&gt; de coração.</p></div></aside>`));
@@ -283,6 +318,119 @@ function client() {
   await admin('PUT', '/api/blog/autor', { nome: 'Léo Duarte', mostrar: false });
   assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('bautor'), 'desligado some');
   db.prepare("UPDATE users SET person_id='' WHERE id=?").run(leoId);
+
+  // Partilhar e comentar: links simples para WhatsApp e Facebook; comentário aparece na hora; preconceito sai.
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.match(r.data, /href="https:\/\/wa\.me\/\?text=T%C3%ADtulo%20novo%20http%3A%2F%2F[^"]+%2Fblog%2Fcomo-comecar-a-arvore-da-familia"/, 'WhatsApp com título e link');
+  assert.match(r.data, /facebook\.com\/sharer\/sharer\.php\?u=http/);
+  const postId = require('../server').db.prepare("SELECT id FROM blog_posts WHERE slug='como-comecar-a-arvore-da-familia'").get().id;
+  // Comentar é só para quem tem conta num livro (escolha do Leo). Quem não entrou vê o convite.
+  assert.match(r.data, /data-leitor/, 'pede para entrar com a conta');
+  assert.match(r.data, /href="\/blog\/comentar\/como-comecar-a-arvore-da-familia">Entrar<\/a> <a class="btn" href="\/comecar">Criar conta<\/a>/, 'Entrar ou Criar conta');
+  const fora = client();
+  r = await fora('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.match(r.data, /<form class="bcomform" data-leitor>/, 'conta de outro livro: código no e-mail');
+  assert.ok(!/data-comentar=/.test(r.data), 'sem entrar, sem caixa de comentário');
+  assert.equal((await fora('POST', '/api/blog/comentar', { post: postId, texto: 'oi' })).status, 401, 'sem entrar não comenta');
+  // Inscrição só do blog: nome e e-mail, código de 6 números no e-mail. Não abre a árvore.
+  const mail = require('../src/mail');
+  const bcrypt = require('bcryptjs');
+  const conta = (nome, email) => require('../server').db.prepare("INSERT INTO users(name,email,pass_hash,role,active,created_at) VALUES(?,?,?,'member',1,?)").run(nome, email, bcrypt.hashSync('x' + Math.random(), 4), new Date().toISOString());
+  async function leitor(nome, email) {
+    conta(nome, email);
+    const c = client();
+    assert.equal((await c('POST', '/api/blog/leitor/codigo', { email })).status, 200);
+    let m; for (let t = 0; t < 50 && !m; t++) { m = [...mail.sent].reverse().find(x => x.to === email); if (!m) await new Promise(ok => setTimeout(ok, 20)); }
+    assert.ok(m, 'código chegou no e-mail');
+    const code = m.text.match(/\b(\d{6})\b/)[1];
+    assert.equal((await c('POST', '/api/blog/leitor/entrar', { email, codigo: '000000' === code ? '111111' : '000000' })).status, 401, 'código errado');
+    assert.equal((await c('POST', '/api/blog/leitor/entrar', { email, codigo: code })).status, 200);
+    return c;
+  }
+  assert.equal((await fora('POST', '/api/blog/leitor/codigo', { email: 'nao-e-email' })).status, 400);
+  // Sem conta: a resposta é a mesma, mas nenhum código sai.
+  const antes = mail.sent.length;
+  assert.equal((await fora('POST', '/api/blog/leitor/codigo', { email: 'sem-conta@ex.com' })).status, 200);
+  await new Promise(ok => setTimeout(ok, 200));
+  assert.equal(mail.sent.length, antes, 'sem conta, sem código');
+  assert.equal((await fora('POST', '/api/blog/leitor/entrar', { email: 'sem-conta@ex.com', codigo: '123456' })).status, 401);
+  const lia = await leitor('Dona <b>Lia</b>', 'lia@ex.com');
+  assert.ok(!((await lia('GET', '/api/me')).data || {}).user, 'entrar no blog não abre a árvore');
+  assert.equal((await lia('GET', '/api/blog/leitor')).data.leitor.nome, 'Dona <b>Lia</b>');
+  r = await lia('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.match(r.data, /Comentando como <b>Dona &lt;b&gt;Lia&lt;\/b&gt;<\/b>/);
+  assert.equal((await lia('POST', '/api/blog/comentar', { post: postId, texto: 'compre', site: 'http://spam' })).status, 200, 'robô: finge que deu certo');
+  assert.equal((await lia('POST', '/api/blog/comentar', { post: postId, texto: 'a https://x.com b https://y.com c https://z.com' })).status, 400, 'muitos links');
+  r = await lia('POST', '/api/blog/comentar', { post: postId, nome: 'Outro nome', texto: 'Minha vó contava assim.\nE eu anotei.' });
+  assert.equal(r.status, 200); assert.equal(r.data.publicado, true, 'comentário aparece na hora');
+  assert.equal((await lia('POST', '/api/blog/comentar', { post: rasc.id, texto: 'oi' })).status, 404, 'rascunho não recebe comentário');
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.match(r.data, /Comentários \(1\)<\/h2>/);
+  assert.match(r.data, /<b>Dona &lt;b&gt;Lia&lt;\/b&gt;<\/b>[\s\S]*<p>Minha vó contava assim\.<\/p><p>E eu anotei\.<\/p>/, 'aparece na hora, com o nome da inscrição, escapado');
+  assert.ok(!r.data.includes('lia@ex.com'), 'e-mail não aparece no blog');
+  assert.ok(!JSON.stringify((await admin('GET', '/api/blog/comentarios')).data).includes('compre'), 'o do robô nem foi guardado');
+  assert.match(JSON.stringify((await admin('GET', '/api/notifications')).data), /Dona <b>Lia<\/b> comentou no blog/);
+  assert.equal((await membro('GET', '/api/blog/comentarios')).status, 403);
+  const com = (await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.nome === 'Dona <b>Lia</b>');
+  assert.equal(com.status, 'aprovado'); assert.equal(com.email, 'lia@ex.com', 'o administrador vê o e-mail');
+  // Resposta: fica embaixo do comentário; resposta de resposta vai para o mesmo comentário de cima (um nível só).
+  const zeca = await leitor('Zeca', 'zeca@ex.com');
+  assert.equal((await zeca('POST', '/api/blog/comentar', { post: postId, parent: com.id, texto: 'A minha também!' })).data.publicado, true);
+  const resp = (await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.nome === 'Zeca');
+  assert.equal(resp.parentId, com.id);
+  await lia('POST', '/api/blog/comentar', { post: postId, parent: resp.id, texto: 'Que bom.' });
+  assert.equal((await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.texto === 'Que bom.').parentId, com.id);
+  // Quem tem conta no livro e está entrado comenta com a conta, sem inscrição.
+  assert.equal((await admin('POST', '/api/blog/comentar', { post: postId, texto: 'Obrigado a todos.' })).data.publicado, true);
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.match(r.data, /Comentários \(4\)/);
+  assert.match(r.data, /<ol class="bcomresp"><li id="c\d+"><p class="bcomquem"><b>Zeca<\/b>/, 'resposta embaixo do comentário');
+  // Palavra que pode ser preconceito: fica escondido até o administrador olhar.
+  const x = await leitor('X', 'x@ex.com');
+  r = await x('POST', '/api/blog/comentar', { post: postId, texto: 'Esse povo é tudo MACACO' });
+  assert.equal(r.data.publicado, false);
+  assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('MACACO'), 'suspeito não aparece');
+  const susp = (await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.nome === 'X');
+  assert.equal(susp.status, 'pendente'); assert.equal(susp.motivo, 'palavra suspeita');
+  // Bloquear: não comenta mais, e os comentários dele saem do blog.
+  assert.equal((await membro('POST', `/api/blog/leitores/${susp.leitorId}/bloquear`)).status, 403);
+  await admin('POST', `/api/blog/leitores/${susp.leitorId}/bloquear`);
+  assert.equal((await x('POST', '/api/blog/comentar', { post: postId, texto: 'de novo' })).status, 401, 'bloqueado: a sessão caiu');
+  assert.equal(require('../server').db.prepare("SELECT status FROM blog_comentarios WHERE nome='X'").get().status, 'apagado', 'comentários do bloqueado saem');
+  assert.equal(require('../server').db.prepare("SELECT bloqueado FROM blog_leitores WHERE email='x@ex.com'").get().bloqueado, 1);
+  // Denunciar: 3 pessoas diferentes escondem; a mesma pessoa conta uma vez só.
+  for (let k = 0; k < 3; k++) await anon('POST', `/api/blog/comentarios/${resp.id}/denunciar`);
+  assert.equal((await admin('GET', '/api/blog/comentarios')).data.comentarios.find(c => c.id === resp.id).denuncias, 1, 'mesma pessoa: uma denúncia');
+  require('../server').db.prepare('UPDATE blog_comentarios SET denuncias=2 WHERE id=?').run(com.id);
+  await anon('POST', `/api/blog/comentarios/${com.id}/denunciar`);
+  r = await anon('GET', '/blog/como-comecar-a-arvore-da-familia');
+  assert.ok(!r.data.includes('Minha vó contava'), '3 denúncias: escondido');
+  assert.match(JSON.stringify((await admin('GET', '/api/notifications')).data), /3 denúncias/);
+  assert.equal((await membro('POST', `/api/blog/comentarios/${com.id}/aprovar`)).status, 403);
+  await admin('POST', `/api/blog/comentarios/${com.id}/aprovar`);
+  assert.ok((await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('Minha vó contava'), '"Mostrar no blog" volta');
+  await admin('POST', `/api/blog/comentarios/${com.id}/apagar`);
+  assert.ok(!(await anon('GET', '/blog/como-comecar-a-arvore-da-familia')).data.includes('Minha vó contava'), 'apagado sai do blog');
+  assert.equal(require('../server').db.prepare('SELECT status FROM blog_comentarios WHERE id=?').get(com.id).status, 'apagado', 'apagado fica guardado');
+  // Conta de outro livro (livro por código, banco próprio) também comenta.
+  {
+    const sdb = require('../server').db;
+    sdb.prepare("INSERT INTO books(code,family,setup_key,status,created_at) VALUES('BLOGX','Silva','k','active',?)").run(new Date().toISOString());
+    const ldb = require('../src/db').openDb(path.join(dir, 'livros-codigo', 'BLOGX', 'arvore.db'));
+    ldb.prepare("INSERT INTO users(name,email,pass_hash,role,active,created_at) VALUES('Rosa Silva','rosa@ex.com','x','admin',1,?)").run(new Date().toISOString()); ldb.close();
+    const rosa = client();
+    await rosa('POST', '/api/blog/leitor/codigo', { email: 'rosa@ex.com' });
+    let m; for (let t = 0; t < 50 && !m; t++) { m = mail.sent.find(x => x.to === 'rosa@ex.com'); if (!m) await new Promise(ok => setTimeout(ok, 20)); }
+    assert.ok(m, 'conta de outro livro recebe o código');
+    assert.equal((await rosa('POST', '/api/blog/leitor/entrar', { email: 'rosa@ex.com', codigo: m.text.match(/\b(\d{6})\b/)[1] })).status, 200);
+    assert.equal((await rosa('GET', '/api/blog/leitor')).data.leitor.nome, 'Rosa Silva', 'nome da conta do livro');
+  }
+  // Sair.
+  await zeca('POST', '/api/blog/leitor/sair');
+  assert.equal((await zeca('GET', '/api/blog/leitor')).data.leitor, null);
+  // Limite: 5 comentários a cada 15 minutos por endereço.
+  let st = 0; for (let i = 0; i < 6 && st !== 429; i++) st = (await lia('POST', '/api/blog/comentar', { post: postId, texto: 'oi ' + i })).status;
+  assert.equal(st, 429, 'comentários seguidos demais param');
 
   // Fotos sugeridas: o servidor baixa só de Unsplash, Pexels, Pixabay e Wikimedia (aqui trocados por um servidor local).
   const fotoPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');

@@ -717,3 +717,36 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 @media (max-width:480px){.btext .bopcao img,.bopcao img{width:120px;height:90px}}
 .bvagabox .bopcoes,.bvagabox .bvagabtns{font-style:normal}
 .bopcao img,.bcapaop img{font-size:12px;color:var(--mute)}
+/* Partilhar e comentários, no fim de cada texto do blog. */
+.bpartilha{margin:32px 0 8px;padding-top:18px;border-top:1px solid var(--line)}
+.bpartilha h2{font-size:20px;margin:0 0 10px}
+.bpartbtns{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.bpartbtns .btn{min-height:44px}
+.bcomentarios{margin:32px 0 8px;padding-top:18px;border-top:1px solid var(--line)}
+.bcomentarios h2{font-size:22px;margin:0 0 12px}
+.bcomlista{list-style:none;padding:0;margin:0 0 18px}
+.bcomlista li{padding:12px 0;border-bottom:1px solid var(--line)}
+.bcomlista li p{margin:4px 0;line-height:1.6}
+.bcomquem small{color:var(--mute);margin-left:6px}
+.bcomacoes{margin:2px 0 0;display:flex;gap:14px}
+.bcomacoes .link{font-size:15px;min-height:32px;padding:0}
+.bcomacoes [data-denunciar]{color:var(--mute)}
+.bcomresp{list-style:none;margin:8px 0 0;padding:0 0 0 16px;border-left:3px solid var(--line)}
+.bcomresp li{border-bottom:0;padding:8px 0}
+.bcomaresp{padding:8px 12px;border-radius:8px;background:var(--soft)}
+.bcomform{max-width:36rem}
+.bcomentrar{padding:14px 16px;border:1px solid var(--line);border-radius:10px}
+.bcomentrarbtns{display:flex;gap:10px;flex-wrap:wrap}
+.bcomoutro{margin:8px 0}
+.bcomoutro summary{cursor:pointer;min-height:32px;color:var(--mute)}
+.bcomcomo{margin:0 0 8px}
+.bcomform .f{display:block;margin-bottom:10px}
+.bcomform input,.bcomform textarea{width:100%;box-sizing:border-box}
+.bhp{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden}
+.bcomok{padding:12px 14px;border-radius:10px;background:var(--soft)}
+.bcoms{margin:0 0 24px;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.bcoms summary{font-weight:600;cursor:pointer;min-height:32px}
+.bcoms ul{list-style:none;padding:0;margin:8px 0}
+.bcoms li{padding:10px 0;border-bottom:1px solid var(--line)}
+.bcoms li p{margin:4px 0}
+.bcoms .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}

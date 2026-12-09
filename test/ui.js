@@ -713,10 +713,45 @@ async function setupData() {
   assert.equal(await bl.locator('.btext h2').first().textContent(), 'Onde procurar');
   assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'texto do blog sem rolagem para o lado no celular');
   assert.match(await bl.locator('.bautor').textContent(), /Sobre o autor.*Mineiro de Itaipé, mora em Copenhague\./s, 'quadro do autor no fim do texto');
+  // Partilhar e comentar no celular: o comentário aparece na hora; responder fica embaixo; denunciar avisa o administrador.
+  assert.ok(await bl.locator('.bpartilha a:has-text("WhatsApp")').isVisible(), 'botão do WhatsApp');
+  bl.on('dialog', d => d.accept());
+  // Comentar é só para quem tem conta num livro: "Entrar" leva para a entrada do site e volta para os comentários, já entrado.
+  assert.match(await bl.locator('.bcomentrar').textContent(), /Entrar.*Criar conta/s, 'sem conta: Entrar ou Criar conta');
+  db.prepare("INSERT INTO users(name,email,pass_hash,role,active,created_at) VALUES('Dona Lia','lia@ex.com',?,'member',1,?)").run(require('bcryptjs').hashSync('senha-da-lia-1', 4), new Date().toISOString());
+  await bl.locator('.bcomentrar a:has-text("Entrar")').click();
+  await bl.waitForSelector('#auth:not([hidden]) #authForm');
+  await bl.fill('#authForm [name=email]', 'lia@ex.com');
+  await bl.fill('#authForm [name=password]', 'senha-da-lia-1');
+  await bl.locator('#authBtn').click();
+  await bl.waitForSelector('.bcomcomo');
+  assert.match(await bl.locator('.bcomcomo').textContent(), /Comentando como Dona Lia/);
+  await bl.locator('.bcomform [name=texto]').fill('Minha vó contava essa história.');
+  await bl.locator('.bcomform button[type=submit]').click();
+  await bl.waitForSelector('.bcomlista [data-responder]');
+  assert.match(await bl.locator('.bcomlista').textContent(), /Dona Lia.*Minha vó contava essa história\./s, 'aparece na hora');
+  await bl.locator('.bcomlista [data-responder]').first().click();
+  assert.ok(await bl.locator('[data-aresp]').isVisible(), 'mostra a quem está respondendo');
+  await bl.locator('.bcomform [name=texto]').fill('A minha também.');
+  await bl.locator('.bcomform button[type=submit]').click();
+  await bl.waitForSelector('.bcomresp li');
+  assert.match(await bl.locator('.bcomresp').textContent(), /Dona Lia.*A minha também\./s, 'resposta embaixo do comentário');
+  assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'comentários sem rolagem para o lado no celular');
+  await bl.locator('.bcomresp [data-denunciar]').click();
+  await bl.waitForFunction(() => document.querySelector('.bcomresp [data-denunciar]').disabled);
+  const ap = await context.newPage();
+  ap.on('pageerror', e => errors.push('comentários: ' + e.message));
+  ap.on('dialog', d => d.accept());
+  await ap.goto(base + '/blog/escrever');
+  await ap.waitForFunction(() => /1 para olhar/.test(document.querySelector('#cTit').textContent));
+  await ap.locator('#cList [data-com="aprovar"]').click();
+  await ap.waitForFunction(() => document.querySelector('#cTit').textContent === 'Comentários');
+  await ap.close();
   await bl.evaluate(() => { window.__said = []; });
   await bl.locator('[data-blogsay="texto"]').click();
   await bl.waitForFunction(() => window.__said.includes('Dica: Anote sempre quem contou.'));
   assert.equal(await bl.evaluate(() => window.__said[0]), 'Como começar a árvore.');
+  await bl.evaluate(() => fetch('/api/logout', { method: 'POST' })); // Dona Lia sai
   // Rascunho aberto sem ter entrado: a página manda entrar e, depois de entrar, o texto abre sozinho.
   await bl.goto(base + '/blog/rascunho-que-nao-existe');
   assert.match(await bl.locator('.bpost a[href^="/entrar"]').getAttribute('href'), /volta=%2Fblog%2Frascunho-que-nao-existe/);
