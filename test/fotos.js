@@ -46,7 +46,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
   // O site pede a cópia nas bolinhas e miniaturas, não a original.
   const js = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   assert.ok(/const miniUrl = id => `\$\{BASE\}\/api\/files\/\$\{encodeURIComponent\(id\)\}\?mini=1`/.test(js));
-  assert.equal((js.match(/miniUrl\(/g) || []).length, 4, 'árvore, ficha, miniaturas e busca usam a cópia pequena');
+  assert.equal((js.match(/miniUrl\(/g) || []).length, 5, 'árvore, ficha, miniaturas, busca e linhas do mapa usam a cópia pequena');
 
   server.close();
   console.log('OK: fotos leves (cópia pequena para bolinhas e miniaturas; original guardada inteira)');

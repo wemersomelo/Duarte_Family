@@ -489,12 +489,38 @@ async function setupData() {
   await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Pai Teste');
   await page.locator('#mapBtn').click();
   await page.waitForSelector('#mapdlg[open] .leaflet-container');
-  await page.waitForFunction(() => document.querySelectorAll('#mapa path.leaflet-interactive').length >= 3, null, { timeout: 8000 }); // 2 cidades e a linha do caminho
+  // Abre em "Linhas da família": a pessoa da ficha é o número 1; toca no pai para seguir a linha.
+  await page.waitForSelector('#mapSide .mcard.on .mnum');
+  assert.equal(await page.locator('[data-maptab="linhas"]').getAttribute('aria-selected'), 'true');
+  assert.match(await page.locator('#mapSide').textContent(), /Ainda não sabemos quem é a mãe de/);
+  assert.match(await page.locator('#mapRouteText').textContent(), /Toque no pai ou na mãe/);
+  await page.locator(`#mapSide [data-linha="1:${ids.avo}"]`).click();
+  await page.waitForFunction(() => document.querySelectorAll('#mapa .mmark').length === 2 && document.querySelector('#mapa path.mlinha'), null, { timeout: 8000 });
+  assert.deepEqual(await page.locator('#mapa .mmark').allTextContents().then(t => t.sort()), ['1', '2'], 'cada geração com o seu número');
+  const linhaTxt = await page.locator('#mapRouteText').textContent();
+  assert.match(linhaTxt, /De onde veio a linha do pai de/);
+  assert.match(linhaTxt, /2 Pai.*Avô Teste.*nasceu em Itaipé, MG.*1 .*nasceu em Cataguases, MG/s, 'do mais antigo até a pessoa');
+  assert.equal(await page.locator('#mapa path.mlinha').getAttribute('stroke-dasharray'), null, 'dentro do Brasil a linha é cheia');
+  // Casamento: ninguém tem lugar de casamento, então o mapa fica sem pontos e o texto diz que não sabemos.
+  await page.locator('#mapEv label:has-text("Casamento")').click();
+  await page.waitForFunction(() => document.querySelectorAll('#mapa .mmark').length === 0);
+  assert.match(await page.locator('#mapRouteText').textContent(), /não sabemos onde casou/);
+  await page.locator('#mapEv label:has-text("Nascimento")').click();
+  // Tocar no nome do avô no texto abre a ficha dele.
+  await page.locator('#mapRouteText [data-go]').first().click();
+  await page.waitForFunction(n => !document.querySelector('#mapdlg').open && document.querySelector('#slip h3.person')?.textContent.includes(n), 'Avô Teste');
+  await page.goto(base + '/#' + encodeURIComponent(ids.pai)); await page.reload();
+  await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Pai Teste');
+  await page.locator('#mapBtn').click();
+  await page.waitForSelector('#mapdlg[open] #mapSide .mcard');
+  // "Todos os lugares": o mapa de antes, com uma bolinha por cidade.
+  await page.locator('[data-maptab="todos"]').click();
+  assert.ok(await page.locator('#mapSide').isHidden(), 'a árvore de escolher some em Todos os lugares');
+  await page.waitForFunction(() => document.querySelectorAll('#mapa path.leaflet-interactive').length >= 2, null, { timeout: 8000 });
   // Sem dizer de que site vem, o OpenStreetMap responde 403 às imagens do mapa.
   await page.waitForSelector('#mapa img.leaflet-tile', { state: 'attached' });
   assert.equal(await page.getAttribute('#mapa img.leaflet-tile', 'referrerpolicy'), 'strict-origin-when-cross-origin', 'imagens do mapa mandam o endereço do site');
   assert.match(await page.locator('#mapInfo').textContent(), /2 lugares da família no mapa/);
-  assert.match(await page.locator('#mapRouteText').textContent(), /Pais: Itaipé, MG.*Pai: Cataguases, MG/s);
   await page.locator('#mapa path.leaflet-interactive[fill-opacity="0.55"]').first().dispatchEvent('click');
   await page.waitForSelector('#mapa .leaflet-popup [data-go]');
   await page.locator('#mapa .leaflet-popup [data-go]').first().click();
