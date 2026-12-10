@@ -542,8 +542,15 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
   <div class="admin">
   <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Mapa dos lugares <button type="button" class="say" data-say="dlg:mapa" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Fechar</button></div>
   <p class="note" id="mapInfo">Carregando o mapa…</p>
-  <label class="check"><input type="checkbox" id="mapRoute" checked> <span id="mapRouteLabel">Mostrar o caminho da família</span></label>
-  <div id="mapa" class="mapa" role="region" aria-label="Mapa"></div>
+  <div class="maptabs" role="tablist"><button type="button" role="tab" data-maptab="todos" aria-selected="false">Todos os lugares</button><button type="button" role="tab" data-maptab="linhas" aria-selected="true">Linhas da família</button></div>
+  <div class="mapgrid">
+    <div id="mapSide" class="mapside"></div>
+    <div class="mapmain">
+      <div id="mapEv" class="mapev" role="radiogroup" aria-label="O que mostrar"><label><input type="radio" name="mapEv" value="birth" checked><span>Nascimento</span></label><label><input type="radio" name="mapEv" value="marriage"><span>Casamento</span></label><label><input type="radio" name="mapEv" value="death"><span>Falecimento</span></label></div>
+      <div id="mapa" class="mapa" role="region" aria-label="Mapa"></div>
+      <p class="note" id="mapLonge"></p>
+    </div>
+  </div>
   <div id="mapRouteText"></div>
   <div id="mapFix"></div>
   <p class="note">Mapa: © colaboradores do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</p>

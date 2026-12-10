@@ -1492,7 +1492,7 @@ function sayText(key, btn) {
     'dlg:versao': () => 'Aqui você guarda uma versão diferente do que está na ficha. Escolha o que é diferente, por exemplo o local de nascimento, escreva a outra versão e quem contou. Depois toque em Salvar. A versão da ficha continua guardada.',
     'dlg:fotos': () => `Aqui ficam fotos antigas sem nome. ${fotos.length ? 'Tem ' + fotos.length + '.' : 'Ainda não tem nenhuma.'} Se você reconhece alguém, escolha a pessoa ou escreva quem é, e toque em Responder.${canWrite() && canRecord() ? ' Ou toque em Responder falando.' : ''} Para pôr uma foto, toque em Pôr uma foto sem nome.`,
     'dlg:cozinha': () => `Aqui ficam as receitas, os ditados e as músicas da família. ${cozItems.length ? 'Tem ' + cozItems.length + ': ' + cozItems.map(c => c.title).join(', ') + '.' : 'Ainda não tem nada.'} Para acrescentar, toque em Acrescentar.`,
-    'dlg:mapa': () => `Este é o mapa dos lugares da família. Cada bolinha é uma cidade onde alguém nasceu, casou ou faleceu. Toque numa bolinha para ver quem. ${$('#mapRouteText').textContent ? $('#mapRouteText').textContent : ''}`,
+    'dlg:mapa': () => mapTab === 'linhas' && P(focus) ? `Este é o mapa das linhas da família. Toque no pai ou na mãe para seguir aquela linha; cada número no mapa é uma geração. ${$('#mapRouteText').textContent.replace(/\b(\d+) /g, '')}` : 'Este é o mapa dos lugares da família. Cada bolinha é uma cidade onde alguém nasceu, casou ou faleceu. Toque numa bolinha para ver quem.',
     'dlg:voice': () => 'Aqui você conta falando. Toque no botão Gravar e fale o que você lembra: nomes, apelidos, lugares, datas e histórias. Quando terminar, toque em Parar. Depois toque em Enviar. A gravação vai para o administrador da árvore, que coloca na árvore.'
   };
   // Tios e primos (seções recolhíveis): o nome da seção e quem está nela.
@@ -1755,13 +1755,26 @@ function loadLeaflet() {
   });
   return leaflet;
 }
+// Duas abas. "Todos os lugares": cada cidade é uma bolinha, maior quanto mais gente. "Linhas da família":
+// a pessoa da ficha escolhe o pai ou a mãe, depois o avô ou a avó, e assim por diante; o mapa numera
+// cada geração (1 é ela) e liga os lugares, do mais antigo até ela. A linha escolhida fica em `linha`
+// (ids, da pessoa para cima). Fora do Brasil a linha fica tracejada.
 const GEN = ['', 'Pais', 'Avós', 'Bisavós', 'Trisavós', 'Tetravós'];
+const PARENTE = { m: ['Pai', 'Avô', 'Bisavô', 'Trisavô', 'Tetravô'], f: ['Mãe', 'Avó', 'Bisavó', 'Trisavó', 'Tetravó'], '': ['Pai ou mãe', 'Avô ou avó', 'Bisavô ou bisavó', 'Trisavô ou trisavó', 'Tetravô ou tetravó'] };
+// Homem ou mulher: o que está na ficha ou, se não está, o papel na linha (é o pai ou a mãe do filho).
+const sexoNaLinha = (q, filho) => q.sex === 'f' || q.sex === 'm' ? q.sex : filho && filho.fatherId === q.id ? 'm' : filho && filho.motherId === q.id ? 'f' : '';
+const parente = (q, g, filho) => g === 0 ? callName(q) : (PARENTE[sexoNaLinha(q, filho)][g - 1] || `Antepassado (${g}ª geração)`);
+const MAPEV = { birth: ['birthPlace', 'birth', 'nasceu', 'Nascimento'], marriage: ['marriagePlace', 'marriage', 'casou', 'Casamento'], death: ['deathPlace', 'death', 'faleceu', 'Falecimento'] };
+const noBrasil = pl => pl.lat > -34.5 && pl.lat < 5.5 && pl.lon > -74.5 && pl.lon < -34;
+let mapTab = 'linhas', linha = [];
 async function openMapa() {
   closeAll(); $('#mapdlg').showModal(); $('#mapInfo').textContent = 'Carregando o mapa…';
-  const p = P(focus); $('#mapRouteLabel').textContent = p ? `Mostrar o caminho da família de ${callName(p)}, geração por geração` : 'Mostrar o caminho da família';
+  if (!P(focus)) mapTab = 'todos';
+  if (linha[0] !== focus) linha = P(focus) ? [focus] : [];
   try { await loadLeaflet(); mapData = await api('/api/mapa'); } catch (err) { $('#mapInfo').textContent = err.message; return; }
   drawMapa();
 }
+const mapEvNow = () => MAPEV[($('#mapEv input:checked') || {}).value] || MAPEV.birth;
 function drawMapa() {
   const L = window.L, pos = {}; for (const pl of mapData.places) if (pl.lat != null) pos[pl.key] = pl;
   if (!mapObj) {
@@ -1772,43 +1785,87 @@ function drawMapa() {
   setTimeout(() => mapObj.invalidateSize(), 0);
   if (mapLayer) mapLayer.remove();
   mapLayer = L.layerGroup().addTo(mapObj);
-  // Quem nasceu, casou ou faleceu em cada lugar
-  const at = {};
-  const add = (place, p, what) => { const k = placeKey(place); if (!k || !pos[k]) return; (at[k] ||= []).push([p, what]); };
-  for (const p of Object.values(people)) { add(p.birthPlace, p, 'nasceu'); add(p.marriagePlace, p, 'casou'); add(p.deathPlace, p, 'faleceu'); }
+  const linhas = mapTab === 'linhas' && !!P(focus);
+  for (const b of document.querySelectorAll('[data-maptab]')) { const on = b.dataset.maptab === (linhas ? 'linhas' : 'todos'); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
+  $('#mapdlg .mapgrid').classList.toggle('so-mapa', !linhas);
+  $('#mapSide').hidden = $('#mapEv').hidden = !linhas;
+  $('#mapLonge').textContent = '';
   const color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#C45E3A';
-  const green = getComputedStyle(document.documentElement).getPropertyValue('--green').trim() || '#6E7B4A';
-  const pts = [];
-  for (const [k, list] of Object.entries(at)) {
-    const pl = pos[k], ll = [pl.lat, pl.lon]; pts.push(ll);
-    const html = `<b>${esc(pl.name)}</b><ul>${list.slice(0, 40).map(([p, w]) => `<li><button type="button" class="link" data-go="${esc(p.id)}">${esc(p.name)}</button> ${w}</li>`).join('')}</ul>${list.length > 40 ? `<p>e mais ${list.length - 40}</p>` : ''}`;
-    L.circleMarker(ll, { radius: 6 + Math.min(14, Math.sqrt(list.length) * 2.5), color, weight: 2, fillColor: color, fillOpacity: .55 }).bindPopup(html).bindTooltip(`${pl.name} (${list.length})`).addTo(mapLayer);
-  }
-  // Caminho: de cada antepassado (onde nasceu) até o filho (onde nasceu), por geração.
-  const p = P(focus), lines = [], byGen = [];
-  if (p && $('#mapRoute').checked) {
-    let gen = [p.id];
-    for (let g = 0; g < 6 && gen.length; g++) {
-      byGen[g] = gen.map(P).filter(Boolean);
-      const next = [];
-      for (const id of gen) { const c = P(id); for (const par of [c.fatherId, c.motherId].map(P).filter(Boolean)) { next.push(par.id); const a = pos[placeKey(par.birthPlace)], b = pos[placeKey(c.birthPlace)]; if (a && b && a !== b) lines.push([[a.lat, a.lon], [b.lat, b.lon]]); } }
-      gen = next;
-    }
-    for (const l of lines) L.polyline(l, { color: green, weight: 3, opacity: .8, dashArray: '6 6' }).addTo(mapLayer);
-  }
-  const route = byGen.map((list, g) => [g, list.filter(q => q.birthPlace)]).filter(([, l]) => l.length).reverse();
-  $('#mapRouteText').innerHTML = p && $('#mapRoute').checked && route.length > 1 ? `<h4>De onde veio a família de ${esc(callName(p))}</h4><ol>${route.map(([g, l]) => `<li><b>${g ? GEN[g] || g + 'ª geração' : esc(callName(p))}:</b> ${[...new Set(l.map(q => q.birthPlace))].map(esc).join(', ')}</li>`).join('')}</ol>` : '';
-  if (pts.length) mapObj.fitBounds(pts, { padding: [30, 30], maxZoom: 9 });
+  const pts = linhas ? drawLinha(L, pos, color) : drawTodos(L, pos, color);
+  if (pts.length) mapObj.fitBounds(pts, { padding: [40, 40], maxZoom: 9 });
   const semPos = mapData.places.filter(pl => pl.lat == null);
-  $('#mapInfo').textContent = pts.length ? `${pts.length} lugar${pts.length > 1 ? 'es' : ''} da família no mapa. Toque num ponto para ver quem nasceu, casou ou faleceu ali.` : 'Ainda não há lugares no mapa. Os lugares vêm das fichas (local de nascimento, casamento e falecimento).';
+  const total = Object.keys(pos).length;
+  $('#mapInfo').textContent = linhas ? '' : total ? `${pts.length} lugar${pts.length > 1 ? 'es' : ''} da família no mapa. Toque num ponto para ver quem nasceu, casou ou faleceu ali.` : 'Ainda não há lugares no mapa. Os lugares vêm das fichas (local de nascimento, casamento e falecimento).';
   if (mapData.pending) $('#mapInfo').textContent += ` Procurando mais ${mapData.pending} lugar${mapData.pending > 1 ? 'es' : ''}…`;
   if (!mapData.enabled && mapData.pending) $('#mapInfo').textContent += ' (a busca de lugares está desligada neste servidor)';
   $('#mapFix').innerHTML = me.role === 'admin' && semPos.length ? `<h4>Lugares que o mapa não achou (${semPos.length})</h4><p class="note">Escreva de um jeito mais completo, com o estado e o país, e toque em Procurar.</p>${semPos.map(pl => `<form class="inline" data-mapfix="${esc(pl.name)}"><span>${esc(pl.name)}</span><input name="q" value="${esc(pl.name)}" maxlength="200" aria-label="Lugar"><button type="submit">Procurar</button></form>`).join('')}` : '';
   clearTimeout(mapTimer);
   if (mapData.pending && mapData.enabled && $('#mapdlg').open) mapTimer = setTimeout(async () => { try { mapData = await api('/api/mapa'); drawMapa(); } catch {} }, 8000);
 }
+// Todos os lugares: quem nasceu, casou ou faleceu em cada cidade.
+function drawTodos(L, pos, color) {
+  const at = {};
+  const add = (place, p, what) => { const k = placeKey(place); if (!k || !pos[k]) return; (at[k] ||= []).push([p, what]); };
+  for (const p of Object.values(people)) { add(p.birthPlace, p, 'nasceu'); add(p.marriagePlace, p, 'casou'); add(p.deathPlace, p, 'faleceu'); }
+  const pts = [];
+  for (const [k, list] of Object.entries(at)) {
+    const pl = pos[k], ll = [pl.lat, pl.lon]; pts.push(ll);
+    const html = `<b>${esc(pl.name)}</b><ul>${list.slice(0, 40).map(([p, w]) => `<li><button type="button" class="link" data-go="${esc(p.id)}">${esc(p.name)}</button> ${w}</li>`).join('')}</ul>${list.length > 40 ? `<p>e mais ${list.length - 40}</p>` : ''}`;
+    L.circleMarker(ll, { radius: 6 + Math.min(14, Math.sqrt(list.length) * 2.5), color, weight: 2, fillColor: color, fillOpacity: .55 }).bindPopup(html).bindTooltip(`${pl.name} (${list.length})`).addTo(mapLayer);
+  }
+  $('#mapRouteText').innerHTML = '';
+  return pts;
+}
+// Linhas da família: a árvore para escolher (ao lado) e a linha escolhida, numerada, no mapa.
+function drawLinha(L, pos, color) {
+  const ev = mapEvNow(), root = P(focus);
+  linha = linha.filter(P);
+  if (linha[0] !== root.id) linha = [root.id];
+  const lado = linha[1] ? { f: 'mãe', m: 'pai', '': '' }[sexoNaLinha(P(linha[1]), root)] : '';
+  const card = (q, g, on) => `<button type="button" class="mcard${on ? ' on' : ''}" data-linha="${g}:${esc(q.id)}" aria-pressed="${on}">${q.photoFileId ? `<img class="av" src="${miniUrl(q.photoFileId)}" alt="" loading="lazy">` : `<span class="av ini">${esc(iniciais(q))}</span>`}<span class="mtx"><b>${esc(dn(q))}</b><small>${esc(q[ev[0]] || 'sem lugar')}</small></span>${on ? `<span class="mnum">${g + 1}</span>` : ''}</button>`;
+  let h = `<p class="note">Toque no pai ou na mãe para seguir aquela linha. O mapa mostra onde cada um ${ev[2]}, do mais antigo até ${esc(callName(root))}.</p><div class="mgen">${esc(callName(root))}</div>${card(root, 0, true)}`;
+  for (let g = 1; g <= linha.length && g < 30; g++) {
+    const c = P(linha[g - 1]), pair = [P(c.fatherId), P(c.motherId)];
+    if (!pair[0] && !pair[1]) { h += `<div class="mfim">Ainda não sabemos quem são os pais de ${esc(callName(c))}. <button type="button" class="link" data-go="${esc(c.id)}">Sabe? Conte na ficha.</button></div>`; break; }
+    h += `<div class="mgen">${GEN[g] || g + 'ª geração'}${g >= 2 && lado ? ` por parte de ${lado}` : ''}</div><div class="mpair">${pair.map((q, i) => q ? card(q, g, linha[g] === q.id) : `<div class="mfim">Ainda não sabemos quem é ${i ? 'a mãe' : 'o pai'} de ${esc(callName(c))}. <button type="button" class="link" data-go="${esc(c.id)}">Sabe? Conte na ficha.</button></div>`).join('')}</div>`;
+  }
+  $('#mapSide').innerHTML = h;
+  // No mapa: do mais antigo para a pessoa. Quem é do mesmo lugar divide o ponto ("2 · 3").
+  const passos = linha.map((id, g) => ({ q: P(id), g, filho: P(linha[g - 1]) })).reverse(), grupos = new Map(), ordem = [];
+  for (const s of passos) {
+    const pl = pos[placeKey(s.q[ev[0]])]; if (!pl) continue;
+    if (!grupos.has(pl.key)) grupos.set(pl.key, { pl, list: [] });
+    grupos.get(pl.key).list.push(s);
+    if (ordem[ordem.length - 1] !== pl) ordem.push(pl);
+  }
+  for (let i = 0; i < ordem.length - 1; i++) {
+    const a = ordem[i], b = ordem[i + 1], fora = !noBrasil(a) || !noBrasil(b);
+    L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color, weight: 4, opacity: .85, dashArray: fora ? '8 8' : null, className: 'mlinha' }).addTo(mapLayer);
+  }
+  const poucos = grupos.size <= 8;
+  for (const { pl, list } of grupos.values()) {
+    const nums = list.map(s => s.g + 1).sort((x, y) => x - y), velho = Math.max(...nums) === linha.length && linha.length > 1;
+    const icon = L.divIcon({ className: 'mmark', html: `<span class="mnum${velho ? ' velho' : ''}">${nums.join(' · ')}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+    L.marker([pl.lat, pl.lon], { icon, keyboard: true, title: pl.name }).bindPopup(`<b>${esc(pl.name)}</b><ul>${list.map(s => `<li>${s.g + 1}. ${esc(parente(s.q, s.g, s.filho))}: <button type="button" class="link" data-go="${esc(s.q.id)}">${esc(s.q.name)}</button> ${ev[2]} aqui</li>`).join('')}</ul>`)
+      .bindTooltip(pl.name, { permanent: poucos, direction: 'right', offset: [14, 0], className: 'mtip' }).addTo(mapLayer);
+  }
+  // O que fica longe (Portugal, Itália...) não espreme o Brasil: o mapa mostra o Brasil e avisa.
+  const todos = [...grupos.values()].map(x => x.pl), br = todos.filter(noBrasil), longe = todos.filter(x => !noBrasil(x));
+  const pts = (longe.length && br.length >= 2 ? br : todos).map(x => [x.lat, x.lon]);
+  if (longe.length && br.length >= 2) $('#mapLonge').textContent = `A linha tracejada vai até ${longe.map(x => x.name).join(', ')}. Afaste o mapa para ver.`;
+  // O texto da linha, do mais antigo até a pessoa (o número é o mesmo do mapa).
+  const quando = q => { const y = y4(q[ev[1]]); return y ? `, em ${y}` : ''; };
+  const frase = s => s.q[ev[0]] ? `${ev[2]} em ${esc(s.q[ev[0]])}${quando(s.q)}.` : ev[0] === 'deathPlace' && !isDead(s.q) ? 'está vivo.' : `não sabemos onde ${ev[2]}.`;
+  $('#mapRouteText').innerHTML = linha.length < 2 ? `<p class="note">Toque no pai ou na mãe de ${esc(callName(root))} para ver de onde veio a família.</p>`
+    : `<div class="mstory"><h4>De onde veio a linha ${lado === 'mãe' ? 'da mãe' : lado === 'pai' ? 'do pai' : 'da família'} de ${esc(callName(root))}</h4><ol>${passos.map(s => `<li><span class="mnum">${s.g + 1}</span> <b>${esc(parente(s.q, s.g, s.filho))}</b>${s.g ? `, <button type="button" class="link" data-go="${esc(s.q.id)}">${esc(s.q.name)}</button>,` : ''} ${frase(s)}</li>`).join('')}</ol></div>`;
+  return pts;
+}
 $('#mapBtn').addEventListener('click', openMapa);
-$('#mapRoute').addEventListener('change', () => mapData && drawMapa());
+$('#mapdlg').addEventListener('click', e => {
+  const t = e.target.closest('[data-maptab]'); if (t) { mapTab = t.dataset.maptab; if (mapData) drawMapa(); return; }
+  const c = e.target.closest('[data-linha]'); if (c) { const [g, id] = c.dataset.linha.split(/:(.*)/s); linha = linha.slice(0, +g).concat(id); if (mapData) drawMapa(); }
+});
+$('#mapEv').addEventListener('change', () => mapData && drawMapa());
 $('#mapdlg').addEventListener('close', () => clearTimeout(mapTimer));
 // Os balões do mapa param o clique antes de chegar na página: o nome da pessoa é tratado aqui.
 $('#mapa').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { e.stopPropagation(); closeAll(); go(g.dataset.go); } }, true);
