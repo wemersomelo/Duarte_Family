@@ -426,6 +426,21 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
       }
     }
   }
+  // Revisões de texto já publicado (src/blog-revisoes.json): troca trechos exatos, por exemplo um link que parou de abrir.
+  // Só mexe se o trecho de antes ainda está lá (e, quando só acrescenta, se o novo ainda não está); as fotos e o endereço não mudam; o texto de antes fica guardado.
+  {
+    let revs = []; try { revs = require('./blog-revisoes.json'); } catch { revs = []; }
+    const porSlug = {}; for (const r of revs) (porSlug[r.slug] ||= []).push(r);
+    for (const [slug, lista] of Object.entries(porSlug)) {
+      const p = db.prepare("SELECT id,body FROM blog_posts WHERE slug=? AND status='publicado'").get(slug); if (!p) continue;
+      let body = String(p.body || '').replace(/\r\n?/g, '\n'), feitas = 0;
+      for (const r of lista) if (body.includes(r.antes) && !(r.depois.includes(r.antes) && body.includes(r.depois))) { body = body.replace(r.antes, () => r.depois); feitas++; }
+      if (!feitas) continue;
+      db.prepare('INSERT INTO blog_posts_antes(post_id,body,motivo,created_at) VALUES(?,?,?,?)').run(p.id, p.body, 'revisão: links trocados', now());
+      db.prepare('UPDATE blog_posts SET body=?, updated_at=? WHERE id=?').run(body, now(), p.id);
+      console.log(`blog: ${feitas} trecho(s) revisto(s) em ${slug}`);
+    }
+  }
   const saida = p => ({ id: p.id, slug: p.slug, title: p.title, summary: p.summary, body: p.body, cover: p.cover, coverHint: p.cover_hint || '', coverFocus: p.cover_focus || '', status: p.status, createdAt: p.created_at, updatedAt: p.updated_at, publishedAt: p.published_at });
 
   app.get('/api/blog/posts', needAdmin, (req, res) => {

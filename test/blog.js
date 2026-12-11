@@ -251,6 +251,22 @@ function client() {
     assert.match((await anon('GET', '/blog')).data, /<a href="\/blog\/parcerias">Parcerias<\/a>/, 'no rodapé');
     assert.match((await anon('GET', '/sitemap.xml')).data, /\/parcerias<\/loc>/);
   }
+  // Revisões (src/blog-revisoes.json): o texto publicado com os trechos antigos recebe os novos ao iniciar; fotos ficam; uma vez só.
+  {
+    const revs = require('../src/blog-revisoes.json'), fsx = require('fs');
+    const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-blogrev-')), { openDb } = require('../src/db');
+    const b2 = openDb(path.join(d2, 'arvore.db')), t = new Date().toISOString();
+    const slug = revs[0].slug, minhas = revs.filter(r => r.slug === slug);
+    let corpo = 'Começo.\n\n![Minha foto](/blog/img/0123456789abcdef)\n\n' + minhas.map(r => r.antes).join('\n\nMeio.\n\n') + '\n\nFim.';
+    b2.prepare("INSERT INTO blog_posts(slug,title,summary,body,status,created_at,published_at) VALUES(?,?,'',?,'publicado',?,?)").run(slug, 'Rev', corpo, t, t);
+    b2.close();
+    const roda = () => require('child_process').execFileSync(process.execPath, ['-e', "require('./server'); process.exit(0)"], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATA_DIR: d2, PORT: '0' }, stdio: 'pipe' });
+    roda(); roda();
+    const b3 = openDb(path.join(d2, 'arvore.db')), novo = b3.prepare('SELECT body FROM blog_posts WHERE slug=?').get(slug).body;
+    assert.equal(novo, 'Começo.\n\n![Minha foto](/blog/img/0123456789abcdef)\n\n' + minhas.map(r => r.depois).join('\n\nMeio.\n\n') + '\n\nFim.', 'trechos trocados, foto igual');
+    assert.equal(b3.prepare('SELECT COUNT(*) n FROM blog_posts_antes').get().n, 1, 'uma vez só, com o texto de antes guardado');
+    b3.close(); void fsx;
+  }
   // Endereço: cópia apagada ou rascunho antigo do mesmo texto não segura o endereço (nada de "-2" à toa).
   {
     const um = (await admin('POST', '/api/blog/posts', { title: 'Mesmo título' })).data.post;
