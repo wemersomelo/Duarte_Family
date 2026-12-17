@@ -1123,6 +1123,8 @@ const inviteUrl = t => `${location.origin}${BASE}/convite/${t}`;
 async function copy(text, btn) { try { await navigator.clipboard.writeText(text); if (btn) { const t = btn.textContent; btn.textContent = 'copiado'; setTimeout(() => btn.textContent = t, 2000); } } catch {} }
 // Enviar conversa: o arquivo (ou o texto colado) que a IA preparou. O administrador vai direto
 // para a prévia em Administrar; quem pode adicionar manda para o administrador conferir.
+// Blog no topo, à vista de todos (pedido do Leo, dez/2026): mesmo /blog dentro de um livro, porque o blog é só do site principal.
+$('#blogBtn').addEventListener('click', () => { location.href = '/blog'; });
 $('#relBtn').addEventListener('click', () => {
   $('#rdForm').reset(); $('#rdErr').textContent = ''; $('#rdOk').hidden = true;
   $('#rdAdminTip').hidden = me.role !== 'admin'; $('#envdlg').showModal();
