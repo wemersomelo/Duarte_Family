@@ -76,7 +76,6 @@
     box.querySelectorAll('[data-assunto]').forEach(x => { x.classList.toggle('on', x === c); x.setAttribute('aria-pressed', x === c ? 'true' : 'false'); });
     lista.setAttribute('data-filtro', a);
     lista.querySelectorAll('.bcard').forEach(card => { card.hidden = !!a && card.getAttribute('data-secao') !== a; });
-    const hero = box.parentElement.querySelector('.bhero'); if (hero) hero.hidden = !!a;
   });
   const canSay = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function';
   document.documentElement.classList.toggle('nosay', !canSay);

@@ -795,6 +795,24 @@ async function setupData() {
   await bl.locator('[data-sayretry]').click();
   await bl.waitForFunction(() => window.__said.length >= 2);
   assert.equal(await bl.locator('.bhead .saystatus').textContent(), '', 'deu certo: o aviso some');
+  // Assuntos: tocar num botão mostra só os textos daquele assunto; "Todos" volta.
+  {
+    const ids = db.prepare("SELECT id FROM blog_posts WHERE status='publicado' ORDER BY id").all().map(x => x.id);
+    db.prepare("UPDATE blog_posts SET secao='documentos' WHERE id=?").run(ids[0]);
+    const outro = db.prepare("INSERT INTO blog_posts(slug,title,summary,body,status,secao,created_at,published_at) VALUES('sobre-sobrenomes','Sobre sobrenomes','Resumo.','Texto.','publicado','sobrenomes',datetime('now'),datetime('now','-1 day'))").run().lastInsertRowid;
+    await bl.reload(); await bl.waitForSelector('.bchips');
+    const vis = () => bl.$$eval('.bposts .bcard', cs => cs.filter(c => !c.hidden).map(c => c.querySelector('h2').textContent));
+    assert.equal((await vis()).length, 2);
+    await bl.locator('[data-assunto="sobrenomes"]').click();
+    assert.deepEqual(await vis(), ['Sobre sobrenomes'], 'só o assunto escolhido');
+    assert.equal(await bl.locator('[data-assunto="sobrenomes"]').getAttribute('aria-pressed'), 'true');
+    await bl.locator('[data-assunto=""]').click();
+    assert.equal((await vis()).length, 2, '"Todos" mostra tudo de novo');
+    assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'assuntos sem rolagem da página para o lado no celular');
+    db.prepare('DELETE FROM blog_posts WHERE id=?').run(outro);
+    db.prepare("UPDATE blog_posts SET secao='' WHERE id=?").run(ids[0]);
+    await bl.reload(); await bl.waitForSelector('.bcard');
+  }
   await bl.locator('.bcard h2 a').first().click();
   await bl.waitForSelector('.bpost h1');
   assert.equal(await bl.locator('.btext h2').first().textContent(), 'Onde procurar');
