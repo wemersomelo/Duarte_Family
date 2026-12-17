@@ -643,17 +643,32 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bmore .saystatus{flex-basis:100%;text-align:right}
 .bhead .saystatus{margin:0 0 8px}
 .bpost .sayrow{flex-wrap:wrap}
-/* Página do blog: "Comece por aqui" e seções pelo que o leitor quer fazer */
-.bsecnav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:4px 0 20px;font-size:15px}
-.bsecnav span{color:var(--mute)}
-.bsecnav a{color:var(--ink-blue);font-weight:600;border:1px solid var(--line);border-radius:999px;padding:4px 12px;background:var(--paper)}
-.bdestaque{margin:0 0 28px}
-.bkicker{text-transform:uppercase;letter-spacing:.08em;font-size:13px;font-weight:700;color:var(--accent);margin:0 0 8px}
-.bcardbig{border-color:var(--accent)}
-@media (min-width:760px){.bcardbig{flex-direction:row}.bcardbig>a{flex:0 0 46%}.bcardbig .bcover{height:100%;aspect-ratio:auto;min-height:260px}.bcardbig h2{font-size:26px}}
-.bsecao{margin:8px 0 12px;scroll-margin-top:16px}
-.bsecao>h2{font-size:clamp(22px,3.4vw,28px);margin:0 0 2px}
-.bsecsub{color:var(--mute);margin:0 0 4px}
+/* Página do blog: "Comece por aqui" e os assuntos como botões acima dos textos (três jeitos: .bvisual-a, -b, -c) */
+.bchips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:4px 0 18px;padding:2px}
+@media(max-width:699px){.bchips{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin-left:-4px;margin-right:-4px}}
+.bchips button{flex:none;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:6px 14px;font-size:15px;min-height:40px;font-weight:500}
+.bchips button.on{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.bposts[data-filtro=""] .eh-dest,.blista[data-filtro=""] .eh-dest{display:none}
+.bcomece{text-align:center;margin:-4px 0 14px;font-size:16px;color:var(--mute)}
+.bcomece a{color:var(--ink-blue);font-weight:600}
+.btag{font-size:12px!important;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)!important;margin:0 0 2px!important}
+.bkicker{text-transform:uppercase;letter-spacing:.08em;font-size:13px!important;font-weight:700;color:var(--accent)!important;margin:0 0 8px!important}
+.bhero{display:grid;grid-template-columns:1.25fr 1fr;border-radius:14px;margin:8px 0 22px}
+.bhero>a{display:block}
+.bhero .bcover{height:100%;min-height:300px;aspect-ratio:auto}
+.bhero .bcardtxt{padding:28px 30px;justify-content:center}
+.bhero h2{font-size:30px;line-height:1.2}
+.bhero .bresumo{font-size:17px}
+.bhero .bmore{margin-top:10px!important;justify-content:flex-start;gap:18px}
+@media(max-width:699px){.bhero{grid-template-columns:1fr}.bhero .bcover{min-height:0;aspect-ratio:16/10}.bhero .bcardtxt{padding:18px}.bhero h2{font-size:24px}}
+.blista{max-width:50rem;margin:0 auto 32px;display:flex;flex-direction:column;gap:14px}
+.bitem{display:grid;grid-template-columns:200px 1fr}
+.bitem>a{display:block}
+.bitem .bcover{height:100%;aspect-ratio:4/3}
+.bitem .bcardtxt{padding:14px 18px}
+.bitem h3{font-size:20px;line-height:1.25;margin:0 0 4px}
+.bitem h3 a{color:var(--ink);text-decoration:none}
+@media(max-width:699px){.bitem{grid-template-columns:110px 1fr}.bitem .bcardtxt{padding:10px 12px}.bitem h3{font-size:17px}.bitem .bresumo{display:none}.bitem .bcover{aspect-ratio:auto;min-height:100%}}
 .bnovo{display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:var(--accent);color:var(--paper);font-size:12px;font-weight:700}
 .bdestchk{display:flex;gap:8px;align-items:flex-start;margin:-4px 0 14px;font-size:15px}
 .bcoverbig{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;border-radius:12px;margin:8px 0 18px;background:var(--soft)}

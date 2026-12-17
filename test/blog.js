@@ -211,19 +211,21 @@ function client() {
     q = await admin('PUT', '/api/blog/posts/' + av.id, { title: av.title, summary: av.summary, body: av.body, secao: 'comecar', destaque: true });
     assert.equal(q.data.post.destaque, true);
     let pg = (await anon('GET', '/blog')).data;
-    assert.match(pg, /<section class="bdestaque"[^>]*><p class="bkicker">Comece por aqui<\/p><article class="bcard bcardbig">[\s\S]*?O que perguntar aos avós hoje/, 'ponto de partida no topo');
-    assert.match(pg, /<section class="bsecao" id="documentos"[^>]*><h2 id="t-documentos">Encontrar documentos<\/h2>[\s\S]*?<h3><a href="\/blog\/como-comecar-a-arvore-da-familia">/, 'seção pelo que o leitor quer fazer');
-    assert.ok(pg.indexOf('bdestaque') < pg.indexOf('id="documentos"'));
-    assert.equal((pg.match(/O que perguntar aos avós hoje<\/a>/g) || []).length, 1, 'o destaque não se repete na seção');
+    assert.match(pg, /<article class="bcard bhero" data-secao="comecar">[\s\S]*?<p class="bkicker">Comece por aqui<\/p>[\s\S]*?O que perguntar aos avós hoje/, 'ponto de partida no topo');
+    assert.match(pg, /<div class="bchips" role="group" aria-label="Assuntos"><button type="button" class="on" data-assunto="" aria-pressed="true">Todos<\/button><button type="button" data-assunto="comecar"[^>]*>Conversar com a família<\/button><button type="button" data-assunto="documentos"[^>]*>Documentos<\/button><\/div>/, 'assuntos como botões, só os que têm texto');
+    assert.match(pg, /<article class="bcard" data-secao="documentos">[\s\S]*?como-comecar-a-arvore-da-familia/, 'cada texto diz o seu assunto');
+    assert.match(pg, /<article class="bcard eh-dest" data-secao="comecar">/, 'o destaque também está na lista, para quando se escolhe o assunto dele');
     assert.match(pg, /<span class="bnovo">Novo<\/span>/, 'texto recente marcado como novo');
     assert.match(pg, /class="say saycomtexto" data-blogsay><span class="saytxt">Ouvir o resumo<\/span><\/button><span class="saystatus" role="status"/, 'ouvir o resumo com nome e linha de estado');
+    assert.match((await anon('GET', '/blog?visual=a')).data, /<p class="bcomece">Novo por aqui\? Comece por <a href="\/blog\/o-que-perguntar-aos-avos-hoje">O que perguntar aos avós hoje<\/a>\.<\/p>/, 'jeito A');
+    assert.match((await anon('GET', '/blog?visual=c')).data, /<div class="blista" data-filtro="">[\s\S]*?class="bcard bitem/, 'jeito C');
     await admin('PUT', '/api/blog/posts/' + post.id, { ...base0, secao: 'documentos', destaque: true });
     assert.deepEqual(dbx.prepare('SELECT id FROM blog_posts WHERE destaque=1').all().map(x => x.id), [post.id], 'só um ponto de partida por vez');
     // Volta como estava, para o resto do teste.
     await admin('POST', `/api/blog/posts/${av.id}/apagar`);
     dbx.prepare("UPDATE blog_posts SET secao='', destaque=0 WHERE id=?").run(post.id);
     pg = (await anon('GET', '/blog')).data;
-    assert.doesNotMatch(pg, /bsecao|bdestaque/, 'sem seções, a lista simples');
+    assert.doesNotMatch(pg, /bchips|bhero/, 'sem assuntos nem destaque, a lista simples');
   }
 
   // Depois de publicado, o endereço não muda (links já compartilhados continuam valendo).

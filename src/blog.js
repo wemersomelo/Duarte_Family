@@ -34,11 +34,11 @@ const semPorta = h => String(h || '').toLowerCase().replace(/:\d+$/, '').replace
 const BLOG_HOST = () => semPorta(process.env.BLOG_HOST);
 // Seções da página do blog, pelo que o leitor quer fazer (ideia de dez/2026). A ordem aqui é a ordem na página.
 const SECOES = [
-  { id: 'comecar', titulo: 'Começar a árvore e conversar com a família', sub: 'Por onde começar e o que perguntar aos mais velhos.' },
-  { id: 'sobrenomes', titulo: 'Entender os sobrenomes', sub: 'De onde vêm os nomes da família e por que eles mudam.' },
-  { id: 'documentos', titulo: 'Encontrar documentos', sub: 'Cartório, igreja, arquivos e jornais: onde fica cada papel.' },
-  { id: 'origens', titulo: 'Origens da família', sub: 'Antepassados africanos, indígenas e de outros países.' },
-  { id: 'memoria', titulo: 'Guardar a memória', sub: 'Histórias e lembranças de quem veio antes.' }
+  { id: 'comecar', curto: 'Conversar com a família', titulo: 'Começar a árvore e conversar com a família', sub: 'Por onde começar e o que perguntar aos mais velhos.' },
+  { id: 'sobrenomes', curto: 'Sobrenomes', titulo: 'Entender os sobrenomes', sub: 'De onde vêm os nomes da família e por que eles mudam.' },
+  { id: 'documentos', curto: 'Documentos', titulo: 'Encontrar documentos', sub: 'Cartório, igreja, arquivos e jornais: onde fica cada papel.' },
+  { id: 'origens', curto: 'Origens', titulo: 'Origens da família', sub: 'Antepassados africanos, indígenas e de outros países.' },
+  { id: 'memoria', curto: 'Memória', titulo: 'Guardar a memória', sub: 'Histórias e lembranças de quem veio antes.' }
 ];
 // Seção dos textos que já estavam no ar, pelo começo do endereço (só quando a seção está vazia).
 const SECAO_PADRAO = {
@@ -223,26 +223,31 @@ ${(() => {
   app.get(['/blog', '/blog/'], (req, res) => {
     const posts = db.prepare("SELECT slug,title,summary,cover,cover_focus,published_at,secao,destaque FROM blog_posts WHERE status='publicado' ORDER BY published_at DESC").all();
     const novo = p => p.published_at && Date.now() - Date.parse(p.published_at) < 7 * 864e5 ? ' <span class="bnovo">Novo</span>' : '';
-    const cartao = (p, h = 'h2', cls = '') => `<article class="bcard${cls}">
-  ${p.cover ? `<a href="${L(req)}/${esc(p.slug)}" tabindex="-1" aria-hidden="true"><img class="bcover" src="${miniUrl(p.cover)}" alt="" loading="lazy"${posicao(p)}></a>` : ''}
+    // Três jeitos de mostrar a página, para o Leo experimentar antes de escolher (dez/2026): ?visual=a, b ou c.
+    // A: grade de hoje + "Novo por aqui? Comece por..."; B: destaque grande no topo + grade; C: destaque grande + lista.
+    // Em todos, os assuntos são botões acima dos textos: tocar mostra só os daquele assunto (public/blog.js).
+    const visual = ['a', 'b', 'c'].includes(String(req.query.visual || '')) ? String(req.query.visual) : 'b';
+    const curto = id => (SECOES.find(sc => sc.id === id) || {}).curto || '';
+    const cartao = (p, { h = 'h2', cls = '', grande = false, tag = false } = {}) => `<article class="bcard${cls}" data-secao="${esc(p.secao || '')}">
+  ${p.cover ? `<a href="${L(req)}/${esc(p.slug)}" tabindex="-1" aria-hidden="true"><img class="bcover" src="${grande ? imgUrl(p.cover) : miniUrl(p.cover)}" alt=""${grande ? '' : ' loading="lazy"'}${posicao(p)}></a>` : ''}
   <div class="bcardtxt">
+    ${grande ? '<p class="bkicker">Comece por aqui</p>' : tag && curto(p.secao) ? `<p class="btag">${esc(curto(p.secao))}</p>` : ''}
     <${h}><a href="${L(req)}/${esc(p.slug)}">${esc(p.title)}</a></${h}>
     <p class="bdate">${esc(dataBR(p.published_at))}${novo(p)}</p>
-    ${p.summary ? `<p>${esc(p.summary)}</p>` : ''}
+    ${p.summary ? `<p class="bresumo">${esc(p.summary)}</p>` : ''}
     <p class="bmore"><a href="${L(req)}/${esc(p.slug)}">Ler o texto</a> ${sayTexto('Ouvir o resumo')}</p>
   </div>
 </article>`;
-    // Ponto de partida no topo; o resto agrupado pelo que o leitor quer fazer (seções). Sem seções, a lista simples.
-    const dest = posts.find(p => p.destaque), resto = posts.filter(p => p !== dest);
-    const grupos = SECOES.map(sc => ({ ...sc, ps: resto.filter(p => p.secao === sc.id) })).filter(g => g.ps.length);
-    const outros = resto.filter(p => !SECOES.some(sc => sc.id === p.secao));
-    if (grupos.length && outros.length) grupos.push({ id: 'outros', titulo: 'Outros textos', sub: '', ps: outros });
-    const destaque = dest ? `<section class="bdestaque" aria-label="Comece por aqui"><p class="bkicker">Comece por aqui</p>${cartao(dest, 'h2', ' bcardbig')}</section>` : '';
+    const dest = posts.find(p => p.destaque);
+    const usados = SECOES.filter(sc => posts.some(p => p.secao === sc.id));
+    const chips = usados.length > 1 ? `<div class="bchips" role="group" aria-label="Assuntos"><button type="button" class="on" data-assunto="" aria-pressed="true">Todos</button>${usados.map(sc => `<button type="button" data-assunto="${sc.id}" aria-pressed="false">${esc(sc.curto)}</button>`).join('')}</div>` : '';
+    // O destaque fica no topo; na lista ele só aparece quando se escolhe o assunto dele (.eh-dest).
+    const itens = (o) => posts.map(p => cartao(p, { ...o, cls: (o.cls || '') + (p === dest && visual !== 'a' ? ' eh-dest' : '') })).join('\n');
+    const comece = dest ? (visual === 'a'
+      ? `<p class="bcomece">Novo por aqui? Comece por <a href="${L(req)}/${esc(dest.slug)}">${esc(dest.title.split(':')[0])}</a>.</p>`
+      : cartao(dest, { cls: ' bhero', grande: true })) : '';
     const lista = !posts.length ? '<p class="bnone">Os primeiros textos estão sendo escritos. Volte daqui a pouco.</p>'
-      : grupos.length ? `${grupos.length > 1 ? `<nav class="bsecnav" aria-label="Assuntos do blog"><span>Assuntos:</span> ${grupos.map(g => `<a href="#${g.id}">${esc(g.titulo)}</a>`).join(' ')}</nav>` : ''}
-${destaque}
-${grupos.map(g => `<section class="bsecao" id="${g.id}" aria-labelledby="t-${g.id}"><h2 id="t-${g.id}">${esc(g.titulo)}</h2>${g.sub ? `<p class="bsecsub">${esc(g.sub)}</p>` : ''}<div class="bposts">${g.ps.map(p => cartao(p, 'h3')).join('\n')}</div></section>`).join('\n')}`
-      : `${destaque}${resto.length ? `<div class="bposts">${resto.map(p => cartao(p)).join('\n')}</div>` : ''}`;
+      : `<div class="bvisual-${visual}">${comece}${chips}<div class="${visual === 'c' ? 'blista' : 'bposts'}" data-filtro="">${itens(visual === 'c' ? { h: 'h3', cls: ' bitem', tag: true } : { tag: visual === 'a' })}</div></div>`;
     publico(res).type('html').send(pagina({
       req, title: 'Blog do Dequem · Dicas de genealogia', canonical: '',
       desc: 'Do “ocê é fi dequem?” à árvore da família: dicas, documentos e histórias para encontrar seus antepassados e guardar a memória de quem veio antes.',

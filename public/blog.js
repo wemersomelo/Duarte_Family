@@ -69,6 +69,15 @@
       f.outerHTML = '<p class="bcomok" role="status"><b>Obrigado!</b> Seu comentário chegou. Ele aparece aqui depois que o autor ler.</p>';
     } catch (err) { erro.textContent = err.message; btn.disabled = false; }
   });
+  // Assuntos: tocar num botão mostra só os textos daquele assunto, sem trocar de página. "Todos" volta.
+  document.addEventListener('click', e => {
+    const c = e.target.closest('[data-assunto]'); if (!c) return;
+    const box = c.closest('.bchips'), lista = box.parentElement.querySelector('[data-filtro]'), a = c.getAttribute('data-assunto');
+    box.querySelectorAll('[data-assunto]').forEach(x => { x.classList.toggle('on', x === c); x.setAttribute('aria-pressed', x === c ? 'true' : 'false'); });
+    lista.setAttribute('data-filtro', a);
+    lista.querySelectorAll('.bcard').forEach(card => { card.hidden = !!a && card.getAttribute('data-secao') !== a; });
+    const hero = box.parentElement.querySelector('.bhero'); if (hero) hero.hidden = !!a;
+  });
   const canSay = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function';
   document.documentElement.classList.toggle('nosay', !canSay);
   if (!canSay) return;
@@ -157,7 +166,7 @@
       const blocos = [...post.querySelectorAll('.btext > *')].map(el => [el.matches('figure') ? (txt(el.querySelector('figcaption')) ? 'Foto: ' + txt(el.querySelector('figcaption')) : '') : el.matches('.bdica') ? 'Dica: ' + txt(el) : el.matches('ul,ol') ? [...el.children].map(txt).join('. ') : txt(el), el]);
       falar([[txt(h1) + '.', h1], [txt(resumo), resumo], ...blocos], b);
     } else if (card) {
-      const h = card.querySelector('h2, h3'), p = card.querySelector('.bcardtxt > p:not(.bdate):not(.bmore)');
+      const h = card.querySelector('h2, h3'), p = card.querySelector('.bcardtxt > p:not(.bdate):not(.bmore):not(.bkicker):not(.btag)');
       falar([[txt(h) + '.', h], [txt(p), p]], b);
     } else if (head) {
       falar([[txt(head.querySelector('h1')) + '.', head.querySelector('h1')], [txt(head.querySelector('.lplead')), head.querySelector('.lplead')]], b);
