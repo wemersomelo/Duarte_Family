@@ -241,6 +241,9 @@ async function setupData() {
     assert.ok(t.larg <= 0 && t.menu, `menu inteiro e sem rolar para o lado (${w}px): ` + JSON.stringify(t));
     assert.ok(t.extra <= (w < 500 ? 90 : 44), `botões extras compactos (${w}px): ${t.extra}px`);
   }
+  // Blog à vista no topo para quem entrou (pedido do Leo), mesmo no celular.
+  assert.ok(await page.locator('#blogBtn').isVisible(), 'botão Blog no topo');
+  assert.equal((await page.locator('#blogBtn').innerText()).trim(), 'Blog');
   await page.setViewportSize({ width: 390, height: vp.height });
   assert.ok(!(await ladoALado()) && await page.evaluate(() => document.querySelector('#pergunta').getBoundingClientRect().top >= document.querySelector('#how').getBoundingClientRect().bottom), 'no celular, pergunta embaixo das instruções');
   await page.setViewportSize(vp);
