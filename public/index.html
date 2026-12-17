@@ -256,6 +256,22 @@
   </form>
 </dialog>
 
+<!-- Recortar a foto de perfil -->
+<dialog id="cropdlg">
+  <form id="cropform" method="dialog">
+    <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Recortar a foto <button type="button" class="say" data-say="dlg:recorte" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Cancelar</button></div>
+    <p class="note" id="cropHelp">Arraste a foto com o dedo para pôr o rosto no meio. Para aumentar ou diminuir, use a barra embaixo.</p>
+    <div class="cropbox" id="cropBox"><img id="cropImg" alt="Foto escolhida" draggable="false"><div class="cropring" aria-hidden="true"></div></div>
+    <label class="f cropzoom" id="cropZoomL">Aumentar<input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1"></label>
+    <fieldset class="croppub"><legend>Quem pode ver esta foto?</legend>
+      <label><input type="radio" name="pub" value="0" checked> Só esta família</label>
+      <label><input type="radio" name="pub" value="1"> Pública (outra família pode ver, se um dia descobrirem que é a mesma pessoa)</label>
+    </fieldset>
+    <div class="err" id="cropErr"></div>
+    <div class="actions"><button type="button" class="primary" id="cropOk">Usar esta parte</button><button type="button" id="cropAll">Usar a foto inteira</button></div>
+  </form>
+</dialog>
+
 <!-- Visualizar documento -->
 <dialog id="vdlg" class="viewer">
   <div class="vhead"><span id="vCap"></span><a id="vDl" href="#">Baixar</a><button type="button" class="closeDlg">Fechar</button></div>

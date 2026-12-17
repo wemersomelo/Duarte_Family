@@ -38,7 +38,7 @@ async function setupData() {
 (async () => {
   const { sid, ids } = await setupData();
   // Microfone de mentira (o Chrome gera um apito), para testar o "Contar falando" sem ninguém falar.
-  const browser = await chromium.launch({ args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const context = await browser.newContext();
   await context.addCookies([{ name: 'sid', value: sid, domain: '127.0.0.1', path: '/' }]);
   // Voz de mentira: guarda o que o site mandou falar, em vez de falar de verdade.
@@ -1004,6 +1004,43 @@ async function setupData() {
   assert.equal(await fp.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('rascunho')).length), 0, 'sair apaga os rascunhos');
   await fresh.close();
 
+  // Foto de perfil: ao escolher, abre "Recortar a foto"; arrastar escolhe a parte que vai para o círculo.
+  // Foto 400x200: metade esquerda vermelha, direita azul. Arrastando para a direita, fica a parte vermelha.
+  const sharp = require('sharp');
+  const metade = await sharp({ create: { width: 200, height: 200, channels: 3, background: '#ff0000' } }).png().toBuffer();
+  const duas = await sharp({ create: { width: 400, height: 200, channels: 3, background: '#0000ff' } }).composite([{ input: metade, left: 0, top: 0 }]).png().toBuffer();
+  await page.goto(base + '/#' + encodeURIComponent(ids.wilsa));
+  await page.waitForSelector('#fig button[data-id]');
+  await page.waitForFunction(() => /Wilsa/.test(document.querySelector('#slip h3.person')?.textContent || ''));
+  await page.locator('#slip .avatar [data-profilephoto]').first().setInputFiles({ name: 'vo.png', mimeType: 'image/png', buffer: duas });
+  await page.waitForSelector('#cropdlg[open] #cropBox:not([hidden])');
+  const cb = await page.locator('#cropBox').boundingBox();
+  assert.ok(Math.abs(cb.width - cb.height) < 2, 'a moldura de recorte é quadrada');
+  await page.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2); await page.mouse.down();
+  await page.mouse.move(cb.x + cb.width * 1.5, cb.y + cb.height / 2, { steps: 5 }); await page.mouse.up();
+  await page.locator('#cropOk').click();
+  await page.waitForFunction(() => !document.querySelector('#cropdlg').open && document.querySelector('#slip .avatar img'));
+  const pessoa = async () => (await (await page.request.get(base + '/api/tree')).json()).people.find(p => p.id === ids.wilsa);
+  const fotoId = (await pessoa()).photoFileId;
+  const orig = await page.request.get(base + '/api/files/' + fotoId);
+  const meta = await sharp(await orig.body()).metadata();
+  assert.equal(meta.width, meta.height, 'a foto guardada é quadrada (recortada)');
+  const { data } = await sharp(await orig.body()).raw().toBuffer({ resolveWithObject: true });
+  assert.ok(data[0] > 200 && data[2] < 60, 'ficou a parte da esquerda (vermelha), que foi arrastada para o meio');
+  assert.equal((await pessoa()).photoPublic, false, 'sem escolher, a foto fica só para esta família');
+  // "Usar a foto inteira" manda a foto como veio, sem recortar.
+  await page.locator('#slip .avatar .pcam [data-profilephoto]').setInputFiles({ name: 'vo2.png', mimeType: 'image/png', buffer: duas });
+  await page.waitForSelector('#cropdlg[open] #cropBox:not([hidden])');
+  await page.locator('#cropform [name=pub][value="1"]').check();
+  await page.locator('#cropAll').click();
+  await page.waitForFunction(() => !document.querySelector('#cropdlg').open && !document.querySelector('#slip .avatar.busy'));
+  await page.waitForFunction(old => !document.querySelector('#slip .avatar img').src.includes(old), fotoId);
+  const nova = await pessoa();
+  assert.notEqual(nova.photoFileId, fotoId, 'trocou a foto');
+  const inteira = await page.request.get(base + '/api/files/' + nova.photoFileId);
+  assert.equal((await sharp(await inteira.body()).metadata()).width, 400, 'a foto inteira continua 400x200');
+  assert.equal(nova.photoPublic, true, 'escolheu pública');
+
   // Site sem e-mail configurado: "Esqueci a senha" continua lá e o pedido vai para o administrador
   const nomail = await browser.newContext();
   const np = await nomail.newPage();
@@ -1020,7 +1057,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), pergunta da semana, versões da família, outros apelidos, quem é esse na foto, cozinha e ditados, mapa dos lugares, livro para imprimir, blog de dicas (escrever, publicar, ler e ouvir), página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), pergunta da semana, versões da família, outros apelidos, quem é esse na foto, recortar a foto de perfil, cozinha e ditados, mapa dos lugares, livro para imprimir, blog de dicas (escrever, publicar, ler e ouvir), página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);

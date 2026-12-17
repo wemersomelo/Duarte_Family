@@ -472,17 +472,87 @@ function renderRecord() {
     + (P(p.fatherId) ? fold('tp', 'Tios paternos', uncles(p.fatherId)) : '') + (P(p.motherId) ? fold('tm', 'Tios maternos', uncles(p.motherId)) : '')
     + (P(p.fatherId) ? fold('pp', 'Primos do lado do pai', cousins(p.fatherId)) : '') + (P(p.motherId) ? fold('pm', 'Primos do lado da mãe', cousins(p.motherId)) : '');
 }
-document.addEventListener('change', async e => {
+// Foto de perfil: antes de enviar, abre a tela de recortar (arrastar e aumentar).
+// O recorte é feito no próprio aparelho (canvas) e só a parte escolhida vai ao servidor.
+const crop = { file: null, person: null, box: null, img: null, w: 0, h: 0, F: 0, base: 1, z: 1, x: 0, y: 0, ptrs: new Map(), pinch: null, ok: false };
+document.addEventListener('change', e => {
   const inp = e.target.closest('[data-profilephoto]'); if (!inp || !inp.files.length) return;
-  const photoPublic = confirm('Esta foto pode aparecer para outra família, se um dia descobrirem que é a mesma pessoa?\n\nOK = pública\nCancelar = só para esta família (dá para mudar depois)');
-  const fd = new FormData(); fd.append('files', inp.files[0]); fd.append('caption', 'Foto de perfil'); fd.append('doc', '0'); fd.append('profile', '1'); inp.value = '';
-  const box = inp.closest('.avatar'); if (box) box.classList.add('busy');
+  const file = inp.files[0]; inp.value = '';
+  openCrop(file, focus, inp.closest('.avatar'));
+});
+function openCrop(file, personId, box) {
+  Object.assign(crop, { file, person: personId, box, ok: false, z: 1, ptrs: new Map(), pinch: null });
+  const img = $('#cropImg'); crop.img = img;
+  $('#cropform').reset(); $('#cropErr').textContent = ''; $('#cropZoom').value = 1;
+  $('#cropBox').hidden = true; $('#cropZoomL').hidden = true; $('#cropOk').hidden = true; $('#cropHelp').textContent = 'Abrindo a foto...';
+  if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+  img.onload = () => {
+    crop.ok = true; crop.w = img.naturalWidth; crop.h = img.naturalHeight;
+    $('#cropBox').hidden = false; $('#cropZoomL').hidden = false; $('#cropOk').hidden = false;
+    $('#cropHelp').textContent = 'Arraste a foto com o dedo para pôr o rosto no meio do círculo. Para aumentar ou diminuir, use a barra embaixo.';
+    requestAnimationFrame(() => {
+      crop.F = $('#cropBox').clientWidth || 300; crop.base = Math.max(crop.F / crop.w, crop.F / crop.h);
+      img.style.width = crop.w + 'px'; img.style.height = crop.h + 'px';
+      const s = crop.base; crop.x = (crop.F - crop.w * s) / 2; crop.y = (crop.F - crop.h * s) / 2; cropDraw();
+    });
+  };
+  img.onerror = () => { crop.ok = false; $('#cropHelp').textContent = 'Esta foto não dá para recortar aqui (por exemplo, foto HEIC do iPhone). Toque em Usar a foto inteira.'; };
+  img.src = URL.createObjectURL(file);
+  $('#cropdlg').showModal();
+}
+function cropDraw() {
+  const s = crop.base * crop.z, F = crop.F;
+  crop.x = Math.min(0, Math.max(F - crop.w * s, crop.x)); crop.y = Math.min(0, Math.max(F - crop.h * s, crop.y));
+  crop.img.style.transform = `translate(${crop.x}px,${crop.y}px) scale(${s})`;
+}
+function cropZoomTo(z, cx = crop.F / 2, cy = crop.F / 2) {
+  z = Math.min(4, Math.max(1, z)); const s0 = crop.base * crop.z, s1 = crop.base * z;
+  crop.x = cx - (cx - crop.x) * s1 / s0; crop.y = cy - (cy - crop.y) * s1 / s0; crop.z = z; $('#cropZoom').value = z; cropDraw();
+}
+$('#cropZoom').addEventListener('input', e => cropZoomTo(+e.target.value));
+const cropBox = $('#cropBox');
+cropBox.addEventListener('pointerdown', e => { if (!crop.ok) return; cropBox.setPointerCapture(e.pointerId); crop.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); cropBox.classList.add('drag'); crop.pinch = null; });
+cropBox.addEventListener('pointermove', e => {
+  const old = crop.ptrs.get(e.pointerId); if (!old) return;
+  const cur = { x: e.clientX, y: e.clientY };
+  if (crop.ptrs.size === 1) { crop.x += cur.x - old.x; crop.y += cur.y - old.y; crop.ptrs.set(e.pointerId, cur); cropDraw(); return; }
+  crop.ptrs.set(e.pointerId, cur);
+  const [a, b] = [...crop.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = cropBox.getBoundingClientRect();
+  if (crop.pinch) cropZoomTo(crop.pinch.z * d / crop.pinch.d, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+  else crop.pinch = { d: d || 1, z: crop.z };
+});
+const cropUp = e => { crop.ptrs.delete(e.pointerId); crop.pinch = null; if (!crop.ptrs.size) cropBox.classList.remove('drag'); };
+cropBox.addEventListener('pointerup', cropUp); cropBox.addEventListener('pointercancel', cropUp);
+cropBox.addEventListener('wheel', e => { if (!crop.ok) return; e.preventDefault(); const r = cropBox.getBoundingClientRect(); cropZoomTo(crop.z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+cropBox.addEventListener('keydown', e => {
+  const k = { ArrowLeft: [10, 0], ArrowRight: [-10, 0], ArrowUp: [0, 10], ArrowDown: [0, -10] }[e.key]; if (!k || !crop.ok) return;
+  e.preventDefault(); crop.x += k[0]; crop.y += k[1]; cropDraw();
+});
+cropBox.tabIndex = 0; cropBox.setAttribute('aria-label', 'Foto para recortar. Use as setas para mover.');
+function cropBlob() {
+  const s = crop.base * crop.z, sw = crop.F / s, out = Math.round(Math.min(1200, Math.max(200, sw)));
+  const c = document.createElement('canvas'); c.width = out; c.height = out;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(crop.img, -crop.x / s, -crop.y / s, sw, sw, 0, 0, out, out);
+  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
+}
+async function sendProfilePhoto(blob, name) {
+  const photoPublic = $('#cropform').elements.pub.value === '1', box = crop.box, personId = crop.person;
+  const fd = new FormData(); fd.append('files', blob, name); fd.append('caption', 'Foto de perfil'); fd.append('doc', '0'); fd.append('profile', '1');
+  $('#cropdlg').close(); if (box) box.classList.add('busy');
   try {
-    const r = await api(`/api/people/${encodeURIComponent(focus)}/files`, { method: 'POST', body: fd });
-    if (r.ids && r.ids[0]) await api(`/api/people/${encodeURIComponent(focus)}/photo`, { method: 'PUT', body: { fileId: r.ids[0], photoPublic } });
+    const r = await api(`/api/people/${encodeURIComponent(personId)}/files`, { method: 'POST', body: fd });
+    if (r.ids && r.ids[0]) await api(`/api/people/${encodeURIComponent(personId)}/photo`, { method: 'PUT', body: { fileId: r.ids[0], photoPublic } });
     await load();
   } catch (err) { alertStatus(err); if (box) box.classList.remove('busy'); }
+}
+$('#cropOk').addEventListener('click', async () => {
+  if (!crop.ok) return;
+  const blob = await cropBlob().catch(() => null);
+  if (!blob) { $('#cropErr').textContent = 'Não foi possível recortar. Toque em Usar a foto inteira.'; return; }
+  sendProfilePhoto(blob, String(crop.file.name || 'foto').replace(/\.[^.]*$/, '') + '.jpg');
 });
+$('#cropAll').addEventListener('click', () => sendProfilePhoto(crop.file, crop.file.name || 'foto'));
 document.addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('kfold')) d.open ? kinOpen.add(d.dataset.k) : kinOpen.delete(d.dataset.k); }, true);
 document.addEventListener('click', async e => {
   const g = e.target.closest('[data-go]'); if (g) { closeAll(); go(g.dataset.go); return; }
@@ -1500,6 +1570,7 @@ function sayText(key, btn) {
     'dlg:form': () => `${$('#formTitle').textContent}. Aqui você cadastra ou corrige uma pessoa. Escreva o nome completo. As datas e os lugares, só se souber. Depois toque em Salvar.`,
     'dlg:note': () => `${$('#nTitle').textContent}. ${$('#nHelp').textContent} Se não quiser escrever, toque no microfone do teclado do celular e fale.${canWrite() && canRecord() ? ' Ou toque em Gravar falando.' : ''} Depois toque em Salvar.`,
     'dlg:link': () => 'Aqui você guarda o link de um vídeo ou de uma página sobre esta pessoa, por exemplo do YouTube ou do WhatsApp. Cole o link e toque em Salvar.',
+    'dlg:recorte': () => 'Aqui você escolhe a parte da foto que vai aparecer no círculo. Arraste a foto com o dedo para pôr o rosto no meio. Para aumentar, use a barra embaixo da foto. Depois escolha quem pode ver e toque em Usar esta parte. Se não quiser recortar, toque em Usar a foto inteira.',
     'dlg:files': () => 'Aqui você manda fotos e documentos desta pessoa. Toque em escolher arquivos e escolha as fotos no celular. Documentos, como certidões e carteiras, só o administrador vê. Depois toque em Enviar.',
     'dlg:env': () => 'Aqui você coloca na árvore uma conversa com um parente. Se não quiser escrever, toque em Gravar falando e conte tudo falando.',
     pergunta: () => pergunta ? `Pergunta da semana. ${pergunta.pergunta} ${pergunta.sobre || ''} ${$('#pgDet').open ? '' : 'Para participar, toque em Pergunta da semana para abrir. '}${pergunta.tipo === 'lembranca' ? 'Se você lembra, toque em Eu lembro, vou contar' : 'Se você sabe, toque em Eu sei, vou contar'}${canWrite() && canRecord() ? ', ou em Contar falando' : ''}. ${pergunta.tipo === 'lembranca' ? 'Se não lembra, toque em Não lembro, fechar' : 'Se não sabe, toque em Não sei, fechar'}: ela some até a semana que vem.` : '',
