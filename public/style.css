@@ -610,11 +610,11 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bcard{background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
 .bcover{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--soft)}
 .bcardtxt{padding:16px 18px;display:flex;flex-direction:column;flex:1}
-.bcardtxt h2{font-size:21px;line-height:1.25;margin:0 0 4px}
-.bcardtxt h2 a{color:var(--ink);text-decoration:none}
-.bcardtxt h2 a:hover{text-decoration:underline}
+.bcardtxt :is(h2,h3){font-size:21px;line-height:1.25;margin:0 0 4px}
+.bcardtxt :is(h2,h3) a{color:var(--ink);text-decoration:none}
+.bcardtxt :is(h2,h3) a:hover{text-decoration:underline}
 .bcardtxt p{margin:6px 0;color:var(--mute)}
-.bmore{margin-top:auto!important;padding-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bmore{margin-top:auto!important;padding-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .bmore a{color:var(--ink-blue);font-weight:600}
 .bdate{font-size:14px;color:var(--mute)}
 .bnone{text-align:center;color:var(--mute);margin:24px 0 36px}
@@ -623,6 +623,30 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bback a{color:var(--ink-blue)}
 .bpost .sayrow{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:15px;margin:4px 0 16px}
 .bpost .sayrow .say{margin:0}
+/* Ouvir no blog: botão com o nome (Ouvir, Pausar, Continuar) e uma linha que diz o que está acontecendo */
+.say.saycomtexto{width:auto;border-radius:999px;padding:0 14px 0 10px;gap:6px;min-height:40px;height:auto;font-size:15px;font-weight:600;margin:0}
+.say.saying::before{-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='5' width='4' height='14' rx='1'/%3E%3Crect x='14' y='5' width='4' height='14' rx='1'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='5' width='4' height='14' rx='1'/%3E%3Crect x='14' y='5' width='4' height='14' rx='1'/%3E%3C/svg%3E") center/contain no-repeat}
+.say.saypausado{border-color:var(--accent)}
+.saystatus{font-size:14px;color:var(--mute)}
+.saystatus:empty{display:none}
+.saystatus.sayerro{color:var(--danger)}
+.saystatus .link{font-size:14px;font-weight:600}
+.bmore .saystatus{flex-basis:100%;text-align:right}
+.bhead .saystatus{margin:0 0 8px}
+.bpost .sayrow{flex-wrap:wrap}
+/* Página do blog: "Comece por aqui" e seções pelo que o leitor quer fazer */
+.bsecnav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:4px 0 20px;font-size:15px}
+.bsecnav span{color:var(--mute)}
+.bsecnav a{color:var(--ink-blue);font-weight:600;border:1px solid var(--line);border-radius:999px;padding:4px 12px;background:var(--paper)}
+.bdestaque{margin:0 0 28px}
+.bkicker{text-transform:uppercase;letter-spacing:.08em;font-size:13px;font-weight:700;color:var(--accent);margin:0 0 8px}
+.bcardbig{border-color:var(--accent)}
+@media (min-width:760px){.bcardbig{flex-direction:row}.bcardbig>a{flex:0 0 46%}.bcardbig .bcover{height:100%;aspect-ratio:auto;min-height:260px}.bcardbig h2{font-size:26px}}
+.bsecao{margin:8px 0 12px;scroll-margin-top:16px}
+.bsecao>h2{font-size:clamp(22px,3.4vw,28px);margin:0 0 2px}
+.bsecsub{color:var(--mute);margin:0 0 4px}
+.bnovo{display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:var(--accent);color:var(--paper);font-size:12px;font-weight:700}
+.bdestchk{display:flex;gap:8px;align-items:flex-start;margin:-4px 0 14px;font-size:15px}
 .bcoverbig{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;border-radius:12px;margin:8px 0 18px;background:var(--soft)}
 .bsummary{font-size:19px;color:var(--mute);line-height:1.6}
 .btext{font-size:18px;line-height:1.75}

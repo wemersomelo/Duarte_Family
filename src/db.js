@@ -336,6 +336,9 @@ function openDb(file) {
   if (!cols('blog_comentarios').includes('denuncias')) db.exec(`ALTER TABLE blog_comentarios ADD COLUMN denuncias INTEGER NOT NULL DEFAULT 0`);
   if (!cols('blog_comentarios').includes('motivo')) db.exec(`ALTER TABLE blog_comentarios ADD COLUMN motivo TEXT DEFAULT ''`);
   if (!cols('blog_posts').includes('cover_hint')) db.exec(`ALTER TABLE blog_posts ADD COLUMN cover_hint TEXT DEFAULT ''`);
+  // Página do blog organizada pelo que o leitor quer fazer (seção) e um texto de destaque no topo ("Comece por aqui").
+  if (!cols('blog_posts').includes('secao')) db.exec(`ALTER TABLE blog_posts ADD COLUMN secao TEXT DEFAULT ''`);
+  if (!cols('blog_posts').includes('destaque')) db.exec(`ALTER TABLE blog_posts ADD COLUMN destaque INTEGER DEFAULT 0`);
   db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
   return db;
 }

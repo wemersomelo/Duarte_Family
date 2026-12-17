@@ -32,6 +32,22 @@ const normal = t => ' ' + String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '
 const suspeita = t => { const n = normal(t); return SUSPEITAS.some(w => n.includes(' ' + w + ' ')); };
 const semPorta = h => String(h || '').toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
 const BLOG_HOST = () => semPorta(process.env.BLOG_HOST);
+// Seções da página do blog, pelo que o leitor quer fazer (ideia de dez/2026). A ordem aqui é a ordem na página.
+const SECOES = [
+  { id: 'comecar', titulo: 'Começar a árvore e conversar com a família', sub: 'Por onde começar e o que perguntar aos mais velhos.' },
+  { id: 'sobrenomes', titulo: 'Entender os sobrenomes', sub: 'De onde vêm os nomes da família e por que eles mudam.' },
+  { id: 'documentos', titulo: 'Encontrar documentos', sub: 'Cartório, igreja, arquivos e jornais: onde fica cada papel.' },
+  { id: 'origens', titulo: 'Origens da família', sub: 'Antepassados africanos, indígenas e de outros países.' },
+  { id: 'memoria', titulo: 'Guardar a memória', sub: 'Histórias e lembranças de quem veio antes.' }
+];
+// Seção dos textos que já estavam no ar, pelo começo do endereço (só quando a seção está vazia).
+const SECAO_PADRAO = {
+  comecar: ['o-que-perguntar-aos-avos', 'como-fazer-a-arvore-genealogica'],
+  sobrenomes: ['origem-dos-sobrenomes', 'por-que-os-irmaos-do-seu-bisavo'],
+  documentos: ['onde-encontrar-documentos', 'quando-o-sobrenome-some', 'antepassado-portugues', 'alem-do-cartorio'],
+  origens: ['como-encontrar-antepassados-escravizados'],
+  memoria: ['oce-e-fi-dequem']
+};
 const secure = () => process.env.COOKIE_SECURE === '1';
 const proto = req => secure() ? 'https' : req.protocol;
 const porta = req => secure() ? '' : ((String(req.headers.host || '').match(/:\d+$/) || [''])[0]); // no PC: a mesma porta (3001)
@@ -135,7 +151,9 @@ ${body}
 </body>
 </html>`;
   }
+  // Ouvir em voz alta. Com texto: o rótulo do botão muda (Pausar, Continuar) e a linha ao lado diz o que está acontecendo.
   const sayBtn = rotulo => `<button type="button" class="say" data-blogsay aria-label="${esc(rotulo)}"></button>`;
+  const sayTexto = (rotulo, extra = '') => `<button type="button" class="say saycomtexto" data-blogsay${extra}><span class="saytxt">${esc(rotulo)}</span></button><span class="saystatus" role="status" aria-live="polite"></span>`;
 
   // Enquadramento da capa escolhido ao escrever (arrastando a foto): o corte guarda esse ponto.
   const posicao = p => { const f = foco(p.cover_focus); return f ? ` style="object-position:${f.replace(' ', '% ')}%"` : ''; };
@@ -203,20 +221,33 @@ ${(() => {
     return `<aside class="bautor" aria-label="Sobre o autor">${foto ? `<img src="${foto}" alt="${esc(a.nome)}" loading="lazy">` : ''}<div><p class="bautorkicker">Sobre o autor</p><h2>${esc(a.nome)}</h2>${a.sobre ? a.sobre.split(/\n+/).map(x => `<p>${esc(x)}</p>`).join('') : ''}</div></aside>`;
   }
   app.get(['/blog', '/blog/'], (req, res) => {
-    const posts = db.prepare("SELECT slug,title,summary,cover,cover_focus,published_at FROM blog_posts WHERE status='publicado' ORDER BY published_at DESC").all();
-    const lista = posts.length ? `<div class="bposts">${posts.map(p => `<article class="bcard">
+    const posts = db.prepare("SELECT slug,title,summary,cover,cover_focus,published_at,secao,destaque FROM blog_posts WHERE status='publicado' ORDER BY published_at DESC").all();
+    const novo = p => p.published_at && Date.now() - Date.parse(p.published_at) < 7 * 864e5 ? ' <span class="bnovo">Novo</span>' : '';
+    const cartao = (p, h = 'h2', cls = '') => `<article class="bcard${cls}">
   ${p.cover ? `<a href="${L(req)}/${esc(p.slug)}" tabindex="-1" aria-hidden="true"><img class="bcover" src="${miniUrl(p.cover)}" alt="" loading="lazy"${posicao(p)}></a>` : ''}
   <div class="bcardtxt">
-    <h2><a href="${L(req)}/${esc(p.slug)}">${esc(p.title)}</a></h2>
-    <p class="bdate">${esc(dataBR(p.published_at))}</p>
+    <${h}><a href="${L(req)}/${esc(p.slug)}">${esc(p.title)}</a></${h}>
+    <p class="bdate">${esc(dataBR(p.published_at))}${novo(p)}</p>
     ${p.summary ? `<p>${esc(p.summary)}</p>` : ''}
-    <p class="bmore"><a href="${L(req)}/${esc(p.slug)}">Ler o texto</a> ${sayBtn('Ouvir o resumo')}</p>
+    <p class="bmore"><a href="${L(req)}/${esc(p.slug)}">Ler o texto</a> ${sayTexto('Ouvir o resumo')}</p>
   </div>
-</article>`).join('\n')}</div>` : '<p class="bnone">Os primeiros textos estão sendo escritos. Volte daqui a pouco.</p>';
+</article>`;
+    // Ponto de partida no topo; o resto agrupado pelo que o leitor quer fazer (seções). Sem seções, a lista simples.
+    const dest = posts.find(p => p.destaque), resto = posts.filter(p => p !== dest);
+    const grupos = SECOES.map(sc => ({ ...sc, ps: resto.filter(p => p.secao === sc.id) })).filter(g => g.ps.length);
+    const outros = resto.filter(p => !SECOES.some(sc => sc.id === p.secao));
+    if (grupos.length && outros.length) grupos.push({ id: 'outros', titulo: 'Outros textos', sub: '', ps: outros });
+    const destaque = dest ? `<section class="bdestaque" aria-label="Comece por aqui"><p class="bkicker">Comece por aqui</p>${cartao(dest, 'h2', ' bcardbig')}</section>` : '';
+    const lista = !posts.length ? '<p class="bnone">Os primeiros textos estão sendo escritos. Volte daqui a pouco.</p>'
+      : grupos.length ? `${grupos.length > 1 ? `<nav class="bsecnav" aria-label="Assuntos do blog"><span>Assuntos:</span> ${grupos.map(g => `<a href="#${g.id}">${esc(g.titulo)}</a>`).join(' ')}</nav>` : ''}
+${destaque}
+${grupos.map(g => `<section class="bsecao" id="${g.id}" aria-labelledby="t-${g.id}"><h2 id="t-${g.id}">${esc(g.titulo)}</h2>${g.sub ? `<p class="bsecsub">${esc(g.sub)}</p>` : ''}<div class="bposts">${g.ps.map(p => cartao(p, 'h3')).join('\n')}</div></section>`).join('\n')}`
+      : `${destaque}${resto.length ? `<div class="bposts">${resto.map(p => cartao(p)).join('\n')}</div>` : ''}`;
     publico(res).type('html').send(pagina({
       req, title: 'Blog do Dequem · Dicas de genealogia', canonical: '',
       desc: 'Do “ocê é fi dequem?” à árvore da família: dicas, documentos e histórias para encontrar seus antepassados e guardar a memória de quem veio antes.',
-      body: `<section class="bhead"><h1>Blog do Dequem ${sayBtn('Ouvir')}</h1>
+      body: `<section class="bhead"><h1>Blog do Dequem ${sayBtn('Ouvir a apresentação')}</h1>
+<p class="saystatus" role="status" aria-live="polite"></p>
 <p class="lplead">Do “ocê é fi dequem?” à árvore da família: dicas, documentos e histórias para encontrar seus antepassados e guardar a memória de quem veio antes.</p></section>
 ${lista}
 <section class="lpstory bcta"><h2>Comece a árvore da sua família</h2><p>O Dequem guarda as prosas dos mais velhos numa árvore da família, com fotos e lembranças. Cada família tem o seu livro, fechado.</p><p><a class="btn primary lpcta" href="${M(req)}/#pedir">Quero a árvore da minha família</a></p></section>`
@@ -317,7 +348,7 @@ ${rascunho ? `<p class="bdraft">Rascunho: só você vê esta página. <a href="/
 <p class="bback"><a href="${lista(req)}">‹ Voltar ao blog</a></p>
 <h1>${esc(p.title)}</h1>
 <p class="bdate">${autor}${esc(dataBR(p.published_at || p.updated_at || p.created_at))} · ${T.minutos(p.body)} min de leitura</p>
-<p class="sayrow"><button type="button" class="say" data-blogsay="texto" aria-label="Ouvir o texto"></button> <span>Ouvir o texto</span></p>
+<p class="sayrow">${sayTexto('Ouvir o texto', '="texto"')}</p>
 ${p.cover ? `<img class="bcoverbig" src="${imgUrl(p.cover)}" alt=""${posicao(p)}>` : ''}
 ${p.summary ? `<p class="bsummary">${esc(p.summary)}</p>` : ''}
 <div class="btext">
@@ -368,7 +399,9 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     body: String(b.body || '').slice(0, 100000),
     cover: /^[a-f0-9]{16}$/.test(String(b.cover || '')) ? String(b.cover) : '',
     coverFocus: foco(b.coverFocus),
-    coverHint: String(b.coverHint || '').replace(/\s+/g, ' ').trim().slice(0, 300) // capa sugerida, em palavras
+    coverHint: String(b.coverHint || '').replace(/\s+/g, ' ').trim().slice(0, 300), // capa sugerida, em palavras
+    secao: SECOES.some(sc => sc.id === b.secao) || b.secao === 'outros' ? b.secao : '',
+    destaque: b.destaque ? 1 : 0
   });
   // Endereço do texto a partir do título. Texto apagado não segura o endereço: ele passa para "endereço-ID".
   // Ao publicar, também o rascunho (por exemplo, uma cópia antiga do mesmo texto) cede o endereço. Só um texto
@@ -441,17 +474,27 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
       console.log(`blog: ${feitas} trecho(s) revisto(s) em ${slug}`);
     }
   }
-  const saida = p => ({ id: p.id, slug: p.slug, title: p.title, summary: p.summary, body: p.body, cover: p.cover, coverHint: p.cover_hint || '', coverFocus: p.cover_focus || '', status: p.status, createdAt: p.created_at, updatedAt: p.updated_at, publishedAt: p.published_at });
+  // Seções da página do blog: textos sem seção escolhida ganham a do assunto (pelo endereço); o ponto de partida
+  // ("Comece por aqui") começa com "O que perguntar aos avós", escolha do Leo (dez/2026). Depois, quem escreve troca.
+  const destacar = id => db.transaction(() => { db.prepare('UPDATE blog_posts SET destaque=0 WHERE destaque=1 AND id<>?').run(id); db.prepare('UPDATE blog_posts SET destaque=1 WHERE id=?').run(id); })();
+  const secaoPadrao = slug => { for (const [id, ini] of Object.entries(SECAO_PADRAO)) if (ini.some(x => slug.startsWith(x))) return id; return ''; };
+  for (const p of db.prepare("SELECT id,slug FROM blog_posts WHERE COALESCE(secao,'')=''").all()) { const sc = secaoPadrao(p.slug); if (sc) db.prepare('UPDATE blog_posts SET secao=? WHERE id=?').run(sc, p.id); }
+  if (!db.prepare("SELECT 1 FROM settings WHERE key='blog:destaque-inicial'").get()) {
+    const av = db.prepare("SELECT id FROM blog_posts WHERE slug LIKE 'o-que-perguntar-aos-avos%' AND status='publicado' ORDER BY id LIMIT 1").get();
+    if (av) { if (!db.prepare('SELECT 1 FROM blog_posts WHERE destaque=1').get()) destacar(av.id); db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('blog:destaque-inicial','1')").run(); }
+  }
+  const saida = p => ({ id: p.id, slug: p.slug, title: p.title, summary: p.summary, body: p.body, cover: p.cover, coverHint: p.cover_hint || '', coverFocus: p.cover_focus || '', secao: p.secao || '', destaque: !!p.destaque, status: p.status, createdAt: p.created_at, updatedAt: p.updated_at, publishedAt: p.published_at });
 
   app.get('/api/blog/posts', needAdmin, (req, res) => {
-    res.json({ posts: db.prepare("SELECT * FROM blog_posts WHERE status<>'apagado' ORDER BY COALESCE(updated_at, created_at) DESC").all().map(saida) });
+    res.json({ posts: db.prepare("SELECT * FROM blog_posts WHERE status<>'apagado' ORDER BY COALESCE(updated_at, created_at) DESC").all().map(saida), secoes: SECOES });
   });
   app.post('/api/blog/posts', needAdmin, (req, res) => {
     const c = campos(req.body || {});
     if (!c.title) return res.status(400).json({ error: 'Escreva o título.' });
     const t = now();
-    const id = db.prepare('INSERT INTO blog_posts(slug,title,summary,body,cover,cover_focus,cover_hint,status,author_id,author_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(slugLivre(c.title), c.title, c.summary, c.body, c.cover, c.coverFocus, c.coverHint, 'rascunho', req.user.id, req.user.name, t, t).lastInsertRowid;
+    const id = db.prepare('INSERT INTO blog_posts(slug,title,summary,body,cover,cover_focus,cover_hint,secao,status,author_id,author_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(slugLivre(c.title), c.title, c.summary, c.body, c.cover, c.coverFocus, c.coverHint, c.secao, 'rascunho', req.user.id, req.user.name, t, t).lastInsertRowid;
+    if (c.destaque) destacar(id);
     log(req, 'escreveu texto do blog', 'blog ' + id, { titulo: c.title });
     res.json({ post: saida(db.prepare('SELECT * FROM blog_posts WHERE id=?').get(id)) });
   });
@@ -462,7 +505,8 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
     if (!c.title) return res.status(400).json({ error: 'Escreva o título.' });
     // O endereço só muda enquanto é rascunho: depois de publicado, links já compartilhados continuam valendo.
     const slug = p.status === 'publicado' ? p.slug : slugLivre(c.title, p.id);
-    db.prepare('UPDATE blog_posts SET slug=?,title=?,summary=?,body=?,cover=?,cover_focus=?,cover_hint=?,updated_at=? WHERE id=?').run(slug, c.title, c.summary, c.body, c.cover, c.coverFocus, c.coverHint, now(), p.id);
+    db.prepare('UPDATE blog_posts SET slug=?,title=?,summary=?,body=?,cover=?,cover_focus=?,cover_hint=?,secao=?,updated_at=? WHERE id=?').run(slug, c.title, c.summary, c.body, c.cover, c.coverFocus, c.coverHint, c.secao, now(), p.id);
+    if (c.destaque) destacar(p.id); else if (p.destaque) db.prepare('UPDATE blog_posts SET destaque=0 WHERE id=?').run(p.id);
     res.json({ post: saida(acha(p.id)) });
   });
   app.post('/api/blog/posts/:id/:acao(publicar|tirar|apagar)', needAdmin, (req, res) => {
@@ -479,6 +523,7 @@ ${[item(BLOG_HOST() ? '/' : '', posts[0] && (posts[0].updated_at || posts[0].pub
       if (p.status !== 'publicado' && slug !== quer && slug.startsWith(quer + '-')) { slug = slugLivre(p.title, p.id, true); if (slug !== quer) slug = p.slug; }
       if (slug !== p.slug && p.published_at) guardaAntigo(p.slug, p.id);
       db.prepare("UPDATE blog_posts SET status='publicado', slug=?, published_at=COALESCE(published_at, ?), updated_at=? WHERE id=?").run(slug, now(), now(), p.id);
+      if (!p.secao && secaoPadrao(slug)) db.prepare('UPDATE blog_posts SET secao=? WHERE id=?').run(secaoPadrao(slug), p.id);
     }
     if (acao === 'tirar') db.prepare("UPDATE blog_posts SET status='rascunho', updated_at=? WHERE id=?").run(now(), p.id);
     // Apagar: some do site e da lista, mas fica guardado no banco.

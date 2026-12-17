@@ -197,6 +197,34 @@ function client() {
   assert.doesNotMatch(r.data, /<script>alert/);
   assert.doesNotMatch(r.data, /Rascunho/);
   assert.match((await anon('GET', '/sitemap.xml')).data, /<loc>http:\/\/127\.0\.0\.1:\d+\/blog\/como-comecar-a-arvore-da-familia<\/loc>/);
+  // Página do blog: "Comece por aqui" no topo (um texto só) e seções pelo que o leitor quer fazer.
+  {
+    const dbx = require('../server').db, base0 = dbx.prepare('SELECT title,summary,body,cover,cover_focus AS coverFocus FROM blog_posts WHERE id=?').get(post.id);
+    let q = await admin('PUT', '/api/blog/posts/' + post.id, { ...base0, secao: 'documentos' });
+    assert.equal(q.data.post.secao, 'documentos');
+    assert.equal((await admin('PUT', '/api/blog/posts/' + post.id, { ...base0, secao: 'invencao' })).data.post.secao, '', 'só seções conhecidas');
+    await admin('PUT', '/api/blog/posts/' + post.id, { ...base0, secao: 'documentos' });
+    assert.ok((await admin('GET', '/api/blog/posts')).data.secoes.some(x => x.id === 'comecar'), 'o editor recebe a lista de seções');
+    const av = (await admin('POST', '/api/blog/posts', { title: 'O que perguntar aos avós hoje', summary: 'Perguntas boas.', body: 'Pergunte o apelido.' })).data.post;
+    q = await admin('POST', `/api/blog/posts/${av.id}/publicar`);
+    assert.equal(q.data.post.secao, 'comecar', 'texto novo de um assunto conhecido ganha a seção ao publicar');
+    q = await admin('PUT', '/api/blog/posts/' + av.id, { title: av.title, summary: av.summary, body: av.body, secao: 'comecar', destaque: true });
+    assert.equal(q.data.post.destaque, true);
+    let pg = (await anon('GET', '/blog')).data;
+    assert.match(pg, /<section class="bdestaque"[^>]*><p class="bkicker">Comece por aqui<\/p><article class="bcard bcardbig">[\s\S]*?O que perguntar aos avós hoje/, 'ponto de partida no topo');
+    assert.match(pg, /<section class="bsecao" id="documentos"[^>]*><h2 id="t-documentos">Encontrar documentos<\/h2>[\s\S]*?<h3><a href="\/blog\/como-comecar-a-arvore-da-familia">/, 'seção pelo que o leitor quer fazer');
+    assert.ok(pg.indexOf('bdestaque') < pg.indexOf('id="documentos"'));
+    assert.equal((pg.match(/O que perguntar aos avós hoje<\/a>/g) || []).length, 1, 'o destaque não se repete na seção');
+    assert.match(pg, /<span class="bnovo">Novo<\/span>/, 'texto recente marcado como novo');
+    assert.match(pg, /class="say saycomtexto" data-blogsay><span class="saytxt">Ouvir o resumo<\/span><\/button><span class="saystatus" role="status"/, 'ouvir o resumo com nome e linha de estado');
+    await admin('PUT', '/api/blog/posts/' + post.id, { ...base0, secao: 'documentos', destaque: true });
+    assert.deepEqual(dbx.prepare('SELECT id FROM blog_posts WHERE destaque=1').all().map(x => x.id), [post.id], 'só um ponto de partida por vez');
+    // Volta como estava, para o resto do teste.
+    await admin('POST', `/api/blog/posts/${av.id}/apagar`);
+    dbx.prepare("UPDATE blog_posts SET secao='', destaque=0 WHERE id=?").run(post.id);
+    pg = (await anon('GET', '/blog')).data;
+    assert.doesNotMatch(pg, /bsecao|bdestaque/, 'sem seções, a lista simples');
+  }
 
   // Depois de publicado, o endereço não muda (links já compartilhados continuam valendo).
   r = await admin('PUT', '/api/blog/posts/' + post.id, { ...novo, title: 'Título novo' });

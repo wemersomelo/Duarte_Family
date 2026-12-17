@@ -46,7 +46,17 @@
       await carregar();
     } catch (err) { erro(err); await carregar(); }
   }
-  async function carregar() { posts = (await api('/api/blog/posts')).posts; lista(); }
+  async function carregar() {
+    const r = await api('/api/blog/posts'); posts = r.posts;
+    // Seções da página do blog (vêm do servidor): preenche a lista uma vez, mantendo a escolha atual.
+    const sel = f.elements.secao;
+    if (r.secoes && sel.options.length < 2) {
+      const v = sel.value;
+      for (const sc of [...r.secoes, { id: 'outros', titulo: 'Outros textos' }]) sel.add(new Option(sc.titulo, sc.id));
+      sel.value = v;
+    }
+    lista();
+  }
 
   // Enquadramento da capa: "x y" em porcentagem; vazio é o meio.
   const xy = () => { const m = foco.match(/^(\d+) (\d+)$/); return m ? [+m[1], +m[2]] : [50, 50]; };
@@ -75,7 +85,7 @@
   function abrir(p) {
     if (mudou && !confirm('Você tem mudanças não salvas. Sair mesmo assim?')) return;
     atual = p || null; cover = p ? p.cover : ''; foco = p ? p.coverFocus || '' : ''; capaDica = p ? p.coverHint || '' : '';
-    f.elements.title.value = p ? p.title : ''; f.elements.summary.value = p ? p.summary : ''; body.value = p ? p.body : ''; mostraNoVisual();
+    f.elements.title.value = p ? p.title : ''; f.elements.summary.value = p ? p.summary : ''; f.elements.secao.value = p ? p.secao || '' : ''; f.elements.destaque.checked = !!(p && p.destaque); body.value = p ? p.body : ''; mostraNoVisual();
     f.hidden = false; $('#bErr').textContent = ''; $('#bPrev').hidden = true; mudou = false;
     mostraCapa(); estado(); lista(); contar(); previa(); clearTimeout(timer); $('#bAuto').textContent = '';
     history.replaceState(null, '', p ? '#' + p.id : location.pathname);
@@ -83,7 +93,7 @@
   }
   async function salvar() {
     $('#bErr').textContent = '';
-    const dados = { title: f.elements.title.value, summary: f.elements.summary.value, body: body.value, cover, coverFocus: foco, coverHint: capaDica };
+    const dados = { title: f.elements.title.value, summary: f.elements.summary.value, body: body.value, cover, coverFocus: foco, coverHint: capaDica, secao: f.elements.secao.value, destaque: f.elements.destaque.checked };
     if (!dados.title.trim()) { $('#bErr').textContent = 'Escreva o título.'; f.elements.title.focus(); throw new Error('sem título'); }
     const r = atual ? await api('/api/blog/posts/' + atual.id, { method: 'PUT', body: dados }) : await api('/api/blog/posts', { method: 'POST', body: dados });
     atual = r.post; mudou = false; await carregar(); estado(); history.replaceState(null, '', '#' + atual.id);
