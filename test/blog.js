@@ -284,6 +284,8 @@ function client() {
     assert.match(h.data, /href="mailto:[^"?]+@[^"?]+\?subject=Parceria%20no%20blog%20do%20Dequem"/, 'e-mail de contato');
     assert.match(h.data, /marcado como patrocinado/);
     assert.match((await anon('GET', '/blog')).data, /<a href="\/blog\/parcerias">Parcerias<\/a>/, 'no rodapé');
+    assert.match((await anon('GET', '/blog')).data, /href="https:\/\/www\.facebook\.com\/Dequem\.com\.br"[^>]*>Facebook<\/a>/, 'Facebook no rodapé do blog');
+    assert.match((await anon('GET', '/blog')).data, /href="https:\/\/www\.instagram\.com\/dequem\.com\.br\/"[^>]*>Instagram<\/a>/, 'Instagram no rodapé do blog');
     assert.match((await anon('GET', '/sitemap.xml')).data, /\/parcerias<\/loc>/);
   }
   // Revisões (src/blog-revisoes.json): o texto publicado com os trechos antigos recebe os novos ao iniciar; fotos ficam; uma vez só.

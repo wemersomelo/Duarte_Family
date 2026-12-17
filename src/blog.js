@@ -143,6 +143,8 @@ ${body}
       <a href="${lista(req)}">Blog</a>
       <a href="${L(req)}/parcerias">Parcerias</a>
       <a href="${M(req)}/termos">Termos e privacidade</a>
+      <a href="https://www.facebook.com/Dequem.com.br" target="_blank" rel="me noopener">Facebook</a>
+      <a href="https://www.instagram.com/dequem.com.br/" target="_blank" rel="me noopener">Instagram</a>
       <button type="button" class="link" data-cookies hidden>Cookies</button>
       <button type="button" class="link" data-themebtn>Tema</button>
     </nav>

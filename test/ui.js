@@ -883,6 +883,9 @@ async function setupData() {
   assert.equal(await lp.locator('.lpcard').count(), 3, 'três cartões');
   assert.ok(await lp.locator('#historia h2').isVisible(), 'seção da história aparece');
   assert.ok(await lp.locator('.lpfooter').isVisible(), 'rodapé aparece');
+  // Redes do Dequem no rodapé (pedido do Leo, dez/2026), abrindo em outra aba.
+  assert.equal(await lp.locator('.lpfooter a[href="https://www.facebook.com/Dequem.com.br"][target="_blank"]').count(), 1, 'Facebook no rodapé');
+  assert.equal(await lp.locator('.lpfooter a[href="https://www.instagram.com/dequem.com.br/"][target="_blank"]').count(), 1, 'Instagram no rodapé');
   const tops = await lp.locator('.lpcard').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
   assert.equal(new Set(tops).size, 1, 'no computador os cartões ficam na mesma linha: ' + tops);
   // No computador comum (1366x768, zoom 100%), a página de entrada mostra até o crédito das frases sem rolar,
