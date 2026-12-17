@@ -182,15 +182,8 @@ label.pphoto.empty{cursor:pointer}
 .card.td.main .nm{font-size:21px;line-height:24px}
 .card.td.main .av{width:40px;height:40px}
 .card.td.empty{display:grid}
-/* Foto ao lado do nome (escolha do Leo, dez/2026): foto pequena à esquerda, nome e datas à direita; nada cortado. */
+/* Foto em cima do nome (escolha do Leo, 17/12/2026); o texto embaixo, inteiro (a fileira cresce, ver drawChart). */
 .card.td .tx{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;min-width:0}
-.card.td.comfoto{flex-direction:row;justify-content:flex-start;text-align:left;gap:8px;padding-left:8px}
-.card.td.comfoto .tx{align-items:flex-start;flex:1;width:auto}
-.card.td.comfoto>.av{width:34px;height:34px}
-.card.td.main.comfoto>.av{width:52px;height:52px}
-.card.td.comfoto:not(.main) .nm{-webkit-line-clamp:3}
-.card.td.comfoto .meta{white-space:normal}
-.card.td .nm .avin{display:inline-block;position:static;transform:none;width:20px;height:20px;vertical-align:-4px;margin-right:4px;border-radius:50%}
 @media(max-width:699px){.card.td .nm{font-size:14px;line-height:16px}.card.td.main .nm{font-size:18px;line-height:21px}.card.td:not(.main) .meta{font-size:11px;letter-spacing:-.2px}}
 .card.td{background-image:none;border-radius:10px;box-shadow:0 1px 0 var(--line)}
 .card.td .nm{font-family:var(--serif)}

@@ -286,8 +286,8 @@ function drawChart(cresce) {
   const CH = mob ? 118 : 84, RH = CH + (mob ? 46 : 54), TOP = mob ? 4 : 22;
   const PW = Math.min(avail - 2 * M, mob ? 230 : 300), PH = mob ? 90 : 92;
   const W = Math.max(slots * (CW + GX) + 2 * M, avail);
-  // Foto ao lado do nome (escolha do Leo, dez/2026): a foto não ocupa uma linha só dela. Cada geração tem a sua
-  // altura: se algum cartão precisa de mais espaço, a fileira inteira cresce (cresce[g]).
+  // Cada geração tem a sua altura: se algum cartão precisa de mais espaço (foto em cima do nome, nome comprido),
+  // a fileira inteira cresce (cresce[g]).
   const hOf = g => (g === 0 ? PH : CH) + (cresce[g] || 0), GAP = mob ? 46 : 54;
   const rowY = g => { let y = TOP; for (let k = 0; k < g; k++) y += hOf(k) + GAP; return y; };
   const H = rowY(G - 1) + hOf(G - 1) + 12;
@@ -301,16 +301,15 @@ function drawChart(cresce) {
     const q = P(id); if (!q && !(childId && canWrite())) return;
     if (g > 0) { const mid = cy0 + (y - cy0) / 2; lines += `<path d="M${cx0} ${cy0}V${mid}H${cx}V${y}" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5"/>`; }
     if (q) {
-      // Foto pequena à esquerda e o texto à direita. Nos cartões estreitos (celular, ou 4 e 5 gerações no computador), a foto entra na primeira linha do nome.
-      const dentro = g > 0 && (mob || CW < 160), img = q.photoFileId ? `<img class="av${dentro ? ' avin' : ''}" src="${miniUrl(q.photoFileId)}" alt="" loading="lazy">` : '';
-      const av = dentro ? '' : img, avNm = dentro ? img : '';
+      // Foto em cima do nome (escolha do Leo, 17/12/2026); a fileira cresce para o nome e a data caberem inteiros.
+      const av = q.photoFileId ? `<img class="av" src="${miniUrl(q.photoFileId)}" alt="" loading="lazy">` : '';
       const meta = q.living ? '—' : [yr(q), g === 0 ? q.birthPlace : ''].filter(Boolean).join(' · ');
       // Com apelido: apelido em destaque e o nome na segunda linha. Sem apelido: primeiro nome + sobrenome (completo no computador).
       const full = mob && g > 0 ? shortName(q) : (g === 0 || !mob ? q.name : shortName(q));
       const nk = nickOf(q), nm = nk || full, sub = nk ? (mob ? shortName(q) : q.name) : '';
       const mt = mob && g > 0 ? meta.replace(/([★✝]\uFE0E?) /g, '$1') : meta;
       const vt = vtSeen.has(q.id) ? '' : (vtSeen.add(q.id), `view-transition-name:p-${vtName(q.id)};`);
-      html += `<button type="button" class="card td${g === 0 ? ' focus main' : ''}${av ? ' comfoto' : ''}" data-id="${esc(q.id)}" data-g="${g}" style="${vt}left:${x}px;top:${y}px;width:${w}px;height:${h}px" title="${esc(q.name)}">${av}<span class="tx"><span class="nm">${avNm}${esc(nm)}${isDead(q) ? '<span class="x">\u00a0✝\uFE0E</span>' : ''}</span>${sub ? `<span class="fn">${esc(sub)}</span>` : ''}${mt ? `<span class="meta">${esc(mt)}</span>` : ''}</span></button>`;
+      html += `<button type="button" class="card td${g === 0 ? ' focus main' : ''}${av ? ' comfoto' : ''}" data-id="${esc(q.id)}" data-g="${g}" style="${vt}left:${x}px;top:${y}px;width:${w}px;height:${h}px" title="${esc(q.name)}">${av}<span class="tx"><span class="nm">${esc(nm)}${isDead(q) ? '<span class="x">\u00a0✝\uFE0E</span>' : ''}</span>${sub ? `<span class="fn">${esc(sub)}</span>` : ''}${mt ? `<span class="meta">${esc(mt)}</span>` : ''}</span></button>`;
       if (g < G - 1) { place(q.fatherId, g + 1, i * 2, q.id, 'father', cx, y + h); place(q.motherId, g + 1, i * 2 + 1, q.id, 'mother', cx, y + h); }
     } else {
       html += `<button type="button" class="card td empty" data-add="${role}" data-child="${esc(childId)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">+ ${role === 'father' ? 'Pai' : 'Mãe'}</button>`;
@@ -324,7 +323,8 @@ function drawChart(cresce) {
   for (const c of fig.querySelectorAll('.card.td[data-g]')) {
     const tx = c.querySelector('.tx'), av = c.querySelector(':scope > .av'); if (!tx) continue;
     const cs = getComputedStyle(c), borda = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
-    const precisa = Math.ceil(Math.max(tx.scrollHeight, av ? av.offsetHeight : 0) + borda + 2), g = +c.dataset.g;
+    const gap = av ? parseFloat(cs.rowGap) || 0 : 0;
+    const precisa = Math.ceil(tx.scrollHeight + (av ? av.offsetHeight + gap : 0) + borda + 2), g = +c.dataset.g;
     if (precisa > c.offsetHeight) falta[g] = Math.max(falta[g] || 0, precisa - hOf(g) + (cresce[g] || 0));
   }
   if (Object.keys(falta).length && !cresce.feito) return drawChart({ ...cresce, ...falta, feito: true });
