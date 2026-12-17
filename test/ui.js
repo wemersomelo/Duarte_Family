@@ -933,6 +933,23 @@ async function setupData() {
     assert.ok(data >= 13, 'datas na árvore com pelo menos 13 px: ' + data);
     // Nenhum botão dentro de título recolhível (botão dentro de botão confunde o leitor de tela).
     assert.equal(await mp.locator('summary button, summary a').count(), 0, 'nada clicável dentro de <summary>');
+    // Foto ao lado do nome (escolha do Leo): com foto nos antepassados, nome e datas aparecem inteiros, no celular e no computador.
+    db.prepare("UPDATE people SET photo_file_id='fototeste'").run();
+    const cabe = pg => pg.evaluate(() => [...document.querySelectorAll('#fig .card.td[data-g]')].filter(c => {
+      const tx = c.querySelector('.tx'), r = c.getBoundingClientRect();
+      return [...tx.children].some(el => { const e = el.getBoundingClientRect(); return e.bottom > r.bottom + 0.5 || e.top < r.top - 0.5; });
+    }).map(c => c.title));
+    await mp.reload(); await mp.waitForSelector('#fig .card.td .avin');
+    assert.deepEqual(await cabe(mp), [], 'celular: nada cortado nos cartões com foto');
+    assert.equal(await mp.locator('#fig .card.td.main.comfoto > .av').count(), 1, 'na pessoa do topo a foto fica à esquerda');
+    const pcp = await context.newPage(); // computador (1280 px)
+    for (const gens of ['3', '5']) {
+      await pcp.goto(base + '/#' + ids.pai); await pcp.waitForSelector('#fig .card.td.comfoto');
+      await pcp.selectOption('#gens', gens); await pcp.waitForTimeout(200);
+      assert.deepEqual(await cabe(pcp), [], `computador, ${gens} gerações: nada cortado nos cartões com foto`);
+    }
+    await pcp.close();
+    db.prepare("UPDATE people SET photo_file_id=''").run();
     await mc.close();
   }
 
