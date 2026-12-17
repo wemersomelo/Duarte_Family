@@ -291,7 +291,9 @@ function client() {
     const revs = require('../src/blog-revisoes.json'), fsx = require('fs');
     const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-blogrev-')), { openDb } = require('../src/db');
     const b2 = openDb(path.join(d2, 'arvore.db')), t = new Date().toISOString();
-    const slug = revs[0].slug, minhas = revs.filter(r => r.slug === slug);
+    // Um texto cujos trechos não dependem uns dos outros (num texto revisto duas vezes, a 2a revisão troca o que a 1a pôs).
+    const indep = s => { const m = revs.filter(x => x.slug === s); return m.every(a => m.every(b => a === b || (!b.depois.includes(a.antes) && !b.antes.includes(a.antes) && !a.antes.includes(b.antes)))); };
+    const slug = revs.map(r => r.slug).find(indep), minhas = revs.filter(r => r.slug === slug);
     let corpo = 'Começo.\n\n![Minha foto](/blog/img/0123456789abcdef)\n\n' + minhas.map(r => r.antes).join('\n\nMeio.\n\n') + '\n\nFim.';
     b2.prepare("INSERT INTO blog_posts(slug,title,summary,body,status,created_at,published_at) VALUES(?,?,'',?,'publicado',?,?)").run(slug, 'Rev', corpo, t, t);
     b2.close();
