@@ -38,7 +38,7 @@ async function setupData() {
 (async () => {
   const { sid, ids } = await setupData();
   // Microfone de mentira (o Chrome gera um apito), para testar o "Contar falando" sem ninguém falar.
-  const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  const browser = await chromium.launch({ args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const context = await browser.newContext();
   await context.addCookies([{ name: 'sid', value: sid, domain: '127.0.0.1', path: '/' }]);
   // Voz de mentira: guarda o que o site mandou falar, em vez de falar de verdade.
