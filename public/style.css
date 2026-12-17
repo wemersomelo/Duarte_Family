@@ -815,3 +815,15 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bcoms li{padding:10px 0;border-bottom:1px solid var(--line)}
 .bcoms li p{margin:4px 0}
 .bcoms .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+
+/* Recortar a foto de perfil */
+.cropbox{position:relative;width:min(300px,78vw);aspect-ratio:1;margin:8px auto;overflow:hidden;background:#000;border-radius:8px;touch-action:none;cursor:grab;user-select:none}
+.cropbox.drag{cursor:grabbing}
+.cropbox img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none}
+.cropring{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 999px #0007;outline:2px solid #fffc;outline-offset:-2px;pointer-events:none}
+.cropzoom{max-width:300px;margin:6px auto}
+.cropzoom input{width:100%;min-height:32px}
+.croppub{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:6px 12px}
+.croppub label{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
+.croppub input[type=radio]{width:20px;height:20px;min-height:0;flex:0 0 20px;margin:2px 0 0;padding:0;accent-color:var(--accent)}
+.cropzoom input[type=range]{accent-color:var(--accent);padding:0;border:0;background:none}
