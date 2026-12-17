@@ -152,7 +152,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 **Para quem enxerga pouco e celular simples**
 - A árvore e a ficha aparecem só depois de desenhadas e com as letras carregadas (`#main.abrindo`), para nada pular de lugar.
 - "Como usar o site" fica fechado (`#how`), para a árvore aparecer logo no celular.
-- Foto na árvore ao lado do nome (escolha do Leo, dez/2026): na pessoa do topo e nos cartões largos, foto pequena à esquerda e texto à direita (`.comfoto`); nos estreitos (celular, 4 e 5 gerações), a foto entra na primeira linha do nome (`.avin`). `drawChart` mede cada cartão depois de desenhar e aumenta a altura da geração que precisar: nome e data nunca ficam cortados (teste em `test/ui.js`).
+- Foto na árvore em cima do nome (escolha do Leo, 17/12/2026, depois de experimentar ao lado). `drawChart` mede cada cartão depois de desenhar e aumenta a altura da geração que precisar: nome e data nunca ficam cortados (teste em `test/ui.js`).
 - Letra mínima: nomes na árvore 15 px, datas 13 px no celular. Nada clicável dentro de `<summary>` (o alto-falante de Tios/Primos fica em `.kfoldbox`). A árvore fica dentro de `<main>`.
 
 **Segurança**
