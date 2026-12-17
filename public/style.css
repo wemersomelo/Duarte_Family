@@ -182,6 +182,15 @@ label.pphoto.empty{cursor:pointer}
 .card.td.main .nm{font-size:21px;line-height:24px}
 .card.td.main .av{width:40px;height:40px}
 .card.td.empty{display:grid}
+/* Foto ao lado do nome (escolha do Leo, dez/2026): foto pequena à esquerda, nome e datas à direita; nada cortado. */
+.card.td .tx{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;min-width:0}
+.card.td.comfoto{flex-direction:row;justify-content:flex-start;text-align:left;gap:8px;padding-left:8px}
+.card.td.comfoto .tx{align-items:flex-start;flex:1;width:auto}
+.card.td.comfoto>.av{width:34px;height:34px}
+.card.td.main.comfoto>.av{width:52px;height:52px}
+.card.td.comfoto:not(.main) .nm{-webkit-line-clamp:3}
+.card.td.comfoto .meta{white-space:normal}
+.card.td .nm .avin{display:inline-block;position:static;transform:none;width:20px;height:20px;vertical-align:-4px;margin-right:4px;border-radius:50%}
 @media(max-width:699px){.card.td .nm{font-size:14px;line-height:16px}.card.td.main .nm{font-size:18px;line-height:21px}.card.td:not(.main) .meta{font-size:11px;letter-spacing:-.2px}}
 .card.td{background-image:none;border-radius:10px;box-shadow:0 1px 0 var(--line)}
 .card.td .nm{font-family:var(--serif)}
@@ -610,11 +619,11 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bcard{background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
 .bcover{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--soft)}
 .bcardtxt{padding:16px 18px;display:flex;flex-direction:column;flex:1}
-.bcardtxt h2{font-size:21px;line-height:1.25;margin:0 0 4px}
-.bcardtxt h2 a{color:var(--ink);text-decoration:none}
-.bcardtxt h2 a:hover{text-decoration:underline}
+.bcardtxt :is(h2,h3){font-size:21px;line-height:1.25;margin:0 0 4px}
+.bcardtxt :is(h2,h3) a{color:var(--ink);text-decoration:none}
+.bcardtxt :is(h2,h3) a:hover{text-decoration:underline}
 .bcardtxt p{margin:6px 0;color:var(--mute)}
-.bmore{margin-top:auto!important;padding-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bmore{margin-top:auto!important;padding-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .bmore a{color:var(--ink-blue);font-weight:600}
 .bdate{font-size:14px;color:var(--mute)}
 .bnone{text-align:center;color:var(--mute);margin:24px 0 36px}
@@ -623,6 +632,36 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .bback a{color:var(--ink-blue)}
 .bpost .sayrow{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:15px;margin:4px 0 16px}
 .bpost .sayrow .say{margin:0}
+/* Ouvir no blog: botão com o nome (Ouvir, Pausar, Continuar) e uma linha que diz o que está acontecendo */
+.say.saycomtexto{width:auto;border-radius:999px;padding:0 14px 0 10px;gap:6px;min-height:40px;height:auto;font-size:15px;font-weight:600;margin:0}
+.say.saying::before{-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='5' width='4' height='14' rx='1'/%3E%3Crect x='14' y='5' width='4' height='14' rx='1'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='5' width='4' height='14' rx='1'/%3E%3Crect x='14' y='5' width='4' height='14' rx='1'/%3E%3C/svg%3E") center/contain no-repeat}
+.say.saypausado{border-color:var(--accent)}
+.saystatus{font-size:14px;color:var(--mute)}
+.saystatus:empty{display:none}
+.saystatus.sayerro{color:var(--danger)}
+.saystatus .link{font-size:14px;font-weight:600}
+.bmore .saystatus{flex-basis:100%;text-align:right}
+.bhead .saystatus{margin:0 0 8px}
+.bpost .sayrow{flex-wrap:wrap}
+/* Página do blog (escolha do Leo, dez/2026): grade de fotos, o destaque primeiro e mais largo, assuntos como botões */
+.bchips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:4px 0 18px;padding:2px}
+@media(max-width:699px){.bchips{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin-left:-4px;margin-right:-4px}}
+.bchips button{flex:none;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:6px 14px;font-size:15px;min-height:40px;font-weight:500}
+.bchips button.on{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.btag{font-size:12px!important;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)!important;margin:0 0 2px!important}
+.bkicker{text-transform:uppercase;letter-spacing:.08em;font-size:13px!important;font-weight:700;color:var(--accent)!important;margin:0 0 6px!important}
+.bdest{border:2px solid var(--accent)}
+@media(min-width:760px){
+  .bposts[data-filtro=""] .bdest{grid-column:1/-1;display:grid;grid-template-columns:1.2fr 1fr}
+  .bposts[data-filtro=""] .bdest>a{display:block}
+  .bposts[data-filtro=""] .bdest .bcover{height:100%;min-height:280px;aspect-ratio:auto}
+  .bposts[data-filtro=""] .bdest .bcardtxt{padding:26px 28px;justify-content:center}
+  .bposts[data-filtro=""] .bdest h2{font-size:28px}
+  .bposts[data-filtro=""] .bdest .bresumo{font-size:17px}
+  .bposts[data-filtro=""] .bdest .bmore{margin-top:10px!important;justify-content:flex-start;gap:18px}
+}
+.bnovo{display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:var(--accent);color:var(--paper);font-size:12px;font-weight:700}
+.bdestchk{display:flex;gap:8px;align-items:flex-start;margin:-4px 0 14px;font-size:15px}
 .bcoverbig{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;border-radius:12px;margin:8px 0 18px;background:var(--soft)}
 .bsummary{font-size:19px;color:var(--mute);line-height:1.6}
 .btext{font-size:18px;line-height:1.75}

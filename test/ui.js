@@ -748,7 +748,14 @@ async function setupData() {
   const anonCtx = await browser.newContext({ viewport: { width: 360, height: 800 } });
   await anonCtx.addInitScript(() => {
     window.__said = []; window.SpeechSynthesisUtterance = function (t) { this.text = t; };
-    Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => { if (u.onstart) u.onstart(); if (u.onend) u.onend(); }, 0); }, cancel() {}, getVoices: () => [{ lang: 'pt-BR', name: 'teste' }] } });
+    // __modo: '' fala e termina na hora; 'segura' começa e fica falando; 'falha' dá erro. cancel() termina a fala
+    // como o Safari faz (chama onend), para conferir que pausar não pula para a frase seguinte.
+    window.__modo = ''; window.__u = null;
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      speak: u => { window.__said.push(u.text); const m = window.__modo; setTimeout(() => {
+        if (m === 'falha') return u.onerror && u.onerror({ error: 'synthesis-failed' });
+        if (u.onstart) u.onstart(); if (m === 'segura') { window.__u = u; return; } if (u.onend) u.onend(); }, 0); },
+      cancel() { const u = window.__u; window.__u = null; if (u && u.onend) u.onend(); }, getVoices: () => [{ lang: 'pt-BR', name: 'teste' }] } });
   });
   const bl = await anonCtx.newPage();
   bl.on('pageerror', e => errors.push('blog: ' + e.message));
@@ -761,6 +768,51 @@ async function setupData() {
   await bl.locator('.bcard [data-blogsay]').first().click();
   await bl.waitForFunction(() => window.__said.length >= 2);
   assert.deepEqual(await bl.evaluate(() => window.__said), ['Como começar a árvore.', 'Converse com os mais velhos e anote tudo.']);
+  // Ouvir mostra o que acontece: Pausar e "Lendo em voz alta"; pausar e continuar da mesma frase; erro com "Tentar novamente".
+  const ouvir = bl.locator('.bcard [data-blogsay]').first(), estado = bl.locator('.bcard .saystatus').first();
+  assert.equal(await ouvir.textContent(), 'Ouvir o resumo', 'parado, o botão diz o que faz');
+  await bl.evaluate(() => { window.__said = []; window.__modo = 'segura'; });
+  await ouvir.click();
+  await bl.waitForFunction(() => window.__u);
+  assert.equal(await ouvir.textContent(), 'Pausar');
+  assert.equal(await estado.textContent(), 'Lendo em voz alta');
+  await ouvir.click();
+  assert.equal(await ouvir.textContent(), 'Continuar');
+  assert.match(await estado.textContent(), /Pausado/);
+  await bl.waitForTimeout(50);
+  assert.deepEqual(await bl.evaluate(() => window.__said), ['Como começar a árvore.'], 'pausar não pula para a frase seguinte');
+  await ouvir.click();
+  await bl.waitForFunction(() => window.__said.length === 2);
+  assert.deepEqual(await bl.evaluate(() => window.__said), ['Como começar a árvore.', 'Como começar a árvore.'], 'continua da mesma frase');
+  assert.equal(await ouvir.textContent(), 'Pausar');
+  await bl.evaluate(() => { window.__modo = 'falha'; });
+  await bl.locator('.bhead [data-blogsay]').click(); // tocar em outro para a leitura anterior
+  assert.equal(await ouvir.textContent(), 'Ouvir o resumo', 'o anterior volta ao normal');
+  assert.equal(await estado.textContent(), '');
+  await bl.waitForSelector('.bhead .saystatus [data-sayretry]');
+  assert.match(await bl.locator('.bhead .saystatus').textContent(), /Não foi possível iniciar o áudio.*Tentar novamente/);
+  await bl.evaluate(() => { window.__modo = ''; window.__said = []; });
+  await bl.locator('[data-sayretry]').click();
+  await bl.waitForFunction(() => window.__said.length >= 2);
+  assert.equal(await bl.locator('.bhead .saystatus').textContent(), '', 'deu certo: o aviso some');
+  // Assuntos: tocar num botão mostra só os textos daquele assunto; "Todos" volta.
+  {
+    const ids = db.prepare("SELECT id FROM blog_posts WHERE status='publicado' ORDER BY id").all().map(x => x.id);
+    db.prepare("UPDATE blog_posts SET secao='documentos' WHERE id=?").run(ids[0]);
+    const outro = db.prepare("INSERT INTO blog_posts(slug,title,summary,body,status,secao,created_at,published_at) VALUES('sobre-sobrenomes','Sobre sobrenomes','Resumo.','Texto.','publicado','sobrenomes',datetime('now'),datetime('now','-1 day'))").run().lastInsertRowid;
+    await bl.reload(); await bl.waitForSelector('.bchips');
+    const vis = () => bl.$$eval('.bposts .bcard', cs => cs.filter(c => !c.hidden).map(c => c.querySelector('h2').textContent));
+    assert.equal((await vis()).length, 2);
+    await bl.locator('[data-assunto="sobrenomes"]').click();
+    assert.deepEqual(await vis(), ['Sobre sobrenomes'], 'só o assunto escolhido');
+    assert.equal(await bl.locator('[data-assunto="sobrenomes"]').getAttribute('aria-pressed'), 'true');
+    await bl.locator('[data-assunto=""]').click();
+    assert.equal((await vis()).length, 2, '"Todos" mostra tudo de novo');
+    assert.ok(await bl.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'assuntos sem rolagem da página para o lado no celular');
+    db.prepare('DELETE FROM blog_posts WHERE id=?').run(outro);
+    db.prepare("UPDATE blog_posts SET secao='' WHERE id=?").run(ids[0]);
+    await bl.reload(); await bl.waitForSelector('.bcard');
+  }
   await bl.locator('.bcard h2 a').first().click();
   await bl.waitForSelector('.bpost h1');
   assert.equal(await bl.locator('.btext h2').first().textContent(), 'Onde procurar');
@@ -899,6 +951,23 @@ async function setupData() {
     assert.ok(data >= 13, 'datas na árvore com pelo menos 13 px: ' + data);
     // Nenhum botão dentro de título recolhível (botão dentro de botão confunde o leitor de tela).
     assert.equal(await mp.locator('summary button, summary a').count(), 0, 'nada clicável dentro de <summary>');
+    // Foto ao lado do nome (escolha do Leo): com foto nos antepassados, nome e datas aparecem inteiros, no celular e no computador.
+    db.prepare("UPDATE people SET photo_file_id='fototeste'").run();
+    const cabe = pg => pg.evaluate(() => [...document.querySelectorAll('#fig .card.td[data-g]')].filter(c => {
+      const tx = c.querySelector('.tx'), r = c.getBoundingClientRect();
+      return [...tx.children].some(el => { const e = el.getBoundingClientRect(); return e.bottom > r.bottom + 0.5 || e.top < r.top - 0.5; });
+    }).map(c => c.title));
+    await mp.reload(); await mp.waitForSelector('#fig .card.td .avin');
+    assert.deepEqual(await cabe(mp), [], 'celular: nada cortado nos cartões com foto');
+    assert.equal(await mp.locator('#fig .card.td.main.comfoto > .av').count(), 1, 'na pessoa do topo a foto fica à esquerda');
+    const pcp = await context.newPage(); // computador (1280 px)
+    for (const gens of ['3', '5']) {
+      await pcp.goto(base + '/#' + ids.pai); await pcp.waitForSelector('#fig .card.td.comfoto');
+      await pcp.selectOption('#gens', gens); await pcp.waitForTimeout(200);
+      assert.deepEqual(await cabe(pcp), [], `computador, ${gens} gerações: nada cortado nos cartões com foto`);
+    }
+    await pcp.close();
+    db.prepare("UPDATE people SET photo_file_id=''").run();
     await mc.close();
   }
 
