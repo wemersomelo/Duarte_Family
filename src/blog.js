@@ -38,15 +38,18 @@ const SECOES = [
   { id: 'sobrenomes', curto: 'Sobrenomes', titulo: 'Entender os sobrenomes', sub: 'De onde vêm os nomes da família e por que eles mudam.' },
   { id: 'documentos', curto: 'Documentos', titulo: 'Encontrar documentos', sub: 'Cartório, igreja, arquivos e jornais: onde fica cada papel.' },
   { id: 'origens', curto: 'Origens', titulo: 'Origens da família', sub: 'Antepassados africanos, indígenas e de outros países.' },
-  { id: 'memoria', curto: 'Memória', titulo: 'Guardar a memória', sub: 'Histórias e lembranças de quem veio antes.' }
+  { id: 'memoria', curto: 'Memória', titulo: 'Guardar a memória', sub: 'Histórias e lembranças de quem veio antes.' },
+  // Pedido do Leo (dez/2026): textos sobre como usar o próprio Dequem.
+  { id: 'site', curto: 'Dicas do site', titulo: 'Dicas para usar o Dequem', sub: 'Como guardar a família no site, passo a passo.' }
 ];
 // Seção dos textos que já estavam no ar, pelo começo do endereço (só quando a seção está vazia).
 const SECAO_PADRAO = {
   comecar: ['o-que-perguntar-aos-avos', 'como-fazer-a-arvore-genealogica'],
   sobrenomes: ['origem-dos-sobrenomes', 'por-que-os-irmaos-do-seu-bisavo'],
   documentos: ['onde-encontrar-documentos', 'quando-o-sobrenome-some', 'antepassado-portugues', 'alem-do-cartorio'],
-  origens: ['como-encontrar-antepassados-escravizados'],
-  memoria: ['oce-e-fi-dequem']
+  origens: ['como-encontrar-antepassados-escravizados', 'ancestralidade-brasileira'],
+  memoria: ['oce-e-fi-dequem', 'como-guardar-a-memoria-da-familia'],
+  site: ['como-usar-a-ia-para-por-a-conversa', 'dequem-o-livro-privado']
 };
 const secure = () => process.env.COOKIE_SECURE === '1';
 const proto = req => secure() ? 'https' : req.protocol;

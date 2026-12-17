@@ -219,6 +219,13 @@ function client() {
     assert.match(pg, /class="say saycomtexto" data-blogsay><span class="saytxt">Ouvir o resumo<\/span><\/button><span class="saystatus" role="status"/, 'ouvir o resumo com nome e linha de estado');
     await admin('PUT', '/api/blog/posts/' + post.id, { ...base0, secao: 'documentos', destaque: true });
     assert.deepEqual(dbx.prepare('SELECT id FROM blog_posts WHERE destaque=1').all().map(x => x.id), [post.id], 'só um ponto de partida por vez');
+    // Assunto "Dicas do site" (pedido do Leo): texto sobre usar o Dequem entra nele ao publicar.
+    const ia = (await admin('POST', '/api/blog/posts', { title: 'Como usar a IA para pôr a conversa com a avó na árvore, passo a passo', summary: 'Passo a passo.', body: 'Copie o texto.' })).data.post;
+    assert.equal((await admin('POST', `/api/blog/posts/${ia.id}/publicar`)).data.post.secao, 'site', 'texto de usar o site vai para Dicas do site');
+    pg = (await anon('GET', '/blog')).data;
+    assert.match(pg, /<button type="button" data-assunto="site"[^>]*>Dicas do site<\/button>/, 'botão Dicas do site');
+    assert.match(pg, /<article class="bcard" data-secao="site">[\s\S]*?<p class="btag">Dicas do site<\/p>/);
+    await admin('POST', `/api/blog/posts/${ia.id}/apagar`);
     // Volta como estava, para o resto do teste.
     await admin('POST', `/api/blog/posts/${av.id}/apagar`);
     dbx.prepare("UPDATE blog_posts SET secao='', destaque=0 WHERE id=?").run(post.id);
