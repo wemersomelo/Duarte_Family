@@ -580,7 +580,7 @@ app.post('/api/invites/:token', (req, res) => {
 
 // ---------- termos de uso e política de privacidade ----------
 // Mudou o texto de forma importante? Suba a versão: todo mundo terá de aceitar de novo.
-const TERMS_VERSION = '2026-11-27';
+const TERMS_VERSION = '2026-12-17';
 // Responsável pelos dados. O e-mail de contato é próprio para isso: nunca cai no e-mail que envia os avisos (SMTP_USER).
 const LEGAL_EMAIL_DEFAULT = 'arvorefamiliaduarte@gmail.com';
 const legal = () => ({ name: process.env.LEGAL_NAME || 'Wemerson Duarte Melo', email: process.env.LEGAL_EMAIL || LEGAL_EMAIL_DEFAULT, address: process.env.LEGAL_ADDRESS || 'Copenhague, Dinamarca' });
@@ -2189,22 +2189,27 @@ app.post('/api/admin/duplicates/not', needAdmin, (req, res) => {
 // liberou. É o que permite a foto aparecer na ficha dela em outro livro, depois de confirmada a ligação.
 app.get('/api/files/public/:personId', (req, res) => {
   const p = db.prepare('SELECT * FROM people WHERE id=?').get(req.params.personId);
-  if (!p || !p.photo_public || !p.photo_file_id) return res.status(404).end();
+  if (!p || !p.photo_public || !p.photo_file_id || !paraOutroLivro(p).photoUrl) return res.status(404).end();
   const f = db.prepare('SELECT * FROM files WHERE id=?').get(p.photo_file_id);
   if (!f) return res.status(404).end();
   res.set('Content-Type', f.mime);
   res.set('Cache-Control', 'public, max-age=3600');
   res.sendFile(path.join(UPLOAD_DIR, path.basename(f.stored_name)));
 });
+// O que sai deste livro para outro (ligação entre livros). Regra dos termos (2.6): dados de pessoa viva
+// ficam só no próprio livro. Do falecido vão nome, datas e lugares; do vivo, só o nome. A foto só vai
+// se quem cuida da ficha liberou, e nunca de menor ou de quem pediu para ocultar os dados.
+function paraOutroLivro(p) {
+  const po = personOut(p), vivo = !isDeceased(po), fechado = isMinor(po) || (p.private && vivo);
+  const foto = (p.photo_public && p.photo_file_id && !fechado) ? (BASE + '/api/files/public/' + encodeURIComponent(p.id)) : null;
+  if (vivo) return { name: p.name, given: p.given || '', birth: '', birthPlace: '', death: '', deathPlace: '', living: true, photoUrl: foto };
+  return { name: p.name, given: p.given || '', birth: p.birth || '', birthPlace: p.birth_place || '', death: p.death || '', deathPlace: p.death_place || '', photoUrl: foto };
+}
 // O que o outro livro vê desta pessoa, pelo socket interno: só o básico, nunca documentos ou notas.
 app.get('/api/_internal/person/:id/public-summary', needHubSecret, (req, res) => {
   const p = db.prepare('SELECT * FROM people WHERE id=?').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Não encontrada.' });
-  res.json({
-    name: p.name, given: p.given || '', birth: p.birth || '', birthPlace: p.birth_place || '', death: p.death || '', deathPlace: p.death_place || '',
-    photoUrl: (p.photo_public && p.photo_file_id) ? (BASE + '/api/files/public/' + encodeURIComponent(p.id)) : null,
-    ascendPublic: !!p.ascend_public
-  });
+  res.json({ ...paraOutroLivro(p), ascendPublic: !!p.ascend_public });
 });
 // Sobe pai e mãe (e os pais deles...) a partir de uma pessoa, até onde o livro tiver cadastrado.
 function buildAscendancy(id, depth) {
@@ -2212,8 +2217,7 @@ function buildAscendancy(id, depth) {
   const p = db.prepare('SELECT * FROM people WHERE id=?').get(id); if (!p) return null;
   const ep = effectiveParents()[id] || {};
   return {
-    id: p.id, name: p.name, given: p.given || '', birth: p.birth || '', birthPlace: p.birth_place || '', death: p.death || '', deathPlace: p.death_place || '',
-    photoUrl: (p.photo_public && p.photo_file_id) ? (BASE + '/api/files/public/' + encodeURIComponent(p.id)) : null,
+    id: p.id, ...paraOutroLivro(p),
     father: ep.f ? buildAscendancy(ep.f, depth + 1) : null, mother: ep.m ? buildAscendancy(ep.m, depth + 1) : null
   };
 }

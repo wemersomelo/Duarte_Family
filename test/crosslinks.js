@@ -29,8 +29,8 @@ function client() {
   // Livro principal: Leo, com pai e mãe (ela vai ser a pessoa em comum com o outro livro).
   const leo = client();
   assert.equal((await leo('POST', '/api/setup', { name: 'Leo', email: 'leo@ex.com', password: 'senha-forte-1', terms: true, adult: true })).status, 200);
-  const mae = (await leo('POST', '/api/people', { name: 'Maria Antepassada', birth: '1950' })).data;
-  const avo = (await leo('POST', '/api/people', { name: 'Vó Joana', birth: '1920' })).data;
+  const mae = (await leo('POST', '/api/people', { name: 'Maria Antepassada', birth: '1950', birthPlace: 'Catuji, MG' })).data;
+  const avo = (await leo('POST', '/api/people', { name: 'Vó Joana', birth: '1920', birthPlace: 'Itaipé, MG', death: '2001' })).data;
   await leo('PUT', `/api/people/${mae.id}`, { motherId: avo.id });
   // a ascendência só sai do livro principal se a própria ficha liberar
   await leo('PUT', `/api/people/${mae.id}/public-settings`, { ascendPublic: true });
@@ -77,6 +77,12 @@ function client() {
   assert.equal(asc.status, 200, JSON.stringify(asc.data));
   assert.equal(asc.data.ascendancy.name, 'Maria Antepassada');
   assert.equal(asc.data.ascendancy.mother.name, 'Vó Joana');
+  // Termos 2.6: de pessoa viva, só o nome sai do livro; da falecida, datas e lugares também.
+  assert.equal(asc.data.ascendancy.birth, '', 'data de nascimento de pessoa viva não vai para outro livro');
+  assert.equal(asc.data.ascendancy.birthPlace, '', 'lugar de nascimento de pessoa viva não vai para outro livro');
+  assert.equal(asc.data.ascendancy.mother.birth, '1920', 'da falecida, a data vai');
+  assert.equal(asc.data.ascendancy.mother.birthPlace, 'Itaipé, MG');
+  assert.ok(!JSON.stringify(link.other).includes('1950') && !JSON.stringify(link.other).includes('Catuji'), 'o resumo da ligação também não leva dados da pessoa viva');
 
   // Pessoa sem nenhuma ligação confirmada: a rota não acha nada (nem para o administrador).
   const outro = (await carlos('POST', `/${code}/api/people`, { name: 'Prima Sem Parentesco' })).data;
