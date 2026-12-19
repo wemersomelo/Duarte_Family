@@ -129,7 +129,8 @@
   $('#bList').addEventListener('change', e => { if (e.target.matches('[data-marca]')) contaMarcados(); });
   $('#bDelMarcados').addEventListener('click', () => apagarVarios([...document.querySelectorAll('[data-marca]:checked')].map(c => +c.dataset.marca)));
   $('#bDesmarcar').addEventListener('click', () => { document.querySelectorAll('[data-marca]').forEach(c => { c.checked = false; }); contaMarcados(); });
-  $('#bSave').addEventListener('click', async e => { try { await salvar(); avisa(e.currentTarget, 'Salvo'); } catch (err) { erro(err); } });
+  // O botão é guardado antes de esperar o servidor: depois do await, e.currentTarget já é null.
+  $('#bSave').addEventListener('click', async e => { const btn = e.currentTarget; try { await salvar(); avisa(btn, 'Salvo'); } catch (err) { erro(err); } });
   $('#bPub').addEventListener('click', async () => {
     if (visual) body.value = V.paraTexto(vis);
     const falta = window.BlogTexto.pendencias(f.elements.title.value, f.elements.summary.value, body.value);

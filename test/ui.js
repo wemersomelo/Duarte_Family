@@ -623,6 +623,15 @@ async function setupData() {
   await bw.waitForSelector('#bList .bbadge.publicado');
   assert.match(await bw.locator('#bState').textContent(), /Publicado/);
   assert.equal(await bw.locator('#bView').getAttribute('href'), '/blog/como-comecar-a-arvore');
+  // Salvar as mudanças de um texto já publicado: o botão mostra "Salvo" e não aparece erro (dava "Cannot read properties of null").
+  await bw.locator('#bForm textarea[name="summary"]').fill('Converse com os mais velhos e anote tudo!');
+  await bw.locator('#bSave').click();
+  await bw.waitForFunction(() => document.querySelector('#bSave').textContent === 'Salvo' || document.querySelector('#bErr').textContent, null, { timeout: 8000 });
+  assert.equal(await bw.locator('#bErr').textContent(), '', 'salvar não mostra erro');
+  await bw.waitForFunction(() => document.querySelector('#bSave').textContent === 'Salvar as mudanças', null, { timeout: 8000 });
+  await bw.locator('#bForm textarea[name="summary"]').fill('Converse com os mais velhos e anote tudo.');
+  await bw.locator('#bSave').click();
+  await bw.waitForFunction(() => document.querySelector('#bSave').textContent === 'Salvo', null, { timeout: 8000 });
   const [baixado] = await Promise.all([bw.waitForEvent('download'), bw.locator('#bBaixar').click()]);
   assert.equal(baixado.suggestedFilename(), 'como-comecar-a-arvore.md');
   assert.match(fs.readFileSync(await baixado.path(), 'utf8'), /^---\ntítulo: "Como começar a árvore"\nresumo: "Converse com os mais velhos e anote tudo\."\n---\n\nComece por você/);
