@@ -270,6 +270,14 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.equal((await admin('GET', '/api/tree')).data.people.find(x => x.name === 'X').relation, '', 'só os tipos conhecidos');
   const solo = await add({ name: 'Tio Solteiro', relation: 'solteiro', spouseId: ana });
   assert.deepEqual((await admin('GET', '/api/tree')).data.people.filter(x => x.id === solo).map(x => [x.relation, x.spouseId])[0], ['solteiro', ''], 'solteiro não tem cônjuge');
+  // Juntar fichas: a cadastrada como solteira (o padrão) não apaga o cônjuge nem deixa a outra como solteira.
+  const cj = await add({ name: 'Conjuge Junta' });
+  const casada = await add({ name: 'Bia Junta', spouseId: cj }), solta = await add({ name: 'Bia Junta', relation: 'solteiro' });
+  assert.equal((await admin('POST', '/api/admin/merge', { keep: casada, remove: solta })).status, 200);
+  const solta2 = await add({ name: 'Caio Junta', relation: 'solteiro' }), casado2 = await add({ name: 'Caio Junta', spouseId: cj, relation: 'amigados' });
+  assert.equal((await admin('POST', '/api/admin/merge', { keep: solta2, remove: casado2 })).status, 200);
+  const jt = (await admin('GET', '/api/tree')).data.people;
+  assert.deepEqual([casada, solta2].map(i => jt.find(x => x.id === i)).map(x => [x.relation, x.spouseId]), [['', cj], ['amigados', cj]], 'juntar respeita o cônjuge');
   // Dos vivos, o visitante do link e quem vê ficha oculta não sabem o tipo da relação (só nome, apelido e ligações).
   const gp = ((await guest('GET', '/api/tree')).data.people || []).find(x => x.id === rosa);
   assert.ok(gp && gp.spouseId === ze && gp.relation === undefined, 'visitante vê a ligação, mas não o tipo da relação de pessoa viva');
