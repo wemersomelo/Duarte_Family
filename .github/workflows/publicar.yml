@@ -21,7 +21,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SERVIDOR: dequem.com.br
+  # O SSH vai direto ao IP do servidor: o nome dequem.com.br passa pela Cloudflare (túnel),
+  # que não deixa entrar por SSH. A "impressão digital" guardada continua com o nome (HostKeyAlias).
+  SERVIDOR: 85.215.230.78
+  NOME_SERVIDOR: dequem.com.br
+  SITE: dequem.com.br
   PORTA_SSH: 22
 
 jobs:
@@ -52,11 +56,11 @@ jobs:
       - name: Publicar no servidor
         if: steps.chave.outputs.pronto == 'sim'
         # O servidor ignora qualquer comando e roda só scripts/publicar.sh (command= na chave).
-        run: ssh -T -i ~/.ssh/publicar -p "$PORTA_SSH" -o BatchMode=yes -o StrictHostKeyChecking=yes root@"$SERVIDOR"
+        run: ssh -T -i ~/.ssh/publicar -p "$PORTA_SSH" -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias="$NOME_SERVIDOR" root@"$SERVIDOR"
 
       - name: Conferir o site de fora
         if: steps.chave.outputs.pronto == 'sim'
-        run: curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null "https://$SERVIDOR/api/status" && echo "Site respondendo."
+        run: curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null "https://$SITE/api/status" && echo "Site respondendo."
 
       - name: Apagar a chave
         if: always()
