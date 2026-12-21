@@ -162,6 +162,7 @@ Parente não direto recebe um aviso para falar com os parentes diretos.
 - Limite de tentativas.
 - `X-Robots-Tag: noindex` em tudo, menos o blog, a página de entrada e `/termos` do site principal.
 - Uploads até MAX_UPLOAD_MB.
+- Arquivos do site com versão: toda página HTML sai com `/app.js?v=HASH`, `/style.css?v=HASH` etc. (`comVersao()` no server.js, hash do arquivo). O Cloudflare guarda .js e .css por 4 horas no navegador; sem a versão, página nova com app.js velho ficava em branco depois de entrar (21/12/2026). Arquivo novo em `public/` ligado por `<script src="/x.js">` ganha a versão sozinho.
 
 ## Pendências conhecidas
 - Revisão jurídica dos termos.

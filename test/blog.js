@@ -191,7 +191,7 @@ function client() {
   assert.match(r.data, /class="bcoverbig" src="[^"]+" alt="" style="object-position:30% 20%"/, 'capa enquadrada no alto do texto');
   assert.match(r.data, /<div class="bfotos n2"><figure><img[^>]+alt="Vó Maria"[\s\S]*?<figure><img[^>]+alt="Vô João"[\s\S]*?<\/figure><\/div>/, 'fotos seguidas ficam lado a lado');
   assert.match(r.data, /1 min de leitura/, 'tempo de leitura');
-  assert.match(r.data, /<script src="\/cookies\.js"><\/script>/, 'mesmo aviso de cookies do resto do site');
+  assert.match(r.data, /<script src="\/cookies\.js(\?v=[0-9a-f]+)?"><\/script>/, 'mesmo aviso de cookies do resto do site');
   assert.match(r.data, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/blog\/img\//, 'foto aparece ao compartilhar no WhatsApp');
   assert.match(r.data, /&lt;script&gt;alert\(1\)/);
   assert.doesNotMatch(r.data, /<script>alert/);
