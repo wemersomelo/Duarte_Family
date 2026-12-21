@@ -86,6 +86,33 @@ de e-mail e os QR do livro impresso continuam valendo, enquanto o domínio antig
 Para voltar atrás: devolva o `.env` como estava e rode o mesmo comando. Mantenha o domínio antigo pago:
 a publicação automática (`SERVIDOR` em `publicar.yml`) e os QR impressos usam ele.
 
+### Túnel da Cloudflare (quando o IP do servidor não é alcançado de algum país)
+Em dezembro de 2026, quem estava no Brasil não chegava ao IP do servidor (85.215.230.78, e outros 85.215.x
+da Strato), enquanto da Europa e dos EUA o site abria normal. A saída: o servidor liga para a Cloudflare
+(de dentro para fora) e as pessoas entram pela Cloudflare, que tem servidores no Brasil. O plano gratuito basta.
+1. Crie uma conta em cloudflare.com, **Adicionar um domínio**: `dequem.com.br`, plano **Free**. Ela copia as
+   entradas de DNS atuais. Confira se vieram todas, principalmente as de e-mail (MX e TXT).
+2. No Registro.br, troque os servidores DNS do domínio pelos dois que a Cloudflare mostrar. Espere ela avisar
+   que o domínio está ativo (minutos a algumas horas).
+3. Na Cloudflare: **Networking > Tunnels > Create a tunnel**, nome `dequem`. Na tela de instalação, copie o
+   código longo (começa com `eyJ`) do comando mostrado. Não precisa rodar aquele comando.
+4. No servidor, ponha o túnel na mesma rede do site (troque CODIGO pelo código):
+   ```bash
+   docker run -d --name tunel --restart unless-stopped --network arvore_default \
+     cloudflare/cloudflared:latest tunnel --no-autoupdate run --token CODIGO
+   ```
+   Na Cloudflare, o túnel fica **Healthy**.
+5. No túnel, aba **Routes > Add route > Published application**, uma para cada endereço, todas com
+   Service URL `http://arvore:3000`: subdomínio vazio (dequem.com.br), `www` e `blog`. Se reclamar que o nome
+   já existe, apague antes, em DNS, a entrada A daquele nome.
+6. Em **SSL/TLS > Edge Certificates**, ligue **Always Use HTTPS**.
+7. Teste do Brasil em check-host.net (HTTP, `https://dequem.com.br`, nós br1 e br2).
+
+O site recebe o IP verdadeiro de cada pessoa: a Cloudflare põe esse IP no fim do `X-Forwarded-For`, que é o
+que o Express lê (`trust proxy` 1). O SSH e a publicação automática vão direto ao IP (`SERVIDOR` em
+`publicar.yml`), porque a Cloudflare não deixa entrar por SSH pelo nome: use `ssh root@85.215.230.78`.
+Para desligar o túnel: `docker rm -f tunel`, e na Cloudflare apague as rotas e ponha de volta as entradas A.
+
 ### Proteger o servidor (uma vez)
 ```bash
 cd ~/arvore && sudo bash scripts/proteger-servidor.sh

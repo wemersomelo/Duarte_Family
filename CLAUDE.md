@@ -18,7 +18,7 @@ O propósito, que está nos termos, é ter conversas de família, juntar as pros
 
 ## Stack
 - Node 22 + Express, better-sqlite3 (WAL), multer (uploads), sharp (fotos), bcryptjs, nodemailer, fflate. Sem framework no front: `public/app.js` em JS puro, `public/index.html`, `public/style.css`.
-- Docker + Caddy (HTTPS automático) no servidor Strato (Ubuntu).
+- Docker + Caddy (HTTPS automático) no servidor Strato (Ubuntu). Na frente, o túnel da Cloudflare (contêiner `tunel`, criado com docker run, vai direto ao `arvore:3000`), porque do Brasil não se chega ao IP da Strato (dez/2026). README, "Túnel da Cloudflare".
 - Repositório: github.com/wemersomelo/Duarte_Family (público por enquanto; o Leo pensa em deixar privado).
 
 ## Rodar e testar
@@ -36,7 +36,7 @@ No GitHub, `.github/workflows/test.yml` roda `npm test` sozinho a cada push e pu
 
 ## Atualizar o servidor (o Leo faz)
 ```
-ssh root@dequem.com.br                 # pule se já estiver em root@ubuntu
+ssh root@85.215.230.78                 # pule se já estiver em root@ubuntu (pelo IP: o nome passa pela Cloudflare)
 cd ~/arvore && git pull && docker compose up -d --build
 ```
 Publicação automática: depois de cada merge na `main` com os testes verdes, `.github/workflows/publicar.yml`
