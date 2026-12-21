@@ -345,7 +345,11 @@ const chips = list => list.length ? `<div class="chips">${list.sort(byName).map(
 // Selo de ligação com outro livro: pedido pendente, ou confirmado (com a foto pública, se liberada,
 // e um link para ver a subida de pais e avós, se a outra família liberou isso também).
 function crossBadge(p) {
-  const xl = crossLinks[p.id]; if (!xl) return '';
+  const xl = crossLinks[p.id];
+  if (!xl) { // o cônjuge está ligado a outro livro, mas esta pessoa não: a família dela só aparece com a ligação dela
+    const c = canWrite() ? spousesOf(p.id).map(id => crossLinks[id]).find(x => x?.status === 'confirmed') : null; if (!c) return '';
+    return `<p class="hint">O cônjuge desta pessoa está ligado ao livro da família <b>${esc((c.other.family || c.other.book || '').replace(/^fam[ií]lia\s+/i, '') || 'do outro lado')}</b>, mas ela ainda não. Se ela também está lá, peça a ligação: depois que o administrador de lá confirmar, dá para ver os pais e irmãos dela.</p><div class="actions small"><button type="button" data-xlpedir="${esc(c.other.book || '')}">Pedir a ligação desta pessoa</button></div>`;
+  }
   const fam = esc((xl.other.family || xl.other.book || '').replace(/^fam[ií]lia\s+/i, '') || 'do outro livro'); // "Família Lopes" já vem escrito assim em alguns livros
   if (xl.status === 'pending') return `<p class="hint">Pedido de ligação enviado para o livro da família ${fam}: aguardando confirmação do administrador de lá.</p>`;
   const somar = me?.role === 'admin' && isDead(p) && !(xl.myFicha && xl.otherFicha) ? `<p class="hint">${xl.myFicha ? 'Falta o administrador de lá ligar a soma das histórias, lembranças e fotos.' : 'Para somar também as histórias, lembranças e fotos dos dois livros, ligue em <b>Administrar</b>, Ligações entre livros.'}</p>` : '';
@@ -363,6 +367,10 @@ document.addEventListener('click', async e => {
   const box = $('#xlAscendBox'); box.innerHTML = 'Buscando…';
   try { const r = await api(`/api/cross-link/${encodeURIComponent(b.dataset.xlascend)}/ascendancy`); box.innerHTML = `<ul class="notes">${ascendHtml(r.ascendancy)}</ul>`; }
   catch (err) { box.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-xlpedir]'), p = b && P(focus); if (!p) return;
+  const f = $('#xform'); f.reset(); f.elements.toBook.value = b.dataset.xlpedir; f.elements.guessName.value = p.name; $('#xErr').textContent = ''; f.closest('dialog').showModal();
 });
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-xlabrir]'); if (!b) return;

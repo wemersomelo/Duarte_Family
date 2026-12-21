@@ -1184,6 +1184,12 @@ async function setupData() {
     await jp2.locator('[data-xlpairs] input').check(); await jp2.locator('[data-xlpairsok]').click();
     await jp2.waitForFunction(() => !document.querySelector('[data-xlpairs]') && /Poté, MG/.test(document.querySelector('#slip').textContent));
     await jc2.close();
+    // O cônjuge de quem está ligado, mas sem ligação própria: a ficha explica e já abre o pedido preenchido.
+    const conj = await nova('Cônjuge Sem Ligação', { birth: '1912', death: '1990', spouseId: ids.avo });
+    await page.reload(); await page.goto(`${base}/#${conj}`);
+    await page.locator('[data-xlpedir]').click();
+    assert.deepEqual([await page.locator('#xform [name=toBook]').inputValue(), await page.locator('#xform [name=guessName]').inputValue()], [code, 'Cônjuge Sem Ligação']);
+    await page.locator('#xdlg .closeDlg').click();
     await page.reload(); await page.goto(`${base}/#${bisaAqui}`);
     await page.waitForFunction(() => /1890\s*do livro da família Lopes/.test(document.querySelector('#slip')?.textContent || ''));
     await doMenu(page, '#adminBtn');

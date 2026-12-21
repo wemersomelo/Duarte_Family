@@ -282,6 +282,16 @@ function callHub(method, urlPath, body) {
 }
 // Chama um livro específico pelo código ('' = livro principal) através do hub.
 const callBook = (code, method, urlPath, body) => callHub(method, (code ? '/' + code : '') + urlPath, body);
+// Juntou duas fichas repetidas: a ligação com outro livro, guardada no hub pelo código da ficha, passa para a que ficou.
+// As junções antigas (de antes deste cuidado) são conferidas uma vez, no primeiro acesso depois de ligar.
+const moverLigacoes = pares => pares.length ? callHub('POST', '/_hub/cross-pairs/moved', { book: BOOK_CODE, pares }) : Promise.resolve({ status: 200 });
+let fusoesConferidas = false;
+async function conferirFusoes() {
+  if (fusoesConferidas) return;
+  const pares = db.prepare("SELECT target,detail FROM activity WHERE action='juntou duas fichas da mesma pessoa' ORDER BY id").all()
+    .map(x => { try { return [JSON.parse(x.detail).apagada.id, x.target]; } catch { return null; } }).filter(x => x && x[0] && !exists(x[0]));
+  if ((await moverLigacoes(pares)).status === 200) fusoesConferidas = true;
+}
 // "Lopes" vira "Família Lopes"; quem já escreveu "Família" fica como está.
 const semFamilia = n => String(n || '').replace(/^fam[ií]lia\s+/i, '');
 const comFamilia = n => /^fam[ií]lia\b/i.test(n) ? n : 'Família ' + n;
@@ -846,7 +856,7 @@ app.get('/api/tree', needUserOrGuest, async (req, res) => {
   const visible = x => !hiddenIds.has(x.personId) || x.createdBy === req.user.id;
   // Selo de ligação com outro livro (se o hub não responder a tempo, a árvore carrega sem o selo).
   let crossLinks = {};
-  try { const r = await callHub('GET', '/_hub/cross-link/book?code=' + encodeURIComponent(BOOK_CODE)); if (r.status === 200) crossLinks = r.body.links || {}; } catch { /* hub indisponível agora */ }
+  try { await conferirFusoes(); const r = await callHub('GET', '/_hub/cross-link/book?code=' + encodeURIComponent(BOOK_CODE)); if (r.status === 200) crossLinks = r.body.links || {}; } catch { /* hub indisponível agora */ }
   const cozinha = db.prepare('SELECT id,kind,title,person_id personId FROM cozinha ORDER BY title').all().filter(c => !c.personId || !hiddenIds.has(c.personId));
   res.json({ people, notes: notes.filter(visible), files, media: media.filter(visible), versions: versions.filter(visible), cozinha, users, relatoLinks, crossLinks, me: req.user });
 });
@@ -2154,7 +2164,7 @@ app.post('/api/admin/pesquisa/:id/fonte/:source', needAdmin, (req, res) => {
 // Juntar duas fichas da mesma pessoa (só o administrador, com confirmação).
 // Fica a ficha "keep"; a outra é apagada depois de passar tudo para ela. Nada se perde:
 // campos vazios são completados, valores diferentes viram nota, o nome da outra vira nome alternativo.
-app.post('/api/admin/merge', needAdmin, (req, res) => {
+app.post('/api/admin/merge', needAdmin, async (req, res) => {
   const keep = db.prepare('SELECT * FROM people WHERE id=?').get(String(req.body.keep || ''));
   const gone = db.prepare('SELECT * FROM people WHERE id=?').get(String(req.body.remove || ''));
   if (!keep || !gone) return res.status(404).json({ error: 'Pessoa não encontrada.' });
@@ -2199,6 +2209,7 @@ app.post('/api/admin/merge', needAdmin, (req, res) => {
   })();
   log(req, 'juntou duas fichas da mesma pessoa', keep.id, { ficou: keep.name, apagada: gone });
   alignSiblings(req);
+  await moverLigacoes([[gone.id, keep.id]]).then(r => { if (r.status !== 200) fusoesConferidas = false; }, () => { fusoesConferidas = false; });
   res.json({ ok: true, completed: Object.keys(set), conflicts: diffs });
 });
 app.get('/api/admin/duplicates', needAdmin, (req, res) => res.json({ pairs: relatos.scanDuplicates(db) }));
@@ -2575,6 +2586,11 @@ if (!BOOK_CODE) {
     const aceitos = r.status === 200 ? r.body.accepted : [];
     for (const x of rows) if (!aceitos.includes(x.hubId)) db.prepare('DELETE FROM cross_links WHERE id=?').run(x.hubId);
     if (r.status !== 200) return res.status(503).json({ error: 'O outro livro não respondeu agora. Tente de novo em alguns segundos.' });
+    res.json({ ok: true });
+  });
+  app.post('/_hub/cross-pairs/moved', needHubSecret, (req, res) => {
+    const book = String(req.body.book || '');
+    db.transaction(() => { for (const [de, para] of req.body.pares || []) for (const l of ['from', 'to']) db.prepare(`UPDATE cross_links SET ${l}_person=? WHERE ${l}_book=? AND ${l}_person=?`).run(String(para), book, String(de)); })();
     res.json({ ok: true });
   });
   app.post('/_hub/cross-pairs/decide', needHubSecret, async (req, res) => {
