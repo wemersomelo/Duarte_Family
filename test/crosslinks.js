@@ -150,6 +150,102 @@ function client() {
   assert.equal((await L('GET', '/api/tree')).data.crossLinks[viva.id].level, 0, 'pedido de membro: o administrador ainda precisa abrir');
   assert.equal((await C('DELETE', `/api/admin/cross-links/link/${p2[0].hubId}`)).status, 200);
 
+  // ---- ficha somada da pessoa em comum ----
+  // Ligação nova entre dois falecidos, com dados diferentes de cada lado, histórias, uma lembrança, uma foto e um documento.
+  const dl = await nova(L, { name: 'Zeca Comum', birth: '1900', death: '1980', notes: 'Tocava sanfona.' });
+  const dc = await nova(C, { name: 'José Comum', nick: 'Zé da Venda', birth: '1901', birthPlace: 'Caraí, MG', death: '1980', notes: 'Tinha uma venda na praça.' });
+  assert.equal((await C('POST', `/api/people/${dc.id}/notes`, { kind: 'memory', text: 'Dava bala para as crianças.' })).status, 200);
+  const cp = new (require('better-sqlite3'))(path.join(dir, 'livros-codigo', code, fs.readdirSync(path.join(dir, 'livros-codigo', code)).find(f => /\.(db|sqlite)$/.test(f))));
+  const up = path.join(dir, 'livros-codigo', code, 'uploads'); fs.mkdirSync(up, { recursive: true });
+  await require('sharp')({ create: { width: 900, height: 600, channels: 3, background: '#a33' } }).withExif({ IFD0: { Copyright: 'SEGREDO-NA-FOTO' } }).jpeg().toFile(path.join(up, 'foto-soma.jpg'));
+  for (const [id, doc] of [['foto1', 0], ['certidao1', 1]]) cp.prepare('INSERT INTO files(id,person_id,original_name,stored_name,mime,size,caption,doc,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,1,?)').run(id, dc.id, id + '.jpg', 'foto-soma.jpg', 'image/jpeg', 10, id, doc, new Date().toISOString());
+  cp.close();
+  assert.equal((await C('POST', '/api/cross-link/request', { personId: dc.id, toBook: '', guessName: 'Zeca Comum' })).status, 200);
+  const p3 = (await L('GET', '/api/admin/cross-links')).data.pending[0];
+  assert.equal((await L('POST', `/api/admin/cross-links/${p3.id}/decide`, { matchPersonId: dl.id })).status, 200);
+  const doLeo = async () => (await L('GET', '/api/tree')).data.crossLinks[dl.id];
+  let s = await doLeo();
+  assert.deepEqual([s.other.birth, s.other.birthPlace, s.other.nick], ['1901', 'Caraí, MG', 'Zé da Venda'], 'datas, lugares e apelido do falecido se somam logo');
+  assert.ok(!s.other.soma && !JSON.stringify(s).includes('venda na praça'), 'histórias ainda não');
+  const foto = `/api/cross-link/${dl.id}/photo/`;
+  assert.equal((await L('GET', foto + 'foto1')).status, 404, 'foto fechada antes de os dois ligarem');
+  assert.equal((await L('PUT', `/api/admin/cross-links/link/${s.requestId}/ficha`, { on: true })).status, 200);
+  assert.ok(!(await doLeo()).other.soma, 'um lado só não soma as histórias');
+  assert.equal((await tio('PUT', `/api/admin/cross-links/link/${s.requestId}/ficha`, { on: true })).status, 403);
+  assert.equal((await C('PUT', `/api/admin/cross-links/link/${s.requestId}/ficha`, { on: true })).status, 200);
+  s = await doLeo();
+  assert.equal(s.other.soma.notes, 'Tinha uma venda na praça.');
+  assert.deepEqual(s.other.soma.memories, ['Dava bala para as crianças.']);
+  assert.deepEqual(s.other.soma.photos.map(f => f.id), ['foto1'], 'o documento não vai');
+  assert.ok(!/carlos/i.test(JSON.stringify(s.other.soma)), 'sem o nome de quem escreveu');
+  assert.equal((await L('GET', foto + 'foto1')).status, 200);
+  assert.ok(!String((await L('GET', foto + 'foto1')).data).includes('SEGREDO'), 'a foto vai sem os dados escondidos');
+  assert.equal((await L('GET', foto + 'certidao1')).status, 404, 'documento nunca');
+  assert.equal((await client()('GET', foto + 'foto1')).status, 401, 'sem conta não vê');
+  assert.equal((await client()('GET', `/${code}/api/_internal/person/${dc.id}/photo/foto1`)).status, 403, 'a rota interna não abre de fora');
+  assert.equal((await C('GET', '/api/tree')).data.crossLinks[dc.id].other.soma.notes, 'Tocava sanfona.', 'soma nos dois livros');
+  assert.ok(!(await L('GET', '/api/tree')).data.notes.some(n => /bala para as crianças/.test(n.text)), 'nada é copiado para o banco');
+  // Pessoa viva: nada se soma, mesmo com tudo ligado.
+  await C('PUT', `/api/people/${dc.id}`, { birth: '1960', death: '', deathPlace: '' });
+  s = await doLeo();
+  assert.ok(!s.other.soma && !s.other.nick && !s.other.birth, 'de pessoa viva só vai o nome');
+  assert.equal((await L('GET', foto + 'foto1')).status, 404);
+  await C('PUT', `/api/people/${dc.id}`, { birth: '1901', death: '1980' });
+  await L('PUT', `/api/admin/cross-links/link/${s.requestId}/ficha`, { on: false });
+  assert.ok(!(await doLeo()).other.soma, 'desligou de um lado, para nos dois');
+
+  // ---- cônjuge que tem o livro da própria família: ver os pais e irmãos dele, sem mudar nada ----
+  const eu = await nova(L, { name: 'Léo Casado', birth: '1980' }), conj = await nova(L, { name: 'João Cônjuge', birth: '1982', spouseId: eu.id });
+  const jpai = await nova(C, { name: 'Pai do João', sex: 'm', birth: '1950' }), jmae = await nova(C, { name: 'Mãe do João', sex: 'f', birth: '1955', death: '2010' });
+  const joao = await nova(C, { name: 'João de Lá', birth: '1982', fatherId: jpai.id, motherId: jmae.id });
+  await nova(C, { name: 'Irmã do João', sex: 'f', birth: '1985', fatherId: jpai.id, motherId: jmae.id });
+  await nova(C, { name: 'Irmão Sem Ano', sex: 'm', fatherId: jpai.id, motherId: jmae.id });
+  await C('POST', '/api/cross-link/request', { personId: joao.id, toBook: '', guessName: 'João Cônjuge' });
+  const p4 = (await L('GET', '/api/admin/cross-links')).data.pending[0];
+  await L('POST', `/api/admin/cross-links/${p4.id}/decide`, { matchPersonId: conj.id });
+  const antes = (await L('GET', '/api/tree')).data.people.length, fj = (await L('GET', `/api/cross-link/${conj.id}/family`)).data;
+  assert.deepEqual(fj.parents.map(x => x.name).sort(), ['Mãe do João', 'Pai do João'], 'os pais do cônjuge');
+  assert.deepEqual(fj.siblings.map(x => x.name).sort(), ['', 'Irmã do João'], 'os irmãos; quem pode ser menor vai sem nome');
+  assert.ok(!/1950|1955|1985|2010/.test(JSON.stringify(fj)), 'só o básico, sem datas');
+  assert.equal((await L('GET', '/api/tree')).data.people.length, antes, 'só para ver: ninguém entra na árvore');
+
+  // ---- parentes repetidos nos dois livros ----
+  const gl = await nova(L, { name: 'Ana Dias', death: '1930', birthPlace: 'Minas Novas, MG' }), pl = await nova(L, { name: 'João Dias', birth: '1870', death: '1940', motherId: gl.id });
+  const gc = await nova(C, { name: 'Ana Dias', birth: '1850', death: '1930' }), pc = await nova(C, { name: 'Joao  DIAS', death: '1940', deathPlace: 'Caraí, MG', motherId: gc.id });
+  await nova(C, { name: 'Ana Dias', birth: '1899', death: '1950' }); // homônima, fora do lugar: nunca é sugerida
+  await L('PUT', `/api/people/${dl.id}`, { fatherId: pl.id }); await C('PUT', `/api/people/${dc.id}`, { fatherId: pc.id });
+  for (const n of ['Rita Dias', 'Bento Dias', 'Bento Dias']) { await nova(L, { name: n, death: '1960', fatherId: pl.id }); await nova(C, { name: n, death: n === 'Rita Dias' ? '' : '1960', fatherId: pc.id }); }
+  const rep = async c => (await c('GET', '/api/admin/cross-links/repetidos')).data.pairs;
+  await L('PUT', `/api/admin/cross-links/link/${s.requestId}/level`, { level: 0 });
+  assert.equal((await rep(L)).filter(x => x.linkId === s.requestId).length, 0, 'com os nomes fechados, nada é sugerido');
+  await L('PUT', `/api/admin/cross-links/link/${s.requestId}/level`, { level: 1 });
+  let pr = (await rep(L)).filter(x => x.linkId === s.requestId);
+  assert.deepEqual(pr.map(x => x.personId).sort(), [pl.id, gl.id].sort(), 'mesmo nome e mesmo lugar; irmãos homônimos e vivos ficam de fora: ' + JSON.stringify(pr));
+  assert.ok(!JSON.stringify(pr).includes(pc.id), 'o código da ficha de lá não chega à tela');
+  assert.ok(!JSON.stringify((await L('GET', `/api/cross-link/${dl.id}/family?ids=1`)).data).includes(pc.id));
+  assert.equal((await tio('GET', '/api/admin/cross-links/repetidos')).status, 403);
+  assert.equal((await tio('POST', '/api/admin/cross-links/repetidos', { linkId: s.requestId, personIds: [pl.id] })).status, 403);
+  assert.equal((await L('POST', '/api/admin/cross-links/repetidos', { linkId: s.requestId, personIds: ['qualquer'] })).status, 400);
+  assert.equal((await L('POST', '/api/admin/cross-links/repetidos', { linkId: s.requestId, personIds: [pl.id, gl.id] })).status, 200);
+  const linkDe = async (c, id) => (await c('GET', '/api/tree')).data.crossLinks[id];
+  assert.equal((await linkDe(L, pl.id)).status, 'pending'); assert.ok(!(await linkDe(L, pl.id)).other.deathPlace, 'antes de confirmar nada se soma');
+  assert.equal((await rep(L)).filter(x => x.linkId === s.requestId).length, 0, 'já pedidos não se repetem');
+  const pp = (await C('GET', '/api/admin/cross-links')).data.pairs;
+  assert.equal(pp.length, 1); assert.equal(pp[0].pairs.length, 2);
+  const doPai = pp[0].pairs.find(x => /Jo[aã]o/.test(x.otherName));
+  assert.equal((await C('POST', `/api/admin/cross-links/repetidos/${pp[0].id}/decide`, { accept: [doPai.hubId] })).data.confirmed, 1);
+  assert.equal((await linkDe(L, pl.id)).other.deathPlace, 'Caraí, MG', 'a ficha daqui ganha o lugar de lá');
+  assert.equal((await linkDe(C, pc.id)).other.birth, '1870', 'e a de lá ganha o nascimento daqui');
+  assert.ok(!(await linkDe(L, gl.id)), 'a não marcada fica recusada');
+  assert.equal((await rep(L)).filter(x => x.personId === gl.id).length, 0, 'e não volta a ser sugerida');
+  // Os parentes seguem as escolhas da ligação principal, e se desfazem com ela.
+  await L('PUT', `/api/admin/cross-links/link/${s.requestId}/ficha`, { on: true });
+  assert.ok((await linkDe(L, pl.id)).other.soma && (await linkDe(C, pc.id)).other.soma, 'ligar a soma vale para os parentes também');
+  await L('PUT', `/api/admin/cross-links/link/${s.requestId}/level`, { level: 0 });
+  assert.equal((await linkDe(L, pl.id)).myLevel, 0);
+  await L('DELETE', `/api/admin/cross-links/link/${s.requestId}`);
+  assert.ok(!(await linkDe(L, pl.id)) && !(await linkDe(C, pc.id)) && !(await doLeo()), 'desfez a principal, desfez os parentes');
+
   // Desfazer: some dos dois livros, e nada é apagado.
   assert.equal((await C('DELETE', `/api/admin/cross-links/link/${lid}`)).status, 200);
   assert.ok(!(await L('GET', '/api/tree')).data.crossLinks[mae.id] && !(await C('GET', '/api/tree')).data.crossLinks[filho.id], 'o selo some dos dois lados');
