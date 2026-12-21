@@ -155,7 +155,12 @@ async function setupData() {
   assert.match(await said('#kin [data-say="kin:filhos"]'), /Leo Teste/);
   const fold = page.locator('#kin details.kfold').first();
   if (await fold.count()) { const aberto = await fold.evaluate(d => d.open); await said('#kin .kfoldbox > .say'); assert.equal(await fold.evaluate(d => d.open), aberto, 'o alto-falante não abre a seção'); }
-  assert.match(await said('[data-say="site"]'), /árvore da família/);
+  // O alto-falante que explica o site fica dentro de "Como usar o site" (no Menu).
+  await doMenu(page, '#howBtn');
+  assert.match(await said('#howdlg [data-say="how"]'), /árvore da família.*Clique em uma pessoa/);
+  await page.locator('#howdlg .closeDlg').click();
+  // O da busca fica dentro do campo de procurar.
+  assert.ok(await page.evaluate(() => { const a = document.querySelector('#q').getBoundingClientRect(), b = document.querySelector('[data-say="search"]').getBoundingClientRect(); return b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom; }), 'alto-falante da busca dentro do campo');
   assert.match(await said('[data-say="search"]'), /toque no microfone ao lado e fale o nome/);
   assert.match(await said('[data-say="chart"]'), /Esta é a árvore de Pai/);
   // Busca pelo som: o microfone do teclado escreveu "Vilza", mas na árvore é "Wilsa".

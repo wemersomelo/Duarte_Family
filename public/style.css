@@ -863,3 +863,9 @@ header.head .menupainel #notifBtn.hot{background:var(--accent);color:#fff}
 }
 
 .droppainel.adireita{left:auto;right:0}
+
+/* Alto-falante da busca dentro do próprio campo de procurar, à direita (pedido do Leo: cada
+   alto-falante dentro da parte a que pertence, nada solto na página). */
+.searchwrap>.qsay{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:34px;height:34px;min-height:34px;z-index:1}
+.searchwrap>#q{padding-right:48px}
+html.nosay .searchwrap>#q{padding-right:12px}

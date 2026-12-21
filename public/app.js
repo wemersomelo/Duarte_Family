@@ -1575,7 +1575,8 @@ function sayText(key, btn) {
   const T = {
     auth: () => `Esta é a entrada do site da ${fam}. ${$('#authSub').textContent} Escreva o seu e-mail e a sua senha, e toque em ${$('#authBtn').textContent}. Se precisar, peça ajuda a alguém da família.`,
     site: () => `Este é o livro da ${fam}, a árvore da família. Em cima, você procura uma pessoa pelo nome. No botão Menu, lá em cima, ficam o mapa, as fotos, a cozinha, o blog e a sua conta. Logo abaixo fica a árvore, e depois a ficha da pessoa escolhida. Toque no nome de uma pessoa para ver a ficha dela. Em cada parte tem um alto-falante como este: toque nele para ouvir o que está ali.${canWrite() && canRecord() ? ' Para contar uma história falando, abra a ficha da pessoa e toque em Contar falando.' : ''}`,
-    how: () => 'Como usar o site. ' + $('#howText').textContent,
+    // O alto-falante de "Como usar o site" explica o site todo e depois como mexer na ficha.
+    how: () => 'Como usar o site. ' + T.site() + ' ' + $('#howText').textContent,
     search: () => `Aqui você procura uma pessoa da família. Toque no espaço de escrever e digite o nome ou o apelido. ${SR ? 'Se não quiser escrever, toque no microfone ao lado e fale o nome. Eu leio quem achei.' : 'Se não quiser escrever, toque no microfone do teclado do celular e fale o nome.'} Se o nome sair diferente, aparecem também os nomes parecidos. Cada nome tem um alto-falante para ouvir. Depois toque na pessoa certa.`,
     chart: () => {
       if (!p) return 'Aqui fica a árvore. Escolha uma pessoa para ver os pais, os avós e os bisavós dela.';
