@@ -870,6 +870,10 @@ function openForm(id, c = {}) {
   // Irmãos: os mesmos pais por padrão; para meio-irmãos, é só trocar o pai ou a mãe aqui.
   if (c.siblingOf) { const sb = P(c.siblingOf); form.elements.fatherId.value = sb.fatherId || ''; form.elements.motherId.value = sb.motherId || ''; }
   if (c.spouseOf) { form.elements.spouseId.value = c.spouseOf; const o = P(c.spouseOf); if (o.sex) form.elements.sex.value = o.sex === 'm' ? 'f' : 'm'; }
+  // Estado civil: pessoa nova começa como solteiro(a), menos quando já vem ligada a um cônjuge. Ficha que já existe mostra o
+  // que está guardado; se alguém foi cadastrado depois como cônjuge dela, deixa de aparecer como solteiro(a).
+  if (!id) form.elements.relation.value = form.elements.spouseId.value ? '' : 'solteiro';
+  else if (p.relation === 'solteiro' && Object.values(people).some(q => q.spouseId === id && q.relation !== 'filhos')) form.elements.relation.value = '';
   limitesDatas();
   relRules();
   rascAbrir();
@@ -888,7 +892,7 @@ function formRules() {
   for (const k of ['color', 'origin']) form.elements[k].disabled = !selfOrDead && !(p && p[k]);
   $('#sensHint').hidden = selfOrDead;
 }
-// Relação: solteiro(a) esconde o cônjuge; amigados e companheiros falam de união em vez de casamento.
+// Estado civil: solteiro(a) esconde o cônjuge; amigados e companheiros falam de união em vez de casamento.
 function relRules() {
   const r = form.elements.relation.value, solteiro = r === 'solteiro';
   $('#spouseWrap').hidden = solteiro; $('#unionWrap').hidden = solteiro || r === 'filhos';
@@ -936,6 +940,8 @@ function rascAbrir() {
       const role = { fatherId: 'father', motherId: 'mother', spouseId: 'spouse' }[f];
       if (role) fillSelect(el, x, editing, !!editing, role); else el.value = x;
     }
+    // Rascunho com cônjuge escolhido, de antes de "Solteiro(a)" ser o padrão: não perde o cônjuge.
+    if (r.v.spouseId && !('relation' in r.v) && form.elements.relation.value === 'solteiro') form.elements.relation.value = '';
     document.querySelectorAll('.datef').forEach(b => b.load());
     formRules(); limitesDatas(); relRules();
     $('#rascHint').hidden = false;
