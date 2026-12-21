@@ -208,6 +208,19 @@ function client() {
   assert.deepEqual(fj.siblings.map(x => x.name).sort(), ['', 'Irmã do João'], 'os irmãos; quem pode ser menor vai sem nome');
   assert.ok(!/1950|1955|1985|2010/.test(JSON.stringify(fj)), 'só o básico, sem datas');
   assert.equal((await L('GET', '/api/tree')).data.people.length, antes, 'só para ver: ninguém entra na árvore');
+  // Juntar fichas repetidas não perde a ligação, de nenhum dos lados.
+  const c2 = await nova(L, { name: 'João Repetido', birth: '1982' }), j2 = await nova(C, { name: 'João Repetido Lá', birth: '1982' });
+  assert.equal((await L('POST', '/api/admin/merge', { keep: c2.id, remove: conj.id })).status, 200);
+  assert.equal((await L('GET', `/api/cross-link/${c2.id}/family`)).data.parents.length, 2, 'a ligação passa para a ficha que ficou');
+  assert.equal((await C('POST', '/api/admin/merge', { keep: j2.id, remove: joao.id })).status, 200);
+  assert.equal((await L('GET', `/api/cross-link/${c2.id}/family`)).data.parents.length, 2, 'também quando a junção é no outro livro');
+  // Junção feita antes deste conserto: a ligação ficou na ficha apagada, e volta no primeiro acesso depois de o livro abrir.
+  const hub = new (require('better-sqlite3'))(path.join(dir, fs.readdirSync(dir).find(f => /\.(db|sqlite)$/.test(f))));
+  assert.equal(hub.prepare('UPDATE cross_links SET from_person=? WHERE from_person=?').run(joao.id, j2.id).changes, 1); hub.close();
+  assert.equal((await L('GET', `/api/cross-link/${c2.id}/family`)).status, 404);
+  app.locals.books.stop(code);
+  assert.ok((await C('GET', '/api/tree')).data.crossLinks[j2.id], 'o livro conserta a ligação antiga');
+  assert.equal((await L('GET', `/api/cross-link/${c2.id}/family`)).data.parents.length, 2);
 
   // ---- parentes repetidos nos dois livros ----
   const gl = await nova(L, { name: 'Ana Dias', death: '1930', birthPlace: 'Minas Novas, MG' }), pl = await nova(L, { name: 'João Dias', birth: '1870', death: '1940', motherId: gl.id });
