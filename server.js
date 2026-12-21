@@ -282,6 +282,9 @@ function callHub(method, urlPath, body) {
 }
 // Chama um livro específico pelo código ('' = livro principal) através do hub.
 const callBook = (code, method, urlPath, body) => callHub(method, (code ? '/' + code : '') + urlPath, body);
+// "Lopes" vira "Família Lopes"; quem já escreveu "Família" fica como está.
+const semFamilia = n => String(n || '').replace(/^fam[ií]lia\s+/i, '');
+const comFamilia = n => /^fam[ií]lia\b/i.test(n) ? n : 'Família ' + n;
 // Nome da família de um livro, visto do hub ('' = o próprio livro principal).
 const bookFamilyName = code => code ? ((db.prepare('SELECT family FROM books WHERE code=?').get(code) || {}).family || code) : familyName();
 // pid é antepassado (pai, avô, bisavô...) de descId?
@@ -604,7 +607,7 @@ app.post('/api/invites/:token', (req, res) => {
 
 // ---------- termos de uso e política de privacidade ----------
 // Mudou o texto de forma importante? Suba a versão: todo mundo terá de aceitar de novo.
-const TERMS_VERSION = '2026-12-17';
+const TERMS_VERSION = '2026-12-21';
 // Responsável pelos dados. O e-mail de contato é próprio para isso: nunca cai no e-mail que envia os avisos (SMTP_USER).
 const LEGAL_EMAIL_DEFAULT = 'arvorefamiliaduarte@gmail.com';
 const legal = () => ({ name: process.env.LEGAL_NAME || 'Wemerson Duarte Melo', email: process.env.LEGAL_EMAIL || LEGAL_EMAIL_DEFAULT, address: process.env.LEGAL_ADDRESS || 'Copenhague, Dinamarca' });
@@ -2209,6 +2212,13 @@ app.post('/api/admin/duplicates/not', needAdmin, (req, res) => {
 });
 
 // ---------- ligação entre livros: rotas de cada livro ----------
+// Pedidos antigos levavam a data e o lugar de nascimento também de pessoa viva: tira essa cópia de onde ficou guardada.
+for (const [tab, cond] of [['pending', " WHERE kind='cross_link'"], ['cross_links', '']]) for (const r of db.prepare(`SELECT id,data FROM ${tab}${cond}`).all()) {
+  let d; try { d = JSON.parse(r.data || '{}'); } catch { continue; }
+  const f = d.fromPerson;
+  if (!f || isDeceased(f) || !(f.birth || f.birthPlace)) continue;
+  f.birth = ''; f.birthPlace = ''; db.prepare(`UPDATE ${tab} SET data=? WHERE id=?`).run(JSON.stringify(d), r.id);
+}
 // Foto pública de uma pessoa: sem precisar de conta, só se ela mesma (ou quem cuida da ficha)
 // liberou. É o que permite a foto aparecer na ficha dela em outro livro, depois de confirmada a ligação.
 app.get('/api/files/public/:personId', (req, res) => {
@@ -2251,21 +2261,62 @@ app.get('/api/_internal/person/:id/ascendancy', needHubSecret, (req, res) => {
   if (!p.ascend_public) return res.status(403).json({ error: 'Esta família não liberou ver os antepassados.' });
   res.json({ ascendancy: buildAscendancy(req.params.id, 0) });
 });
+// Parentes próximos da pessoa em comum (pais, avós, irmãos, filhos e netos), para o outro livro ver.
+// Nível 1: só nomes e quem é filho de quem. Nível 2: também datas e lugares dos falecidos.
+// Menor de idade não sai. Pessoa viva que pediu para ocultar os dados, ou que pode ser menor (sem ano de
+// nascimento, sem filhos e sem cônjuge), sai sem o nome. Nenhum código interno da ficha vai junto.
+function familiaParaOutroLivro(id, level) {
+  const ep = effectiveParents(), rows = Object.fromEntries(db.prepare('SELECT * FROM people').all().map(r => [r.id, r]));
+  const kids = pid => Object.keys(ep).filter(k => ep[k].f === pid || ep[k].m === pid);
+  const casados = new Set(Object.values(rows).flatMap(r => r.spouse_id ? [r.id, r.spouse_id] : []));
+  const out = (pid, de) => {
+    const p = rows[pid]; if (!p) return null;
+    const po = personOut(p), vivo = !isDeceased(po);
+    if (isMinor(po)) return null;
+    const ano = /\d{4}/.test(String(p.birth || ''));
+    const semNome = vivo && (p.private || (!ano && !casados.has(pid) && !kids(pid).length));
+    const x = { name: semNome ? '' : p.name, sex: p.sex || '', of: de || '' };
+    if (!vivo && level >= 2) Object.assign(x, { birth: p.birth || '', birthPlace: p.birth_place || '', death: p.death || '', deathPlace: p.death_place || '' });
+    return x;
+  };
+  const nomeDe = pid => (out(pid) || {}).name || '';
+  const lista = (ids, de) => [...new Set(ids)].map(x => out(x, de && de(x))).filter(Boolean);
+  const me = ep[id] || { f: '', m: '' }, pais = [me.f, me.m].filter(Boolean), filhos = kids(id);
+  return {
+    parents: lista(pais),
+    grandparents: lista(pais.flatMap(x => [ep[x].f, ep[x].m]).filter(Boolean), x => pais.filter(y => ep[y].f === x || ep[y].m === x).map(nomeDe).filter(Boolean).join(' e ')),
+    siblings: lista(pais.flatMap(kids).filter(x => x !== id)),
+    children: lista(filhos),
+    grandchildren: lista(filhos.flatMap(kids), x => filhos.filter(y => ep[x].f === y || ep[x].m === y).map(nomeDe).filter(Boolean).join(' e '))
+  };
+}
+app.get('/api/_internal/person/:id/family', needHubSecret, (req, res) => {
+  const p = db.prepare('SELECT * FROM people WHERE id=?').get(req.params.id), level = Number(req.query.level) || 0;
+  if (!p) return res.status(404).json({ error: 'Não encontrada.' });
+  if (level < 1) return res.status(403).json({ error: 'As famílias ainda não abriram os nomes.' });
+  res.json({ person: { name: p.name }, ...familiaParaOutroLivro(p.id, level) });
+});
+// Aviso do hub sobre uma ligação (o outro lado mudou o que abre, ou desfez): vai para os administradores.
+app.post('/api/_internal/cross-link/notice', needHubSecret, (req, res) => {
+  const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
+  for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) ins.run(a.id, null, String(req.body.text || '').slice(0, 400), null, now());
+  res.json({ ok: true });
+});
 // Chega um pedido de ligação de outro livro: vira uma pendência para o administrador decidir.
 app.post('/api/_internal/cross-link/incoming', needHubSecret, (req, res) => {
   const { hubId, fromBook, fromFamily, fromPerson, guessName, requestedBy } = req.body;
   if (!hubId || !fromPerson) return res.status(400).json({ error: 'Dados incompletos.' });
   const data = JSON.stringify({ hubId, fromBook: fromBook || '', fromFamily: fromFamily || '', fromPerson, guessName: guessName || '', requestedBy: requestedBy || '' });
-  const title = `${requestedBy || 'Alguém'}, do livro da família ${fromFamily || fromBook}, acha que ${fromPerson.name} é a mesma pessoa que ${guessName || '(nome não informado)'}, na sua árvore.`;
+  const title = `${requestedBy || 'Alguém'}, do livro da família ${semFamilia(fromFamily) || fromBook}, acha que ${fromPerson.name} é a mesma pessoa que ${guessName || '(nome não informado)'}, na sua árvore.`;
   const info = db.prepare("INSERT INTO pending(kind,title,data,status,created_at) VALUES('cross_link',?,?,'open',?)").run(title, data, now());
   const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
-  for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) ins.run(a.id, null, `Pedido de ligação entre livros: a família ${fromFamily || fromBook} acha que vocês têm uma pessoa em comum.`, null, now());
+  for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) ins.run(a.id, null, `Pedido de ligação entre livros: a família ${semFamilia(fromFamily) || fromBook} acha que vocês têm uma pessoa em comum.`, null, now());
   res.json({ ok: true, pendingId: info.lastInsertRowid });
 });
 // O outro livro decidiu (confirmou ou recusou) o pedido que este livro fez.
 app.post('/api/_internal/cross-link/decided', needHubSecret, (req, res) => {
   const { status, family } = req.body;
-  const text = status === 'confirmed' ? `A família ${family || 'do outro livro'} confirmou: é a mesma pessoa.` : `A família ${family || 'do outro livro'} disse que não é a mesma pessoa.`;
+  const text = status === 'confirmed' ? `A família ${semFamilia(family) || 'do outro livro'} confirmou: é a mesma pessoa.` : `A família ${semFamilia(family) || 'do outro livro'} disse que não é a mesma pessoa.`;
   const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
   for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) ins.run(a.id, null, text, null, now());
   res.json({ ok: true });
@@ -2279,20 +2330,34 @@ app.post('/api/cross-link/request', needWriter, async (req, res) => {
   if (toBook === BOOK_CODE) return res.status(400).json({ error: 'Escolha outro livro, não este.' });
   const guessName = String(req.body.guessName || '').trim().slice(0, 200);
   if (!guessName) return res.status(400).json({ error: 'Escreva o nome dela no outro livro.' });
-  const fromPerson = {
-    id: p.id, name: p.name, given: p.given || '', birth: p.birth || '', birthPlace: p.birth_place || '', death: p.death || '', deathPlace: p.death_place || '',
-    photoUrl: (p.photo_public && p.photo_file_id) ? (BASE + '/api/files/public/' + encodeURIComponent(p.id)) : null
-  };
-  const r = await callHub('POST', '/_hub/cross-link/request', { fromBook: BOOK_CODE, fromFamily: familyName(), fromPerson, toBook, guessName, requestedBy: req.user.name }).catch(() => ({ status: 503 }));
+  // De pessoa viva só vai o nome (termos 2.6); do falecido, datas e lugares ajudam o outro lado a reconhecer.
+  const fromPerson = { id: p.id, ...paraOutroLivro(p) };
+  // Pedido feito pelo administrador já abre os nomes deste lado; feito por outro membro, o administrador abre depois.
+  const level = req.user.role === 'admin' ? 1 : 0;
+  const r = await callHub('POST', '/_hub/cross-link/request', { fromBook: BOOK_CODE, fromFamily: familyName(), fromPerson, toBook, guessName, level, requestedBy: req.user.name }).catch(() => ({ status: 503 }));
   if (r.status !== 200) return res.status(r.status === 404 ? 404 : 503).json({ error: r.body?.error || 'Não foi possível enviar o pedido agora. Tente de novo em alguns segundos.' });
   log(req, 'pediu ligação com outro livro', p.id, { toBook, guessName });
   res.json({ ok: true });
 });
 // Pendências de ligação entre livros, para o administrador decidir.
-app.get('/api/admin/cross-links', needAdmin, (req, res) => {
+app.get('/api/admin/cross-links', needAdmin, async (req, res) => {
   const pending = db.prepare("SELECT id,title,data,created_at createdAt FROM pending WHERE kind='cross_link' AND status='open' ORDER BY created_at DESC").all()
     .map(r => ({ id: r.id, title: r.title, createdAt: r.createdAt, ...JSON.parse(r.data || '{}') }));
-  res.json({ pending });
+  const r = await callHub('GET', '/_hub/cross-link/book?code=' + encodeURIComponent(BOOK_CODE)).catch(() => ({ status: 503 }));
+  res.json({ pending, links: r.status === 200 ? r.body.list || [] : [] });
+});
+// O administrador escolhe até onde o próprio livro se abre (0, 1 ou 2), ou desfaz a ligação.
+app.put('/api/admin/cross-links/link/:id/level', needAdmin, async (req, res) => {
+  const level = Number(req.body.level);
+  if (![0, 1, 2].includes(level)) return res.status(400).json({ error: 'Escolha inválida.' });
+  const r = await callHub('POST', `/_hub/cross-link/${encodeURIComponent(req.params.id)}/level`, { book: BOOK_CODE, level }).catch(() => ({ status: 503 }));
+  if (r.status !== 200) return res.status(r.status === 404 ? 404 : 503).json({ error: r.body?.error || 'O livro principal não respondeu agora. Tente de novo em alguns segundos.' });
+  log(req, 'mudou o que o livro ligado pode ver', null, { nivel: level }); res.json({ ok: true });
+});
+app.delete('/api/admin/cross-links/link/:id', needAdmin, async (req, res) => {
+  const r = await callHub('POST', `/_hub/cross-link/${encodeURIComponent(req.params.id)}/undo`, { book: BOOK_CODE }).catch(() => ({ status: 503 }));
+  if (r.status !== 200) return res.status(r.status === 404 ? 404 : 503).json({ error: r.body?.error || 'O livro principal não respondeu agora. Tente de novo em alguns segundos.' });
+  log(req, 'desfez ligação entre livros', null, { ligacao: req.params.id }); res.json({ ok: true });
 });
 app.post('/api/admin/cross-links/:id/decide', needAdmin, async (req, res) => {
   const row = db.prepare("SELECT * FROM pending WHERE id=? AND kind='cross_link'").get(req.params.id);
@@ -2311,6 +2376,13 @@ app.post('/api/admin/cross-links/:id/decide', needAdmin, async (req, res) => {
   log(req, reject ? 'recusou ligação entre livros' : 'confirmou ligação entre livros', reject ? null : matchId, { outraFamilia: data.fromFamily || data.fromBook, nome: matchName });
   res.json({ ok: true });
 });
+// Ver a família da pessoa em comum, no outro livro: qualquer conta deste livro (visitante do link não).
+app.get('/api/cross-link/:id/family', needUser, async (req, res) => {
+  if (!exists(req.params.id)) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+  const r = await callHub('GET', '/_hub/cross-link/family?book=' + encodeURIComponent(BOOK_CODE) + '&person=' + encodeURIComponent(req.params.id)).catch(() => ({ status: 503 }));
+  if (r.status !== 200) return res.status([403, 404].includes(r.status) ? r.status : 502).json({ error: r.body?.error || 'O outro livro não respondeu agora. Tente de novo em alguns segundos.' });
+  res.json(r.body);
+});
 // Ver a subida de pais e avós da pessoa ligada, no outro livro: só quem desce dela, ou o administrador.
 app.get('/api/cross-link/:id/ascendancy', needUser, async (req, res) => {
   const pid = req.params.id;
@@ -2327,11 +2399,11 @@ app.get('/api/cross-link/:id/ascendancy', needUser, async (req, res) => {
 // ---------- ligação entre livros: rotas só do hub (livro principal) ----------
 if (!BOOK_CODE) {
   app.post('/_hub/cross-link/request', needHubSecret, async (req, res) => {
-    const { fromBook, fromFamily, fromPerson, toBook, guessName, requestedBy } = req.body;
+    const { fromBook, fromFamily, fromPerson, toBook, guessName, requestedBy, level } = req.body;
     if (!fromPerson || typeof toBook !== 'string') return res.status(400).json({ error: 'Dados incompletos.' });
     if (toBook && !db.prepare("SELECT 1 FROM books WHERE code=? AND status='active'").get(toBook)) return res.status(404).json({ error: 'Livro não encontrado.' });
     const data = JSON.stringify({ guessName: guessName || '', requestedBy: requestedBy || '', fromPerson });
-    const info = db.prepare('INSERT INTO cross_links(from_book,from_person,to_book,status,data,created_at) VALUES(?,?,?,?,?,?)').run(String(fromBook || ''), String(fromPerson.id), String(toBook), 'pending', data, new Date().toISOString());
+    const info = db.prepare('INSERT INTO cross_links(from_book,from_person,to_book,status,data,created_at,from_level) VALUES(?,?,?,?,?,?,?)').run(String(fromBook || ''), String(fromPerson.id), String(toBook), 'pending', data, new Date().toISOString(), level === 1 ? 1 : 0);
     const id = info.lastInsertRowid;
     const fwd = await callBook(toBook, 'POST', '/api/_internal/cross-link/incoming', { hubId: id, fromBook: fromBook || '', fromFamily: fromFamily || bookFamilyName(fromBook || ''), fromPerson, guessName, requestedBy }).catch(() => ({ status: 503 }));
     if (fwd.status !== 200) { db.prepare('DELETE FROM cross_links WHERE id=?').run(id); return res.status(503).json({ error: 'O outro livro não respondeu agora. Tente de novo em alguns segundos.' }); }
@@ -2341,15 +2413,17 @@ if (!BOOK_CODE) {
     const row = db.prepare('SELECT * FROM cross_links WHERE id=?').get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Não encontrado.' });
     const status = req.body.status === 'confirmed' ? 'confirmed' : 'rejected', toPerson = status === 'confirmed' ? String(req.body.toPerson || '') : '';
-    db.prepare('UPDATE cross_links SET status=?, to_person=?, decided_at=? WHERE id=?').run(status, toPerson, new Date().toISOString(), row.id);
+    if (row.status !== 'pending') return res.status(404).json({ error: 'Este pedido já foi resolvido.' });
+    // Quem confirma já abre os nomes do próprio lado (a tela avisa antes).
+    db.prepare('UPDATE cross_links SET status=?, to_person=?, to_level=?, decided_at=? WHERE id=?').run(status, toPerson, status === 'confirmed' ? 1 : 0, new Date().toISOString(), row.id);
     await callBook(row.from_book, 'POST', '/api/_internal/cross-link/decided', { hubId: row.id, status, family: bookFamilyName(row.to_book) }).catch(() => {});
     res.json({ ok: true });
   });
   // Ligações (pendentes ou confirmadas) que tocam um livro, para ele mostrar o selo na ficha.
   app.get('/_hub/cross-link/book', needHubSecret, async (req, res) => {
     const code = String(req.query.code || '');
-    const rows = db.prepare("SELECT * FROM cross_links WHERE status<>'rejected' AND (from_book=? OR to_book=?)").all(code, code);
-    const out = {};
+    const rows = db.prepare("SELECT * FROM cross_links WHERE status IN ('pending','confirmed') AND (from_book=? OR to_book=?) ORDER BY id").all(code, code);
+    const out = {}, list = [];
     for (const row of rows) {
       const mine = row.from_book === code, myPerson = mine ? row.from_person : row.to_person;
       if (!myPerson) continue;
@@ -2362,14 +2436,46 @@ if (!BOOK_CODE) {
         const d = JSON.parse(row.data || '{}');
         other.name = mine ? (d.guessName || '') : (d.fromPerson?.name || '');
       }
-      out[myPerson] = { requestId: row.id, status: row.status, other };
+      const myLevel = mine ? row.from_level : row.to_level, otherLevel = mine ? row.to_level : row.from_level;
+      const l = { requestId: row.id, status: row.status, myLevel, otherLevel, level: Math.min(myLevel, otherLevel), other };
+      list.push({ ...l, person: myPerson });
+      if (!(out[myPerson] && out[myPerson].status === 'confirmed' && row.status === 'pending')) out[myPerson] = l;
     }
-    res.json({ links: out });
+    res.json({ links: out, list });
+  });
+  // Ligação confirmada em que este livro é uma das pontas (só quem é ponta muda ou desfaz).
+  const minhaLigacao = (id, book) => db.prepare("SELECT * FROM cross_links WHERE id=? AND status='confirmed' AND (from_book=? OR to_book=?)").get(id, String(book), String(book));
+  const avisarOutro = (row, book, text) => callBook(row.from_book === book ? row.to_book : row.from_book, 'POST', '/api/_internal/cross-link/notice', { text }).catch(() => {});
+  app.post('/_hub/cross-link/:id/level', needHubSecret, async (req, res) => {
+    const book = String(req.body.book || ''), level = Number(req.body.level), row = minhaLigacao(req.params.id, book);
+    if (!row || ![0, 1, 2].includes(level)) return res.status(404).json({ error: 'Ligação não encontrada.' });
+    const col = row.from_book === book ? 'from_level' : 'to_level';
+    db.prepare(`UPDATE cross_links SET ${col}=? WHERE id=?`).run(level, row.id);
+    if (row[col] !== level) await avisarOutro(row, book, `${comFamilia(bookFamilyName(book))} mudou o que os dois livros ligados podem ver: ${['só a pessoa em comum', 'os nomes da família', 'os nomes, e as datas e lugares dos falecidos'][level]}. Vale a escolha mais fechada das duas famílias. A sua está em Administrar, Ligações entre livros.`);
+    res.json({ ok: true });
+  });
+  app.post('/_hub/cross-link/:id/undo', needHubSecret, async (req, res) => {
+    const book = String(req.body.book || ''), row = minhaLigacao(req.params.id, book);
+    if (!row) return res.status(404).json({ error: 'Ligação não encontrada.' });
+    db.prepare("UPDATE cross_links SET status='undone', decided_at=? WHERE id=?").run(new Date().toISOString(), row.id);
+    await avisarOutro(row, book, `${comFamilia(bookFamilyName(book))} desfez a ligação entre os dois livros. Nada foi apagado no seu livro.`);
+    res.json({ ok: true });
+  });
+  app.get('/_hub/cross-link/family', needHubSecret, async (req, res) => {
+    const book = String(req.query.book || ''), person = String(req.query.person || '');
+    const row = db.prepare("SELECT * FROM cross_links WHERE status='confirmed' AND ((from_book=? AND from_person=?) OR (to_book=? AND to_person=?)) ORDER BY id DESC").get(book, person, book, person);
+    if (!row) return res.status(404).json({ error: 'Esta pessoa não tem ligação confirmada com outro livro.' });
+    const level = Math.min(row.from_level, row.to_level), mine = row.from_book === book && row.from_person === person;
+    if (level < 1) return res.status(403).json({ error: 'Os administradores das duas famílias ainda não abriram os nomes.' });
+    const otherBook = mine ? row.to_book : row.from_book, otherPerson = mine ? row.to_person : row.from_person;
+    const r = await callBook(otherBook, 'GET', `/api/_internal/person/${encodeURIComponent(otherPerson)}/family?level=${level}`).catch(() => ({ status: 503 }));
+    if (r.status !== 200) return res.status(r.status === 404 ? 404 : 503).json({ error: r.status === 404 ? 'Esta pessoa não está mais no outro livro.' : 'O outro livro não respondeu agora. Tente de novo em alguns segundos.' });
+    res.json({ family: comFamilia(bookFamilyName(otherBook)), level, ...r.body });
   });
   // Ligação confirmada de uma pessoa específica (usado para buscar a ascendência dela).
   app.get('/_hub/cross-link/for', needHubSecret, (req, res) => {
     const book = String(req.query.book || ''), person = String(req.query.person || '');
-    const row = db.prepare("SELECT * FROM cross_links WHERE status<>'rejected' AND ((from_book=? AND from_person=?) OR (to_book=? AND to_person=?))").get(book, person, book, person);
+    const row = db.prepare("SELECT * FROM cross_links WHERE status IN ('pending','confirmed') AND ((from_book=? AND from_person=?) OR (to_book=? AND to_person=?)) ORDER BY status='confirmed' DESC, id DESC").get(book, person, book, person);
     if (!row) return res.json({ found: false });
     const mine = row.from_book === book && row.from_person === person;
     const otherBook = mine ? row.to_book : row.from_book, otherPerson = mine ? row.to_person : row.from_person;

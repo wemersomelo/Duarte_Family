@@ -74,6 +74,7 @@ Backup diário: `scripts/backup.sh`, que guarda 30 dias em /root/backups-arvore 
   - `baseUrl()` já inclui o BASE.
 - No front, `BASE` vem de `<meta name="book-base">`. A função `api()` prefixa sozinha. Endereços montados à mão precisam de `${BASE}`, por exemplo `/api/files/...`, `/convite/`, `/senha/`, `/familia/`.
 - Isolamento é regra: nada de um livro pode aparecer em outro. Há testes disso em `test/books.js`. Mantenha.
+- Ligação entre livros (única exceção ao isolamento, `cross_links` no hub): um livro pede, o administrador do outro confirma quem é a pessoa em comum. Os livros nunca se juntam: "Ver a família no outro livro" (`GET /api/cross-link/ID/family`) só mostra, sem gravar nada. Cada administrador escolhe o que o seu lado abre (`from_level`/`to_level`: 0 só a pessoa em comum, 1 nomes dos parentes próximos, 2 também datas e lugares dos falecidos) e vale o menor dos dois. Vivos aparecem com nome (escolha do Leo, 21/12/2026); menor não aparece; quem pediu para ocultar, ou pode ser menor (sem ano, sem filhos, sem cônjuge), sai sem nome (`familiaParaOutroLivro`). Ligações de antes começam em 0. "Desfazer a ligação" em Administrar, Ligações entre livros. Teste em `test/crosslinks.js`.
 
 ## Regras do site (já implementadas, não quebre)
 **Papéis**
