@@ -195,6 +195,10 @@ async function setupData() {
   await page.waitForSelector('#vcOk:not([hidden])');
   await page.locator('#voicedlg .closeDlg').click();
   await doMenu(page, '#adminBtn');
+  // Seções de Administrar em ordem alfabética (pedido do Leo, dez/2026).
+  { const tit = await page.evaluate(() => [...document.querySelectorAll('#adlg .asec > summary')].map(x => x.firstChild.textContent.trim()));
+    const ord = [...tit].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    assert.deepEqual(tit, ord, 'Administrar em ordem alfabética: ' + tit.join(' | ')); }
   await page.waitForSelector('#audList audio');
   assert.equal(await page.locator('#audCount').textContent(), '(1 nova)');
   assert.ok(await page.locator('.asec[data-sec="relatos"]').evaluate(d => d.open), 'a seção abre sozinha quando chega gravação');
@@ -238,6 +242,13 @@ async function setupData() {
   await page.locator('#slip [data-drop="acMais"]').click();
   assert.ok(await page.locator('#acAdd').isHidden() && await page.locator('#acMais').isVisible(), 'um menu da ficha por vez');
   assert.ok(await page.locator('#acMais [data-act="crosslink"]').isVisible());
+  // "Esta pessoa está duplicada?" fica no Mais, logo abaixo de "outro livro" (pedido do Leo); tocar mostra a escolha.
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#acMais button')].map(b => b.dataset.act)).then(a => a.slice(0, 2)), ['crosslink', 'dupshow']);
+  assert.ok(await page.locator('#dupBox').isHidden(), 'escolha de duplicado escondida até tocar');
+  await page.locator('#acMais [data-act="dupshow"]').click();
+  assert.ok(await page.locator('#dupBox [data-mergesel]').isVisible(), 'tocar em duplicada mostra a escolha da outra ficha');
+  assert.ok(await page.locator('#acMais').isHidden(), 'o menu fecha');
+  await page.locator('#slip [data-drop="acMais"]').click();
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#acMais').isHidden(), 'Esc fecha o menu da ficha');
   // No celular, o menu da ficha cabe na tela.
