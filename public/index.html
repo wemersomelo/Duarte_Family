@@ -61,36 +61,45 @@
 <div id="main" hidden>
 <header class="band head">
   <div class="toprow">
-    <div class="hbrand"><img src="/brand/logo.png" alt="" class="hlogo"><div><h1 id="title">{{BRAND_NAME}}</h1><p class="hline">{{BRAND_LINE}}</p><p class="hsub" id="hsub">{{FAMILY}}</p></div><button type="button" class="say" data-say="site" aria-label="Ouvir"></button></div>
+    <div class="hbrand"><img src="/brand/logo.png" alt="" class="hlogo"><div><h1 id="title">{{BRAND_NAME}}</h1><p class="hline">{{BRAND_LINE}}</p><p class="hsub" id="hsub">{{FAMILY}}</p></div></div>
     <div class="menu">
-      <span id="whoami" class="who"></span>
-      <button type="button" id="notifBtn" class="ghost" hidden>Avisos</button>
-      <button type="button" id="relBtn" class="ghost" hidden>Enviar conversa</button>
-      <button type="button" id="blogBtn" class="ghost">Blog</button>
-      <button type="button" id="adminBtn" class="ghost" hidden>Administrar</button>
-      <button type="button" id="themeBtn" class="ghost" data-themebtn>Tema</button>
-      <button type="button" id="pwBtn" class="ghost">Senha</button>
-      <button type="button" id="logoutBtn" class="ghost">Sair</button>
+      <button type="button" id="menuBtn" class="menubtn" aria-expanded="false" aria-controls="menuPainel"><span class="menuico" aria-hidden="true"></span>Menu<span class="menusinal" id="menuSinal" hidden></span></button>
+      <div class="menupainel" id="menuPainel" hidden>
+        <div class="mgrupo" id="mFamilia">
+          <p class="mtit">A família</p>
+          <button type="button" id="mapBtn">Mapa dos lugares</button>
+          <button type="button" id="fotosBtn">Quem é esse na foto?</button>
+          <button type="button" id="cozBtn">Cozinha e ditados</button>
+          <button type="button" id="relBtn" hidden>Enviar conversa</button>
+        </div>
+        <div class="mgrupo">
+          <p class="mtit">Ler e aprender</p>
+          <button type="button" id="blogBtn">Blog</button>
+          <button type="button" id="howBtn">Como usar o site</button>
+        </div>
+        <div class="mgrupo">
+          <p class="mtit">Sua conta <span id="whoami" class="who"></span></p>
+          <button type="button" id="notifBtn" hidden>Avisos</button>
+          <button type="button" id="adminBtn" hidden>Administrar</button>
+          <button type="button" id="pwBtn">Senha</button>
+          <button type="button" id="themeBtn" data-themebtn>Tema</button>
+          <button type="button" id="logoutBtn">Sair</button>
+        </div>
+      </div>
     </div>
   </div>
   <div class="top">
     <div class="searchwrap">
       <input id="q" type="search" placeholder="Procurar nome, apelido, cidade…" autocomplete="off" aria-label="Procurar">
+      <button type="button" class="say qsay" data-say="search" aria-label="Ouvir como procurar"></button>
       <div id="results" role="listbox"></div>
     </div>
     <button type="button" id="qMic" class="qmic" aria-label="Falar o nome" aria-pressed="false" hidden></button>
-    <button type="button" class="say" data-say="search" aria-label="Ouvir"></button>
     <button id="addBtn" type="button" hidden>+ Adicionar pessoa</button>
     <button id="askBtn" type="button" hidden>Pedir para participar</button>
   </div>
   <div class="status" id="status">Carregando…</div>
-  <div class="extrabtns" id="extraBtns" hidden>
-    <button type="button" id="mapBtn">Mapa dos lugares</button>
-    <button type="button" id="fotosBtn">Quem é esse na foto?</button>
-    <button type="button" id="cozBtn">Cozinha e ditados</button>
-  </div>
-  <div class="howrow">
-    <div class="howbox" id="how"><details class="how"><summary>Como usar o site</summary><p id="howText">Clique em uma pessoa para navegar. Use <b>+ Acrescentar informação</b>, <b>+ Deixar uma lembrança</b>, <b>+ Fotos e documentos</b>, <b>+ Vídeo ou link</b> ou os espaços <b>+ Adicionar pai/mãe</b>. Cada pessoa só altera o que ela mesma adicionou. Quando alguém entra com a sua conta e é identificado na árvore, passa a administrar a própria ficha. As fichas de quem já faleceu também podem ser corrigidas pelos parentes diretos (cônjuge, pais, irmãos, filhos, netos e bisnetos).</p></details><button type="button" class="say" data-say="how" aria-label="Ouvir"></button></div>
+  <div class="howrow" id="perguntaTopo">
     <div class="pergunta" id="pergunta" hidden>
       <details class="pgdet" id="pgDet"><summary><span><b>Pergunta da semana</b> <span class="pgtoque">toque para participar</span></span></summary>
       <p class="pgq" id="pgText"></p>
@@ -134,6 +143,13 @@
 </div>
 
 <!-- Pessoa -->
+<dialog id="howdlg">
+  <div class="admin">
+    <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Como usar o site <button type="button" class="say" data-say="how" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Fechar</button></div>
+    <div id="how"><p id="howText">Clique em uma pessoa para navegar. Na ficha da pessoa, toque em <b>+ Acrescentar</b> para pôr uma informação, uma lembrança, fotos e documentos, um vídeo ou um parente. Na árvore, use os espaços <b>+ Pai</b> e <b>+ Mãe</b>. As outras partes do site (mapa, fotos, cozinha, blog e a sua conta) ficam no botão <b>Menu</b>, lá em cima. Cada pessoa só altera o que ela mesma adicionou. Quando alguém entra com a sua conta e é identificado na árvore, passa a administrar a própria ficha. As fichas de quem já faleceu também podem ser corrigidas pelos parentes diretos (cônjuge, pais, irmãos, filhos, netos e bisnetos).</p></div>
+  </div>
+</dialog>
+
 <dialog id="dlg">
   <form id="form">
     <h2><span id="formTitle">Adicionar pessoa</span> <button type="button" class="say" data-say="dlg:form" aria-label="Ouvir"></button></h2>
