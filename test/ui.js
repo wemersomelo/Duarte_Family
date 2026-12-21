@@ -458,6 +458,35 @@ async function setupData() {
   assert.ok(await page.locator('#spouseWrap').isHidden() && await page.locator('#unionWrap').isHidden(), 'solteiro: sem cônjuge');
   await page.selectOption('#form [name=relation]', '');
   assert.ok(await page.locator('#spouseWrap').isVisible());
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false);
+  // Estado civil: pessoa nova começa solteira e dá para trocar; cônjuge novo já vem casado; ficha que já existe não muda.
+  const civil = () => page.inputValue('#form [name=relation]');
+  const naArvore = async nome => (await (await fetch(base + '/api/tree', { headers: H })).json()).people.find(q => q.name === nome);
+  const fechar = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('#dlg').open === false); };
+  await page.locator('#addBtn').click(); await page.waitForSelector('#dlg[open]');
+  assert.match(await page.locator('#form label:has([name=relation])').textContent(), /^Estado civil/);
+  assert.equal(await civil(), 'solteiro', 'pessoa nova começa solteira');
+  assert.ok(await page.locator('#spouseWrap').isHidden(), 'e sem campo de cônjuge');
+  await page.selectOption('#form [name=relation]', '');
+  assert.ok(await page.locator('#spouseWrap').isVisible(), 'trocou, o campo de cônjuge aparece');
+  await fechar();
+  await page.locator('#addBtn').click(); await page.waitForSelector('#dlg[open]');
+  assert.equal(await civil(), '', 'a troca fica no rascunho');
+  await page.locator('#rascDescartar').click(); await page.waitForSelector('#dlg[open]');
+  assert.equal(await civil(), 'solteiro', 'descartou, volta ao padrão');
+  await page.fill('#form [name=name]', 'Pessoa Civil'); await page.locator('#saveBtn').click();
+  await page.waitForFunction(() => /Pessoa Civil/.test(document.querySelector('#slip .phead')?.textContent || ''));
+  const { id: civilId, relation: civilRel } = await naArvore('Pessoa Civil');
+  assert.equal(civilRel, 'solteiro', 'salva como solteira');
+  await page.$eval('#slip [data-act="spouse"]', b => b.click()); await page.waitForSelector('#dlg[open]');
+  assert.equal(await civil(), '', 'cônjuge novo não começa solteiro');
+  assert.equal(await page.inputValue('#form [name=spouseId]'), civilId);
+  await page.fill('#form [name=name]', 'Conjuge Civil'); await page.waitForFunction(() => /Rascunho guardado/.test(document.querySelector('#rascStatus').textContent)); await page.locator('#saveBtn').click();
+  await page.waitForFunction(() => /Conjuge Civil/.test(document.querySelector('#kin').textContent));
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]'); assert.equal(await civil(), '', 'quem ganhou cônjuge não aparece mais como solteiro'); await fechar();
+  await page.goto(base + '/#' + ids.pai); await page.reload(); await page.waitForFunction(() => /Pai Teste/.test(document.querySelector('#slip .phead')?.textContent || ''));
+  await page.locator('#slip [data-act="edit"]').click(); await page.waitForSelector('#dlg[open]');
+  assert.equal(await civil(), '', 'ficha que já existia continua como estava');
   // Pai e mãe: "+ Adicionar pessoa nova" logo no começo; fora da lista quem não pode ser (descendente, sexo, idade).
   const opcoes = async n => page.$$eval(`#form [name=${n}] option`, o => o.map(x => x.textContent));
   let op = await opcoes('fatherId');

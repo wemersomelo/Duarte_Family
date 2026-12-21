@@ -349,7 +349,7 @@ const NOTIFY = {
   'escolheu foto principal': 'trocou a foto de perfil', 'adicionou pessoa': 'cadastrou',
   'removeu informação': 'removeu uma informação', 'removeu link': 'removeu um link', 'removeu arquivo': 'removeu uma foto ou documento'
 };
-const FIELD_LBL = { name: 'nome', given: 'primeiro nome', nick: 'apelido', nicks: 'outros apelidos', sex: 'sexo', birth: 'nascimento', birth_place: 'local de nascimento', death: 'falecimento', death_place: 'local de falecimento', father_id: 'pai', mother_id: 'mãe', spouse_id: 'cônjuge', relation: 'relação', marriage: 'casamento', marriage_place: 'local do casamento', descendants: 'descendentes', notes: 'histórias', sources: 'fontes', color: 'cor/raça', origin: 'origem/etnia' };
+const FIELD_LBL = { name: 'nome', given: 'primeiro nome', nick: 'apelido', nicks: 'outros apelidos', sex: 'sexo', birth: 'nascimento', birth_place: 'local de nascimento', death: 'falecimento', death_place: 'local de falecimento', father_id: 'pai', mother_id: 'mãe', spouse_id: 'cônjuge', relation: 'estado civil', marriage: 'casamento', marriage_place: 'local do casamento', descendants: 'descendentes', notes: 'histórias', sources: 'fontes', color: 'cor/raça', origin: 'origem/etnia' };
 function notifyKin(req, action, pid, detail) {
   const p = db.prepare('SELECT id,name FROM people WHERE id=?').get(pid); if (!p) return;
   const nm = id => { const q = id && db.prepare('SELECT name FROM people WHERE id=?').get(id); return q ? q.name : (id || 'vazio'); };
@@ -2171,7 +2171,7 @@ app.post('/api/admin/merge', needAdmin, async (req, res) => {
   if (keep.id === gone.id) return res.status(400).json({ error: 'Escolha duas pessoas diferentes.' });
   if ([keep.father_id, keep.mother_id].includes(gone.id) || [gone.father_id, gone.mother_id].includes(keep.id)) return res.status(400).json({ error: 'Uma é pai ou mãe da outra; não podem ser a mesma pessoa.' });
   const nm = id => { const q = id && db.prepare('SELECT name FROM people WHERE id=?').get(id); return q ? q.name : id; };
-  const LBL = { name: 'nome', given: 'primeiro nome', nick: 'apelido', sex: 'sexo', birth: 'nascimento', birth_place: 'local de nascimento', death: 'falecimento', death_place: 'local de falecimento', father_id: 'pai', mother_id: 'mãe', spouse_id: 'cônjuge', relation: 'relação', marriage: 'casamento', marriage_place: 'local do casamento', descendants: 'descendentes', color: 'cor/raça', origin: 'origem/etnia' };
+  const LBL = { name: 'nome', given: 'primeiro nome', nick: 'apelido', sex: 'sexo', birth: 'nascimento', birth_place: 'local de nascimento', death: 'falecimento', death_place: 'local de falecimento', father_id: 'pai', mother_id: 'mãe', spouse_id: 'cônjuge', relation: 'estado civil', marriage: 'casamento', marriage_place: 'local do casamento', descendants: 'descendentes', color: 'cor/raça', origin: 'origem/etnia' };
   const diffs = [], set = {};
   db.transaction(() => {
     for (const f of FIELDS) {
@@ -2183,6 +2183,8 @@ app.post('/api/admin/merge', needAdmin, async (req, res) => {
       if (f === 'nicks' || (f === 'nick' && a)) { const cur = String(set.nicks ?? keep.nicks ?? '').split('\n').filter(Boolean); for (const x of b.split('\n')) if (x && norm(x) !== norm(keep.nick || '') && !cur.some(c => norm(c) === norm(x))) cur.push(x); set.nicks = cur.join('\n'); continue; }
       if (!a) set[f] = b; else diffs.push(`${LBL[f] || f}: "${['father_id', 'mother_id', 'spouse_id'].includes(f) ? nm(b) : b}"`);
     }
+    // Solteiro(a) é o padrão de quem é cadastrado: se uma das fichas tem cônjuge, vale a relação dela.
+    if ((set.relation ?? keep.relation) === 'solteiro' && (set.spouse_id ?? keep.spouse_id)) set.relation = [keep.relation, gone.relation].find(r => r && r !== 'solteiro') || '';
     if (!keep.photo_file_id && gone.photo_file_id) set.photo_file_id = gone.photo_file_id;
     const cols = Object.keys(set);
     if (cols.length) db.prepare(`UPDATE people SET ${cols.map(c => c + '=?').join(',')}, updated_at=? WHERE id=?`).run(...cols.map(c => set[c]), now(), keep.id);
