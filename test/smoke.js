@@ -403,6 +403,11 @@ function client() {
   assert.equal((await anon('GET', '/api/status')).data.familyName, 'Família Teste Silva');
   assert.match((await fetch(base + '/entrar')).headers.get('content-type'), /html/);
   assert.match(await (await fetch(base + '/entrar')).text(), /Família Teste Silva/);
+  // Arquivos do site com versão no endereço (/app.js?v=...): página nova nunca usa cópia velha guardada.
+  { const h = await (await fetch(base + '/entrar')).text();
+    assert.match(h, /<script src="\/app\.js\?v=[0-9a-f]{10}">/, 'app.js com versão');
+    assert.match(h, /<link rel="stylesheet" href="\/style\.css\?v=[0-9a-f]{10}">/, 'style.css com versão');
+    assert.equal((await fetch(base + h.match(/\/app\.js\?v=[0-9a-f]+/)[0])).status, 200, 'endereço com versão abre'); }
   // endereço principal: quem não entrou vê a página de entrada; quem entrou vê a árvore
   assert.match(await (await fetch(base + '/')).text(), /class="landing"/);
   const home = (await admin('GET', '/')).data;

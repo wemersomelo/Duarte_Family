@@ -236,7 +236,7 @@ const foto = (name = 'foto.png', extra = {}) => { const f = new FormData(); f.ap
   assert.match(html, /<svg[^>]*>[\s\S]*<\/svg>\s*<figcaption>Tia Dilma conta do pai/, 'QR da conversa gravada');
   assert.ok(!/1986/.test(html) && !/Copenhague/.test(html), 'pessoa viva: só nome e ligações');
   assert.ok(!/1981/.test(html), 'quem ocultou os dados: só o nome');
-  assert.match(html, /<script src="\/livro\.js"><\/script>/); assert.ok(!/<script>/.test(html), 'sem script dentro da página (CSP)');
+  assert.match(html, /<script src="\/livro\.js(\?v=[0-9a-f]+)?"><\/script>/); assert.ok(!/<script>/.test(html), 'sem script dentro da página (CSP)');
   const token = db.prepare('SELECT token FROM listen_tokens WHERE file_id=?').get(naficha).token;
   assert.ok(html.includes(`${base}/ouvir/${token}`), 'o QR aponta para a página de ouvir');
   await admin('GET', '/livro'); assert.equal(db.prepare('SELECT COUNT(*) n FROM listen_tokens').get().n, 1, 'o mesmo código a cada vez');

@@ -77,6 +77,30 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '5mb' }));
 
+// ---------- versão dos arquivos do site ----------
+// Cada página aponta para /app.js?v=XXXX, /style.css?v=XXXX etc., com um pedaço do "resumo" (hash)
+// do arquivo. Assim, quando o arquivo muda, o endereço muda, e nenhum navegador (nem o Cloudflare,
+// que guarda .js e .css por 4 horas) usa a cópia velha com a página nova. Foi o que deixou a página
+// em branco depois de entrar, no dia em que o menu mudou (21/12/2026).
+const versaoCache = new Map();
+function versaoDe(nome) {
+  if (!versaoCache.has(nome) || process.env.NODE_ENV === 'development') {
+    let v = '';
+    try { v = crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, 'public', nome))).update(nome === 'cookies.js' ? GA_ID || '' : '').digest('hex').slice(0, 10); } catch {}
+    versaoCache.set(nome, v);
+  }
+  return versaoCache.get(nome);
+}
+const comVersao = html => html.replace(/(<script src="|<link rel="stylesheet" href=")\/([a-z0-9-]+\.(?:js|css))"/g, (m, ini, nome) => { const v = versaoDe(nome); return v ? `${ini}/${nome}?v=${v}"` : m; });
+app.use((req, res, next) => {
+  const send = res.send;
+  res.send = function (body) {
+    if (typeof body === 'string' && /^\s*<!DOCTYPE html/i.test(body)) body = comVersao(body);
+    return send.call(this, body);
+  };
+  next();
+});
+
 // Bloqueia pedidos de escrita vindos de outros sites (proteção CSRF).
 app.use((req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
