@@ -869,3 +869,7 @@ header.head .menupainel #notifBtn.hot{background:var(--accent);color:#fff}
 .searchwrap>.qsay{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:34px;height:34px;min-height:34px;z-index:1}
 .searchwrap>#q{padding-right:48px}
 html.nosay .searchwrap>#q{padding-right:12px}
+
+/* Ficha somada com o outro livro: de onde veio cada informação */
+.somade{display:block;color:var(--mute);font-size:13px}
+.doc a.thumb{display:block;aspect-ratio:1;background:var(--soft) center/cover no-repeat}

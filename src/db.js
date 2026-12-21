@@ -263,6 +263,11 @@ function openDb(file) {
   // 0 = só a pessoa em comum; 1 = nomes dos parentes próximos; 2 = também datas e lugares dos falecidos.
   // Vale sempre o menor dos dois. Ligações de antes começam em 0: cada administrador abre o seu lado.
   for (const c of ['from_level', 'to_level']) if (!cols('cross_links').includes(c)) db.exec(`ALTER TABLE cross_links ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  // cross_links.from_ficha/to_ficha: 1 = este lado soma à ficha da pessoa em comum, se ela já faleceu, as histórias,
+  // lembranças, informações e fotos (documentos nunca). Só vale quando os dois lados ligam.
+  // cross_links.base_id: parente repetido nos dois livros, confirmado a partir de outra ligação. Segue as escolhas dela.
+  if (!cols('cross_links').includes('base_id')) db.exec('ALTER TABLE cross_links ADD COLUMN base_id INTEGER');
+  for (const c of ['from_ficha', 'to_ficha']) if (!cols('cross_links').includes(c)) db.exec(`ALTER TABLE cross_links ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
   // people.nicks: outros apelidos, um por linha ("Gabiru", "Fi de Zé da Venda"). O principal continua em nick.
   if (!cols('people').includes('nicks')) db.exec(`ALTER TABLE people ADD COLUMN nicks TEXT DEFAULT ''`);
   // people.relation: como era a relação com quem está em spouse_id ('' = casados, 'amigados', 'companheiros',
