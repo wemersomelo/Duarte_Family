@@ -195,6 +195,10 @@ async function setupData() {
   await page.waitForSelector('#vcOk:not([hidden])');
   await page.locator('#voicedlg .closeDlg').click();
   await doMenu(page, '#adminBtn');
+  // Seções de Administrar em ordem alfabética (pedido do Leo, dez/2026).
+  { const tit = await page.evaluate(() => [...document.querySelectorAll('#adlg .asec > summary')].map(x => x.firstChild.textContent.trim()));
+    const ord = [...tit].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    assert.deepEqual(tit, ord, 'Administrar em ordem alfabética: ' + tit.join(' | ')); }
   await page.waitForSelector('#audList audio');
   assert.equal(await page.locator('#audCount').textContent(), '(1 nova)');
   assert.ok(await page.locator('.asec[data-sec="relatos"]').evaluate(d => d.open), 'a seção abre sozinha quando chega gravação');

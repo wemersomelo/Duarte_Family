@@ -604,50 +604,9 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
   <div class="admin">
     <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Administrar</h2><button type="button" class="closeDlg">Fechar</button></div>
     <p class="note">Toque numa seção para abrir; toque de novo para fechar.</p>
-    <details class="asec" data-sec="relatos"><summary>Relatos de entrevista <span id="relCount" class="note"></span></summary>
-    <div id="inbox"></div>
-    <form id="relform" class="actions">
-      <label class="btn">Escolher pasta do relato<input type="file" name="folder" webkitdirectory directory multiple hidden></label>
-      <label class="btn">Escolher .zip<input type="file" name="zip" accept=".zip,application/zip" hidden></label>
-    </form>
-    <p class="note">As conversas que a família envia pelo botão <b>Enviar conversa</b> aparecem aqui, na lista acima. Toque nelas para ver a prévia; nada entra na árvore até você tocar em Aplicar.</p>
-    <div id="relWork"></div>
-    <h4>Conversas gravadas <span id="audCount" class="note"></span></h4>
-    <p class="note">Gravações que a família fez pelo botão <b>Contar falando</b>. Ouça, baixe e mande o áudio para a sua IA junto com o prompt de <b>Enviar conversa</b>. Depois envie aqui o arquivo que ela devolver. Se quiser que a família ouça, guarde o áudio na ficha da pessoa.</p>
-    <div id="audList"></div>
-    </details>
-    <details class="asec" data-sec="importados"><summary>Relatos já importados e pendências</summary>
-      <div id="relList"></div>
-      <h4>Pendências</h4><div id="pendList"></div>
-    </details>
-    <details class="asec" data-sec="sugestoes"><summary>Ligações sugeridas pelas notas <span id="sugCount" class="note"></span></summary>
-    <p class="note">O site lê as notas das fichas ("Irmã do Aristeu", "casada com tio Joaquim", "filho da Joana") e sugere a ligação. Nada muda até você tocar em Ligar.</p>
-    <div id="sugList"></div>
-    </details>
-    <details class="asec" data-sec="pesquisa"><summary>Pesquisa genealógica <span id="pesqCount" class="note"></span></summary>
-    <p class="note">Gente na árvore sem pai ou sem mãe conhecidos: as pontas abertas da pesquisa. Toque numa pessoa para ver as fontes prontas para procurar (FamilySearch, Hemeroteca Digital, Arquivo Público Mineiro, Matricula Online, Museu da Imigração, Arquivo Distrital de Portugal). O site não busca nada por conta própria, só monta o link certo; você confere no site de verdade e cola aqui o que achou.</p>
-    <div id="pesqList"></div>
-    </details>
-    <details class="asec" data-sec="duplicados"><summary>Possíveis duplicados na árvore</summary>
-      <p class="note">Procura pessoas com nomes parecidos em toda a árvore. Nada é juntado: você decide caso a caso.</p>
-      <button type="button" id="dupBtn">Procurar duplicados</button><div id="dupList"></div>
-    </details>
-    <details class="asec" data-sec="denuncias"><summary>Denúncias <span id="repCount" class="note"></span></summary>
-    <p class="note">Conteúdo que alguém da família apontou como falso, ofensivo ou exposto sem autorização. Abra a ficha, corrija, oculte ou remova o que for preciso e depois marque como resolvida.</p>
-    <div id="repList"></div>
-    </details>
-    <details class="asec" data-sec="livros"><summary>Famílias pedindo um livro <span id="bookCount" class="note"></span></summary>
-    <p class="note">Pedidos feitos na página pública <a href="/comecar" target="_blank">/comecar</a>. Para atender, toque em <b>Aprovar e criar o livro</b>: o site cria o livro com um código curto (ex.: <code>K7P2Q</code>) e manda para a pessoa o endereço e a chave de instalação por e-mail. Cada livro é separado: outros dados, outras contas.</p>
-    <div id="bookList"></div>
-    <div id="codeBooks"></div>
-    </details>
-    <details class="asec" data-sec="ligacoes"><summary>Ligações entre livros <span id="xlCount" class="note"></span></summary>
-    <p class="note">Quando alguém acha que uma pessoa da árvore dele é a mesma pessoa de outro livro, o pedido aparece aqui. Escolha quem ela é, na sua árvore, para confirmar, ou recuse se não for a mesma pessoa.</p>
-    <div id="xlList"></div>
-    <div id="xlLinks"></div>
-    </details>
-    <details class="asec" data-sec="pedidos"><summary>Pedidos para participar <span id="reqCount" class="note"></span></summary>
-    <div id="requests"></div>
+    <details class="asec" data-sec="blog"><summary>Blog</summary>
+    <p class="note">Textos com dicas para montar a árvore e pesquisar os antepassados. O blog é aberto para todo mundo e pode aparecer no Google; a árvore continua fechada. Escreva, guarde como rascunho e publique quando estiver pronto.</p>
+    <p class="actions"><a class="btn primary" href="/blog/escrever">Escrever no blog</a> <a class="btn" href="/blog" target="_blank" rel="noopener">Ver o blog</a></p>
     </details>
     <details class="asec" data-sec="convites"><summary>Convidar parente</summary>
     <form id="iform" class="inline">
@@ -658,33 +617,6 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
     </form>
     <div id="newInvite" class="newinv" hidden></div>
     <div id="invites"></div>
-    </details>
-    <details class="asec" data-sec="link"><summary>Link da família (só ver, sem cadastro)</summary>
-    <p class="note">Um link único para mandar no grupo da família. Quem abre vê a árvore sem criar conta: dos falecidos aparece tudo; das pessoas vivas, só o nome e as ligações de família. Se o link se espalhar demais, troque: o antigo para de funcionar na hora.</p>
-    <div id="famLink"></div>
-    </details>
-    <details class="asec" data-sec="blog"><summary>Blog</summary>
-    <p class="note">Textos com dicas para montar a árvore e pesquisar os antepassados. O blog é aberto para todo mundo e pode aparecer no Google; a árvore continua fechada. Escreva, guarde como rascunho e publique quando estiver pronto.</p>
-    <p class="actions"><a class="btn primary" href="/blog/escrever">Escrever no blog</a> <a class="btn" href="/blog" target="_blank" rel="noopener">Ver o blog</a></p>
-    </details>
-    <details class="asec" data-sec="livro"><summary>Livro para imprimir</summary>
-    <p class="note">Um livro com todas as fichas, as versões da família, as histórias, as lembranças, a cozinha e os ditados. Cada conversa gravada guardada numa ficha ganha um QR: quem aponta a câmera do celular ouve a voz de quem contou, sem precisar de conta. Das pessoas vivas aparecem só o nome e as ligações.</p>
-    <p><a class="btn primary" id="livroLink" href="/livro" target="_blank" rel="noopener">Abrir o livro</a></p>
-    <p class="note">Lá, toque em <b>Imprimir</b> e escolha <b>Salvar como PDF</b>. Depois é só levar o PDF a uma gráfica.</p>
-    </details>
-    <details class="asec" data-sec="familia"><summary>Nome da família</summary>
-    <p class="note">Aparece no topo, na tela de entrada e na aba do navegador, abaixo de "Dequem".</p>
-    <form id="famform" class="inline"><input name="name" maxlength="80" required autocomplete="off"><button class="primary" type="submit">Salvar</button></form>
-    </details>
-    <details class="asec" data-sec="usuarios"><summary>Pessoas com acesso</summary>
-    <div id="idents"></div>
-    <div id="users"></div>
-    <p class="note"><b>Na árvore:</b> quando a conta está ligada à ficha da pessoa (pelo convite ou confirmada aqui), ela passa a administrar a própria ficha, e quem a cadastrou não pode mais alterá-la nem excluí-la. Quem toca em "Esta pessoa sou eu" já passa a administrar a ficha, e você recebe um e-mail. Se ela depois tocar em "não sou eu", tudo o que ela mudou na ficha é desfeito sozinho. <b>Bloquear</b> tira o acesso, mas a conta continua e pode ser desbloqueada. <b>Eliminar conta</b> apaga a conta de vez; tudo o que a pessoa acrescentou (fichas, notas, fotos, lembranças) continua na árvore, com o nome dela e "(conta removida)". O e-mail fica livre para um novo convite.</p>
-    </details>
-    <details class="asec" data-sec="historico"><summary>Histórico</summary>
-    <p class="note">Quem adicionou, mudou ou removeu o quê. Itens removidos ficam guardados no histórico, e fotos removidas vão para a pasta data/uploads/lixeira no servidor.</p>
-    <button type="button" id="showActivity">Ver últimas 300 ações</button>
-    <div id="activity" class="scroll"></div>
     </details>
     <details class="asec" data-sec="copias"><summary>Cópias de segurança e importar</summary>
     <p class="note">Baixe uma cópia de vez em quando e guarde num lugar seguro. O arquivo GEDCOM abre em qualquer programa de genealogia.</p>
@@ -700,6 +632,74 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
     <div id="lotePrev"></div>
     <p class="note" style="margin-top:16px"><b>Cópia completa (.json)</b> exportada deste site:</p>
     <form id="impform" class="inline"><input name="file" type="file" accept="application/json,.json" required><button type="submit">Importar</button></form>
+    </details>
+    <details class="asec" data-sec="denuncias"><summary>Denúncias <span id="repCount" class="note"></span></summary>
+    <p class="note">Conteúdo que alguém da família apontou como falso, ofensivo ou exposto sem autorização. Abra a ficha, corrija, oculte ou remova o que for preciso e depois marque como resolvida.</p>
+    <div id="repList"></div>
+    </details>
+    <details class="asec" data-sec="livros"><summary>Famílias pedindo um livro <span id="bookCount" class="note"></span></summary>
+    <p class="note">Pedidos feitos na página pública <a href="/comecar" target="_blank">/comecar</a>. Para atender, toque em <b>Aprovar e criar o livro</b>: o site cria o livro com um código curto (ex.: <code>K7P2Q</code>) e manda para a pessoa o endereço e a chave de instalação por e-mail. Cada livro é separado: outros dados, outras contas.</p>
+    <div id="bookList"></div>
+    <div id="codeBooks"></div>
+    </details>
+    <details class="asec" data-sec="historico"><summary>Histórico</summary>
+    <p class="note">Quem adicionou, mudou ou removeu o quê. Itens removidos ficam guardados no histórico, e fotos removidas vão para a pasta data/uploads/lixeira no servidor.</p>
+    <button type="button" id="showActivity">Ver últimas 300 ações</button>
+    <div id="activity" class="scroll"></div>
+    </details>
+    <details class="asec" data-sec="ligacoes"><summary>Ligações entre livros <span id="xlCount" class="note"></span></summary>
+    <p class="note">Quando alguém acha que uma pessoa da árvore dele é a mesma pessoa de outro livro, o pedido aparece aqui. Escolha quem ela é, na sua árvore, para confirmar, ou recuse se não for a mesma pessoa.</p>
+    <div id="xlList"></div>
+    <div id="xlLinks"></div>
+    </details>
+    <details class="asec" data-sec="sugestoes"><summary>Ligações sugeridas pelas notas <span id="sugCount" class="note"></span></summary>
+    <p class="note">O site lê as notas das fichas ("Irmã do Aristeu", "casada com tio Joaquim", "filho da Joana") e sugere a ligação. Nada muda até você tocar em Ligar.</p>
+    <div id="sugList"></div>
+    </details>
+    <details class="asec" data-sec="link"><summary>Link da família (só ver, sem cadastro)</summary>
+    <p class="note">Um link único para mandar no grupo da família. Quem abre vê a árvore sem criar conta: dos falecidos aparece tudo; das pessoas vivas, só o nome e as ligações de família. Se o link se espalhar demais, troque: o antigo para de funcionar na hora.</p>
+    <div id="famLink"></div>
+    </details>
+    <details class="asec" data-sec="livro"><summary>Livro para imprimir</summary>
+    <p class="note">Um livro com todas as fichas, as versões da família, as histórias, as lembranças, a cozinha e os ditados. Cada conversa gravada guardada numa ficha ganha um QR: quem aponta a câmera do celular ouve a voz de quem contou, sem precisar de conta. Das pessoas vivas aparecem só o nome e as ligações.</p>
+    <p><a class="btn primary" id="livroLink" href="/livro" target="_blank" rel="noopener">Abrir o livro</a></p>
+    <p class="note">Lá, toque em <b>Imprimir</b> e escolha <b>Salvar como PDF</b>. Depois é só levar o PDF a uma gráfica.</p>
+    </details>
+    <details class="asec" data-sec="familia"><summary>Nome da família</summary>
+    <p class="note">Aparece no topo, na tela de entrada e na aba do navegador, abaixo de "Dequem".</p>
+    <form id="famform" class="inline"><input name="name" maxlength="80" required autocomplete="off"><button class="primary" type="submit">Salvar</button></form>
+    </details>
+    <details class="asec" data-sec="pedidos"><summary>Pedidos para participar <span id="reqCount" class="note"></span></summary>
+    <div id="requests"></div>
+    </details>
+    <details class="asec" data-sec="pesquisa"><summary>Pesquisa genealógica <span id="pesqCount" class="note"></span></summary>
+    <p class="note">Gente na árvore sem pai ou sem mãe conhecidos: as pontas abertas da pesquisa. Toque numa pessoa para ver as fontes prontas para procurar (FamilySearch, Hemeroteca Digital, Arquivo Público Mineiro, Matricula Online, Museu da Imigração, Arquivo Distrital de Portugal). O site não busca nada por conta própria, só monta o link certo; você confere no site de verdade e cola aqui o que achou.</p>
+    <div id="pesqList"></div>
+    </details>
+    <details class="asec" data-sec="usuarios"><summary>Pessoas com acesso</summary>
+    <div id="idents"></div>
+    <div id="users"></div>
+    <p class="note"><b>Na árvore:</b> quando a conta está ligada à ficha da pessoa (pelo convite ou confirmada aqui), ela passa a administrar a própria ficha, e quem a cadastrou não pode mais alterá-la nem excluí-la. Quem toca em "Esta pessoa sou eu" já passa a administrar a ficha, e você recebe um e-mail. Se ela depois tocar em "não sou eu", tudo o que ela mudou na ficha é desfeito sozinho. <b>Bloquear</b> tira o acesso, mas a conta continua e pode ser desbloqueada. <b>Eliminar conta</b> apaga a conta de vez; tudo o que a pessoa acrescentou (fichas, notas, fotos, lembranças) continua na árvore, com o nome dela e "(conta removida)". O e-mail fica livre para um novo convite.</p>
+    </details>
+    <details class="asec" data-sec="duplicados"><summary>Possíveis duplicados na árvore</summary>
+      <p class="note">Procura pessoas com nomes parecidos em toda a árvore. Nada é juntado: você decide caso a caso.</p>
+      <button type="button" id="dupBtn">Procurar duplicados</button><div id="dupList"></div>
+    </details>
+    <details class="asec" data-sec="relatos"><summary>Relatos de entrevista <span id="relCount" class="note"></span></summary>
+    <div id="inbox"></div>
+    <form id="relform" class="actions">
+      <label class="btn">Escolher pasta do relato<input type="file" name="folder" webkitdirectory directory multiple hidden></label>
+      <label class="btn">Escolher .zip<input type="file" name="zip" accept=".zip,application/zip" hidden></label>
+    </form>
+    <p class="note">As conversas que a família envia pelo botão <b>Enviar conversa</b> aparecem aqui, na lista acima. Toque nelas para ver a prévia; nada entra na árvore até você tocar em Aplicar.</p>
+    <div id="relWork"></div>
+    <h4>Conversas gravadas <span id="audCount" class="note"></span></h4>
+    <p class="note">Gravações que a família fez pelo botão <b>Contar falando</b>. Ouça, baixe e mande o áudio para a sua IA junto com o prompt de <b>Enviar conversa</b>. Depois envie aqui o arquivo que ela devolver. Se quiser que a família ouça, guarde o áudio na ficha da pessoa.</p>
+    <div id="audList"></div>
+    </details>
+    <details class="asec" data-sec="importados"><summary>Relatos já importados e pendências</summary>
+      <div id="relList"></div>
+      <h4>Pendências</h4><div id="pendList"></div>
     </details>
     <div class="err" id="aErr"></div>
   </div>
