@@ -13,8 +13,8 @@ const { app, db } = require('../server');
 
 const pub = path.join(__dirname, '..', 'public');
 const html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
-// Cada parte principal tem o botão de ouvir.
-for (const k of ['site', 'search', 'chart', 'index', 'auth', 'dlg:voice', 'dlg:env', 'dlg:note'])
+// Cada parte principal tem o botão de ouvir. A explicação do site todo fica em "Como usar o site" (how).
+for (const k of ['how', 'search', 'chart', 'index', 'auth', 'dlg:voice', 'dlg:env', 'dlg:note'])
   assert.ok(html.includes(`data-say="${k}"`), `botão de ouvir em "${k}"`);
 assert.match(html, /<dialog id="voicedlg"/, 'diálogo Contar falando');
 
