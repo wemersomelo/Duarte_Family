@@ -1108,6 +1108,39 @@ async function setupData() {
   assert.equal((await sharp(await inteira.body()).metadata()).width, 400, 'a foto inteira continua 400x200');
   assert.equal(nova.photoPublic, true, 'escolheu pública');
 
+  // Ligação com outro livro: ver a família de lá, mudar o que se abre e desfazer
+  {
+    const H = { 'content-type': 'application/json', cookie: 'sid=' + sid };
+    const J = (m, u, b, h = H) => fetch(base + u, { method: m, headers: h, body: b && JSON.stringify(b) });
+    await J('POST', '/api/livro-pedido', { name: 'João', email: 'joao@fora.com', family: 'Lopes', consent: true });
+    const av = (await (await J('GET', '/api/notifications')).json()).notifications.find(n => n.bookRequest);
+    const { code, setupKey } = await (await J('POST', `/api/admin/book-requests/${av.bookRequest.id}/approve`)).json();
+    const su = await J('POST', `/${code}/api/setup`, { name: 'João', email: 'joao@fora.com', password: 'senha-forte-2', terms: true, adult: true, setupKey, family: 'Família Lopes' });
+    const HJ = { 'content-type': 'application/json', cookie: su.headers.getSetCookie().map(c => c.split(';')[0]).join('; ') };
+    const nj = async d => (await (await J('POST', `/${code}/api/people`, d, HJ)).json()).id;
+    const bisa = await nj({ name: 'Bisa Lopes', birth: '1890', death: '1970' }), comum = await nj({ name: 'Avô Lopes', birth: '1910', death: '1980', motherId: bisa });
+    await nj({ name: 'Zefa Lopes', birth: '1950', fatherId: comum });
+    await J('POST', `/${code}/api/cross-link/request`, { personId: comum, toBook: '', guessName: 'Avô Teste' }, HJ);
+    const pd = (await (await J('GET', '/api/admin/cross-links')).json()).pending[0];
+    assert.equal((await J('POST', `/api/admin/cross-links/${pd.id}/decide`, { matchPersonId: ids.avo })).status, 200);
+    await page.goto(base + '/#' + ids.avo); await page.reload();
+    await page.locator('[data-xlfam]').click();
+    await page.waitForFunction(() => /Zefa Lopes/.test(document.querySelector('#xfBody').textContent));
+    const xf = await page.locator('#xfdlg').textContent();
+    assert.ok(/Família Lopes/.test(xf) && /Bisa Lopes/.test(xf) && !/1890|1950/.test(xf), 'mostra os nomes da outra família, sem datas');
+    await page.locator('#xfdlg .closeDlg').click();
+    await doMenu(page, '#adminBtn');
+    await page.locator('details[data-sec="ligacoes"]').evaluate(d => { d.open = true; });
+    await page.locator('[data-xllevel]').selectOption('2');
+    await page.waitForFunction(() => document.querySelector('[data-xllevel]').value === '2');
+    await page.waitForTimeout(500);
+    assert.equal((await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo].myLevel, 2, 'a escolha ficou guardada');
+    await page.locator('[data-xlundo]').click(); await page.locator('[data-xlundo]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-xlundo]'));
+    assert.ok(!(await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo], 'desfez a ligação');
+    for (const b of app.locals.books.list()) app.locals.books.stop(b.code);
+  }
+
   // Site sem e-mail configurado: "Esqueci a senha" continua lá e o pedido vai para o administrador
   const nomail = await browser.newContext();
   const np = await nomail.newPage();

@@ -251,12 +251,21 @@
 <dialog id="xdlg">
   <form id="xform">
     <h2>Esta pessoa está em outro livro?</h2>
-    <p class="note">Se a família Lopes (por exemplo) descobriu que esta pessoa também está na árvore deles, peça a ligação aqui. O administrador do outro livro confirma antes de qualquer dado aparecer dos dois lados.</p>
+    <p class="note">Se a família Lopes (por exemplo) descobriu que esta pessoa também está na árvore deles, peça a ligação aqui. O administrador do outro livro confirma antes de qualquer dado aparecer dos dois lados. Depois, as duas famílias podem ver os nomes dos parentes próximos dessa pessoa, também dos vivos, se os dois administradores abrirem.</p>
     <label class="f">Código do outro livro (deixe em branco se for o livro principal)<input name="toBook" maxlength="5" style="text-transform:uppercase" placeholder="ex.: K7P2Q" autocomplete="off"></label>
     <label class="f">Nome dela, no outro livro<input name="guessName" required maxlength="200" autocomplete="off"></label>
     <div class="err" id="xErr"></div>
     <div class="actions"><button class="primary" type="submit">Enviar pedido</button><button type="button" class="closeDlg">Cancelar</button></div>
   </form>
+</dialog>
+
+<!-- A família da pessoa em comum, no outro livro -->
+<dialog id="xfdlg">
+  <div class="admin">
+  <h2><span id="xfTitle">A família no outro livro</span> <button type="button" class="say" data-say="dlg:xfam" aria-label="Ouvir"></button></h2>
+  <div id="xfBody"></div>
+  <div class="actions"><button type="button" class="closeDlg">Fechar</button></div>
+  </div>
 </dialog>
 
 <!-- Documentos -->
@@ -635,6 +644,7 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
     <details class="asec" data-sec="ligacoes"><summary>Ligações entre livros <span id="xlCount" class="note"></span></summary>
     <p class="note">Quando alguém acha que uma pessoa da árvore dele é a mesma pessoa de outro livro, o pedido aparece aqui. Escolha quem ela é, na sua árvore, para confirmar, ou recuse se não for a mesma pessoa.</p>
     <div id="xlList"></div>
+    <div id="xlLinks"></div>
     </details>
     <details class="asec" data-sec="pedidos"><summary>Pedidos para participar <span id="reqCount" class="note"></span></summary>
     <div id="requests"></div>

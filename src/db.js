@@ -259,6 +259,10 @@ function openDb(file) {
   // aparecer em outro livro, se um dia descobrirem parentesco. people.ascend_public: liberou que
   // os descendentes dela, no outro livro, vejam a subida de pais e avós. As duas começam fechadas.
   for (const c of ['photo_public', 'ascend_public']) if (!cols('people').includes(c)) db.exec(`ALTER TABLE people ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  // cross_links.from_level/to_level: até onde cada livro abre a própria família para o outro.
+  // 0 = só a pessoa em comum; 1 = nomes dos parentes próximos; 2 = também datas e lugares dos falecidos.
+  // Vale sempre o menor dos dois. Ligações de antes começam em 0: cada administrador abre o seu lado.
+  for (const c of ['from_level', 'to_level']) if (!cols('cross_links').includes(c)) db.exec(`ALTER TABLE cross_links ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
   // people.nicks: outros apelidos, um por linha ("Gabiru", "Fi de Zé da Venda"). O principal continua em nick.
   if (!cols('people').includes('nicks')) db.exec(`ALTER TABLE people ADD COLUMN nicks TEXT DEFAULT ''`);
   // people.relation: como era a relação com quem está em spouse_id ('' = casados, 'amigados', 'companheiros',
