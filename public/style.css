@@ -503,12 +503,10 @@ dt{font-size:15px}
 /* instruções e pergunta da semana: lado a lado no computador, uma embaixo da outra no celular */
 .howrow{display:flex;flex-wrap:wrap;gap:0 16px;align-items:flex-start}
 .howrow>.how,.howrow>.pergunta{flex:1 1 380px;margin-top:12px}
+#howText{margin:0;max-width:65ch}
 .howrow>.how,.howrow>.pergunta{max-width:none}
 #perguntaCel>.pergunta{margin:16px 0 0}
 #perguntaCel .pergunta .note{color:var(--ink)}
-.extrabtns{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
-/* Mapa, fotos e cozinha: botões pequenos, lado a lado (antes cada um ocupava uma linha no celular) */
-header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-radius:999px}
 /* Versões da família na ficha */
 .versoes{list-style:none;padding:0;margin:8px 0 0}
 .versoes>li{border-left:3px solid var(--green);padding:6px 0 6px 12px;margin-bottom:10px}
@@ -586,7 +584,7 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 /* Enviar conversa e Contar falando não têm form/.admin por dentro: a margem vem da própria janela */
 #envdlg,#voicedlg{padding:22px}
 /* Botões da ficha (Acrescentar informação, Editar, + Filho...) no mesmo padrão dos botões do topo (Mapa, Fotos, Cozinha) */
-.band.nopad .actions > button:not(.link):not(.say),.band.nopad .actions > .btn{min-height:36px;padding:0 12px;font-size:14px;border-radius:999px}
+.band.nopad .actions > button:not(.link):not(.say),.band.nopad .actions > .btn,.band.nopad .actions > .drop > [data-drop]{min-height:36px;padding:0 12px;font-size:14px;border-radius:999px}
 /* Pergunta da semana: mesmas cores do quadro de instruções em cada tema (no verde e no escuro ficava ilegível) */
 [data-theme="dark"] header .pergunta{background:#ffffff12;color:#F8EFE6}
 [data-theme="green"] header .pergunta{background:#00000014;border-left-color:#E5A26F;color:#F8EFE6}
@@ -827,3 +825,41 @@ header .extrabtns button{min-height:36px;padding:0 12px;font-size:14px;border-ra
 .croppub label{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
 .croppub input[type=radio]{width:20px;height:20px;min-height:0;flex:0 0 20px;margin:2px 0 0;padding:0;accent-color:var(--accent)}
 .cropzoom input[type=range]{accent-color:var(--accent);padding:0;border:0;background:none}
+
+/* ---------- Menu do topo: tudo num lugar só, em grupos ---------- */
+header.head>.toprow{z-index:6}
+.menu{position:relative}
+header.head .menubtn{min-height:48px;padding:0 18px;font-size:16px;gap:10px}
+.menuico{width:18px;height:2px;background:currentColor;border-radius:2px;box-shadow:0 -6px 0 currentColor,0 6px 0 currentColor;flex:none}
+.menusinal{background:var(--accent);color:#fff;border-radius:999px;min-width:24px;height:24px;padding:0 7px;font-size:14px;line-height:24px;text-align:center}
+[data-theme="dark"] .menusinal{background:#C45E3A}
+.menupainel{position:absolute;right:0;top:calc(100% + 8px);width:min(680px,92vw);display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 18px;padding:16px 18px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px #0004;text-align:left}
+.menupainel[hidden],.droppainel[hidden]{display:none}
+/* menus da ficha: "+ Acrescentar" e "Mais" */
+.drop{position:relative;display:inline-flex}
+.dropseta{width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px);margin-left:10px}
+[data-drop][aria-expanded="true"] .dropseta{transform:rotate(-135deg) translate(-2px,0)}
+.droppainel{position:absolute;left:0;top:calc(100% + 6px);z-index:30;width:max-content;min-width:min(250px,86vw);max-width:86vw;display:flex;flex-direction:column;gap:4px;padding:10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px #0003;text-align:left}
+.droppainel button,#slip .droppainel button{width:100%;justify-content:flex-start;min-height:46px;padding:0 12px;font-size:16px;background:transparent;color:var(--ink);border:0;border-radius:8px;text-align:left;margin:0}
+.droppainel button:hover,.droppainel button:focus-visible{background:var(--soft)}
+#slip .droppainel button.danger{color:var(--danger)}
+.mgrupo{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mgrupo[hidden]{display:none}
+.mtit{margin:6px 0 4px;padding:0 12px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+header.head .menupainel .who{display:block;margin:2px 0 0;max-width:none;font-size:15px;letter-spacing:0;text-transform:none;font-weight:600;color:var(--ink);opacity:1}
+header.head .menupainel button,header.head .menupainel #themeBtn{width:100%;min-width:0;justify-content:flex-start;min-height:46px;padding:0 12px;font-size:16px;background:transparent;color:var(--ink);border:0;border-radius:8px;text-align:left}
+header.head .menupainel button:hover,header.head .menupainel button:focus-visible{background:var(--soft);color:var(--ink)}
+header.head .menupainel #notifBtn.hot{background:var(--accent);color:#fff}
+[data-theme="dark"] header.head .menupainel #notifBtn.hot{background:#C45E3A}
+/* No celular o menu ocupa a largura toda, logo abaixo do botão. */
+@media(max-width:699px){
+  .menu{position:static}
+  /* botão compacto ao lado do logo, para não ocupar uma linha só para ele */
+  .toprow{flex-wrap:nowrap;gap:6px}
+  .hbrand{min-width:0}
+  header.head .menubtn{flex-direction:column;justify-content:center;gap:9px;width:54px;min-height:54px;padding:8px 0 4px;font-size:12px;flex:none;position:relative}
+  .menubtn .menusinal{position:absolute;top:-8px;right:-8px}
+  .menupainel{left:0;right:0;width:auto;grid-template-columns:minmax(0,1fr)}
+}
+
+.droppainel.adireita{left:auto;right:0}

@@ -201,10 +201,10 @@ async function start() {
   $('#notifBtn').hidden = isGuest();
   if (!isGuest()) loadNotifCount();
   $('#askBtn').hidden = !isGuest();
-  { const n = (st.pendingRequests || 0) + (st.inboxNew || 0) + (st.suggestions || 0) + (st.bookRequests || 0) + (st.crossLinks || 0) + (st.reports || 0); $('#adminBtn').textContent = n ? `Administrar (${n})` : 'Administrar'; }
-  $('#how').hidden = isGuest();
+  { const n = (st.pendingRequests || 0) + (st.inboxNew || 0) + (st.suggestions || 0) + (st.bookRequests || 0) + (st.crossLinks || 0) + (st.reports || 0); $('#adminBtn').textContent = n ? `Administrar (${n})` : 'Administrar'; menuSinal(); }
+  $('#howBtn').hidden = isGuest();
   $('#addBtn').hidden = !canWrite();
-  $('#extraBtns').hidden = isGuest();
+  $('#mFamilia').hidden = isGuest();
   $('#livroLink').href = BASE + '/livro';
   $('.asec[data-sec="blog"]').hidden = isBook; // o blog é só do site principal
   // A pergunta da semana e o número de fotos sem nome entram antes de a página aparecer: assim nada pula.
@@ -266,9 +266,9 @@ addEventListener('popstate', () => {
 const fig = $('#fig');
 const isMobile = () => innerWidth < 700;
 // No celular a Pergunta da semana fica logo depois da árvore (assim a árvore aparece na primeira tela);
-// no computador, no topo, ao lado de "Como usar o site".
+// no computador, no topo, logo abaixo da busca.
 const celMQ = matchMedia('(max-width: 699px)');
-function lugarPergunta() { const pg = $('#pergunta'), alvo = celMQ.matches ? $('#perguntaCel') : $('#how')?.parentElement; if (pg && alvo && pg.parentElement !== alvo) alvo.appendChild(pg); }
+function lugarPergunta() { const pg = $('#pergunta'), alvo = celMQ.matches ? $('#perguntaCel') : $('#perguntaTopo'); if (pg && alvo && pg.parentElement !== alvo) alvo.appendChild(pg); }
 lugarPergunta(); celMQ.addEventListener('change', lugarPergunta);
 // Árvore de cima para baixo: a pessoa procurada no topo e os antepassados descendo.
 // Celular: sempre 3 gerações. Computador: 3, 4 ou 5.
@@ -430,9 +430,7 @@ function renderRecord() {
   ${isGuest() ? '' : `<p class="by">Registrado por ${esc(who(p.createdBy))}${p.managedBy ? ` · ficha administrada pela própria pessoa${p.managedBy === me.id ? ' (você)' : ''}` : ''}</p>`}
   ${crossBadge(p)}
   ${p.living ? '<p class="none">Dados de pessoas vivas (datas, lugares, fotos e lembranças) ficam visíveis só para quem tem convite.</p>' : ''}
-  ${canContribute() ? `<div class="actions">${canWrite() ? '<button type="button" class="primary" data-act="note">+ Acrescentar informação</button>' : ''}<button type="button"${canWrite() ? '' : ' class="primary"'} data-act="memory">+ Deixar uma lembrança</button><button type="button" data-act="files">+ Fotos e documentos</button><button type="button" data-act="link">+ Vídeo ou link</button>${canWrite() && canRecord() ? '<button type="button" class="micbtn" data-act="voice">Contar falando</button>' : ''}</div>` : ''}
-  ${!ed && isDead(p) && canContribute() && !isGuest() ? '<div class="actions small"><button type="button" data-act="kinask">Corrigir dados</button></div><div id="kinMsg"></div>' : ''}
-  ${canWrite() || ed ? `<div class="actions small">${ed ? `<button type="button"${isSelfP(p) ? ' class="primary"' : ''} data-act="edit">${isSelfP(p) ? 'Editar meus dados' : 'Editar'}</button>` : ''}${canWrite() ? (p.fatherId || p.motherId ? '<button type="button" data-act="sibling">+ Irmão ou irmã</button>' : '') + '<button type="button" data-act="child">+ Filho ou filha</button><button type="button" data-act="spouse">+ Cônjuge</button>' + (p.restricted ? '' : '<button type="button" data-act="versao">+ Outra versão</button>') : ''}${canWrite() ? '<button type="button" data-act="crosslink">Esta pessoa está em outro livro?</button>' : ''}${ownsP(p) ? '<button type="button" class="danger" data-act="del">Excluir</button>' : ''}</div>` : ''}
+  ${fichaAcoes(p, ed)}
   ${p.living ? '' : `<h4>Fotos e documentos (${pf.length}) ${sayBtn('sec:fotos')}</h4>
   ${pf.length ? `<div class="docs">${pf.map(f => `<div class="doc${f.id === p.photoFileId ? ' main' : ''}"><button type="button" class="thumb${f.mime === 'application/pdf' ? ' pdf' : ''}" data-view="${esc(f.id)}" ${isImg(f) ? `style="background-image:url('${miniUrl(f.id)}')"` : ''} aria-label="Abrir ${esc(f.name)}">${f.mime === 'application/pdf' ? 'PDF' : /hei[cf]/.test(f.mime) ? 'HEIC' : ''}</button><small title="${esc(f.caption || f.name)}">${esc(f.caption || f.name)}</small>${f.doc ? '<small class="docb" title="Só o administrador vê">documento · só você vê</small>' : ''}${f.id === p.photoFileId ? '<small class="star">foto principal</small>' : ed && isImg(f) && !f.doc ? `<button type="button" class="link" data-mainphoto="${esc(f.id)}">usar como foto principal</button>` : ''}${me.role === 'admin' && f.mime !== 'application/pdf' ? `<button type="button" class="link" data-docflag="${esc(f.id)}" data-to="${f.doc ? 0 : 1}">${f.doc ? 'liberar como foto' : 'marcar como documento'}</button>` : ''}${mine(f) ? `<button type="button" class="link" data-rmfile="${esc(f.id)}">remover</button>` : ''}${f.createdBy !== me?.id && me && !isGuest() ? `<button type="button" class="link" data-report="file" data-target="${esc(f.id)}">denunciar</button>` : ''}</div>`).join('')}</div>` : '<p class="none">Nenhum ainda.</p>'}
   <h4>Vídeos e links (${pm.length}) ${sayBtn('sec:videos')}</h4>
@@ -593,7 +591,7 @@ document.addEventListener('click', async e => {
     api(`/api/people/${encodeURIComponent(p.id)}/kin-contacts`).then(r => {
       $('#kinMsg').innerHTML = `<div class="hint"><p><b>Só os parentes diretos de ${esc(p.name)}</b> (cônjuge, pais, irmãos, filhos, netos e bisnetos) ou o administrador podem alterar esta ficha.</p>
         <p>${r.contacts.length ? 'Entre em contato com: <b>' + r.contacts.map(esc).join(', ') + '</b>' + (r.admins.length ? ', ou com o administrador (' + r.admins.map(esc).join(', ') + ')' : '') + '.' : 'Nenhum parente direto tem conta ainda. Fale com o administrador' + (r.admins.length ? ' (' + r.admins.map(esc).join(', ') + ')' : '') + '.'}</p>
-        <p>Enquanto isso, use <b>+ Acrescentar informação</b> para deixar a correção registrada na ficha, com a fonte.</p></div>`;
+        <p>Enquanto isso, toque em <b>+ Acrescentar</b> e em <b>Informação</b> para deixar a correção registrada na ficha, com a fonte.</p></div>`;
     }).catch(err => alertStatus(err));
     return;
   }
@@ -990,14 +988,14 @@ $('#repform').addEventListener('submit', async e => {
 
 /* ---------- avisos ---------- */
 async function loadNotifCount() {
-  try { const d = await api('/api/notifications'); $('#notifBtn').textContent = d.unread ? `Avisos (${d.unread})` : 'Avisos'; $('#notifBtn').classList.toggle('hot', !!d.unread); return d; } catch { return null; }
+  try { const d = await api('/api/notifications'); $('#notifBtn').textContent = d.unread ? `Avisos (${d.unread})` : 'Avisos'; $('#notifBtn').classList.toggle('hot', !!d.unread); menuSinal(); return d; } catch { return null; }
 }
 $('#notifBtn').addEventListener('click', async () => {
   const d = await loadNotifCount(); if (!d) return;
   $('#avList').innerHTML = d.notifications.length ? `<ul class="notes">${d.notifications.map(n => `<li class="${n.readAt ? '' : 'unread'}">${esc(n.text)}${n.bookRequest ? (n.bookRequest.pending ? approveBox(n.bookRequest.id, '') : n.bookRequest.code ? bookDone(n.bookRequest) : '') : ''}<small>${esc(fmtDate(n.createdAt))}${n.personId && P(n.personId) ? ` · <button type="button" class="link" data-go="${esc(n.personId)}">ver a ficha</button>` : ''}</small></li>`).join('')}</ul>` : '<p class="none">Nenhum aviso ainda.</p>';
   $('#avMail').checked = !!d.emailUpdates;
   $('#avdlg').showModal();
-  if (d.unread) { await api('/api/notifications/read', { method: 'POST' }).catch(() => {}); $('#notifBtn').textContent = 'Avisos'; $('#notifBtn').classList.remove('hot'); }
+  if (d.unread) { await api('/api/notifications/read', { method: 'POST' }).catch(() => {}); $('#notifBtn').textContent = 'Avisos'; $('#notifBtn').classList.remove('hot'); menuSinal(); }
 });
 
 $('#avList').addEventListener('click', e => { const cu = e.target.closest('[data-copyurl]'); if (cu) copy(cu.dataset.copyurl, cu); const ab = e.target.closest('[data-bookapprove]'); if (ab) approveBook(ab); });
@@ -1047,7 +1045,7 @@ async function loadRequests() {
   const d = await api('/api/admin/access-requests'), box = $('#requests');
   const pend = d.requests.filter(r => r.status === 'pending');
   $('#reqCount').textContent = pend.length ? `(${pend.length} aguardando)` : '';
-  $('#adminBtn').textContent = pend.length ? `Administrar (${pend.length})` : 'Administrar';
+  $('#adminBtn').textContent = pend.length ? `Administrar (${pend.length})` : 'Administrar'; menuSinal();
   box.innerHTML = d.requests.length ? `<table class="tbl"><tbody>${d.requests.map(r => `<tr><td><b>${esc(r.name)}</b><br><span class="note">${esc(r.email)}</span></td><td>${esc(r.relation)}${r.message ? `<br><span class="note">${esc(r.message)}</span>` : ''}</td><td class="note">${esc(fmtDate(r.createdAt))}</td><td>${r.status === 'pending'
     ? `<select id="reqperson-${r.id}" data-reqperson="${r.id}">${personOptions(r.name)}</select> <select id="reqrole-${r.id}" data-reqrole="${r.id}"><option value="member">Pode adicionar</option><option value="viewer">Ver e deixar lembranças</option></select> <button type="button" class="primary" data-approve="${r.id}">Aprovar</button> <button type="button" class="link" data-reject="${r.id}">recusar</button>`
     : `${esc(REQ_STATUS[r.status] || r.status)}${r.status === 'approved' && r.inviteToken ? ` <button type="button" class="link" data-copyurl="${esc(inviteUrl(r.inviteToken))}">copiar convite</button> <button type="button" class="link" data-reqcancel="${r.id}">cancelar convite</button>` : ''}${['rejected', 'cancelled', 'joined'].includes(r.status) ? ` <button type="button" class="link" data-reqdel="${r.id}">apagar da lista</button>` : ''}`}</td></tr>`).join('')}</tbody></table>` : '<p class="none">Nenhum pedido. Quem entra pelo link da família pode pedir para participar.</p>';
@@ -1125,6 +1123,62 @@ async function copy(text, btn) { try { await navigator.clipboard.writeText(text)
 // para a prévia em Administrar; quem pode adicionar manda para o administrador conferir.
 // Blog no topo, à vista de todos (pedido do Leo, dez/2026): mesmo /blog dentro de um livro, porque o blog é só do site principal.
 $('#blogBtn').addEventListener('click', () => { location.href = '/blog'; });
+
+// Botões da ficha, em menus curtos (pedido do Leo, dez/2026): à vista só "+ Acrescentar",
+// "Contar falando" e "Editar"; o resto fica dentro de "+ Acrescentar" (em grupos) e de "Mais".
+// Cada opção continua com o seu data-act, então o clique segue o mesmo caminho de antes.
+function fichaAcoes(p, ed) {
+  const b = (act, txt, cls) => `<button type="button" role="menuitem"${cls ? ` class="${cls}"` : ''} data-act="${act}">${txt}</button>`;
+  const grupo = (tit, itens) => itens.length ? `<div class="mgrupo"><p class="mtit">${tit}</p>${itens.join('')}</div>` : '';
+  const drop = (id, rotulo, cls, corpo) => `<div class="drop"><button type="button"${cls ? ` class="${cls}"` : ''} data-drop="${id}" aria-expanded="false" aria-controls="${id}">${rotulo}<span class="dropseta" aria-hidden="true"></span></button><div class="droppainel" id="${id}" role="menu" hidden>${corpo}</div></div>`;
+  const sobre = [], parentes = [], mais = [];
+  if (canContribute()) {
+    if (canWrite()) sobre.push(b('note', 'Informação'));
+    sobre.push(b('memory', 'Lembrança'), b('files', 'Fotos e documentos'), b('link', 'Vídeo ou link'));
+  }
+  if (canWrite()) {
+    if (!p.restricted) sobre.push(b('versao', 'Outra versão'));
+    if (p.fatherId || p.motherId) parentes.push(b('sibling', 'Irmão ou irmã'));
+    parentes.push(b('child', 'Filho ou filha'), b('spouse', 'Cônjuge'));
+    mais.push(b('crosslink', 'Esta pessoa está em outro livro?'));
+  }
+  if (ownsP(p)) mais.push(b('del', 'Excluir', 'danger'));
+  const vis = [];
+  if (sobre.length || parentes.length) vis.push(drop('acAdd', '+ Acrescentar', 'primary', grupo('Sobre esta pessoa', sobre) + grupo('Parentes', parentes)));
+  if (canContribute() && canWrite() && canRecord()) vis.push('<button type="button" class="micbtn" data-act="voice">Contar falando</button>');
+  if (ed) vis.push(`<button type="button"${isSelfP(p) ? ' class="primary"' : ''} data-act="edit">${isSelfP(p) ? 'Editar meus dados' : 'Editar'}</button>`);
+  if (!ed && isDead(p) && canContribute() && !isGuest()) vis.push('<button type="button" data-act="kinask">Corrigir dados</button>');
+  if (mais.length) vis.push(drop('acMais', 'Mais', '', grupo('Mais opções', mais)));
+  return (vis.length ? `<div class="actions fichaacoes">${vis.join('')}</div>` : '') + (!ed && isDead(p) && canContribute() && !isGuest() ? '<div id="kinMsg"></div>' : '');
+}
+// Abre e fecha os menus da ficha (e fecha ao tocar fora, numa opção ou com Esc).
+function fecharDrops(exceto) { document.querySelectorAll('[data-drop][aria-expanded="true"]').forEach(x => { if (x !== exceto) { x.setAttribute('aria-expanded', 'false'); const d = document.getElementById(x.dataset.drop); if (d) d.hidden = true; } }); }
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-drop]');
+  if (t) { const d = document.getElementById(t.dataset.drop), abrir = d.hidden; fecharDrops(t); d.hidden = !abrir; t.setAttribute('aria-expanded', String(abrir)); if (abrir) { d.classList.remove('adireita'); if (d.getBoundingClientRect().right > document.documentElement.clientWidth - 8) d.classList.add('adireita'); d.querySelector('button')?.focus(); } return; }
+  fecharDrops();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { const t = document.querySelector('[data-drop][aria-expanded="true"]'); if (t) { fecharDrops(); t.focus(); } } });
+
+/* ---------- menu do topo ----------
+   Tudo o que não é procurar ou adicionar fica num menu só, em grupos (A família, Ler e aprender,
+   Sua conta). O botão Menu ganha um número quando há avisos novos ou pedidos para o administrador. */
+function numDe(b) { return (!b.hidden && +(b.textContent.match(/\((\d+)\)/) || [])[1]) || 0; }
+function menuSinal() {
+  const n = numDe($('#notifBtn')) + numDe($('#adminBtn'));
+  $('#menuSinal').hidden = !n; $('#menuSinal').textContent = n || '';
+  $('#menuBtn').setAttribute('aria-label', n ? `Menu, ${n} ${n === 1 ? 'novidade' : 'novidades'}` : 'Menu');
+}
+function abrirMenu(abrir) {
+  $('#menuPainel').hidden = !abrir; $('#menuBtn').setAttribute('aria-expanded', String(abrir));
+  if (abrir) $('#menuPainel button:not([hidden])')?.focus();
+}
+$('#menuBtn').addEventListener('click', () => abrirMenu($('#menuPainel').hidden));
+// Tocar numa opção fecha o menu (o Tema fica aberto, para ver a troca e tocar de novo).
+$('#menuPainel').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.matches('[data-themebtn]')) abrirMenu(false); });
+document.addEventListener('click', e => { if (!$('#menuPainel').hidden && !e.target.closest('.menu')) abrirMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#menuPainel').hidden) { abrirMenu(false); $('#menuBtn').focus(); } });
+$('#howBtn').addEventListener('click', () => $('#howdlg').showModal());
 $('#relBtn').addEventListener('click', () => {
   $('#rdForm').reset(); $('#rdErr').textContent = ''; $('#rdOk').hidden = true;
   $('#rdAdminTip').hidden = me.role !== 'admin'; $('#envdlg').showModal();
@@ -1520,7 +1574,7 @@ function sayText(key, btn) {
   const lists = sayLists[key.slice(4)] || {};
   const T = {
     auth: () => `Esta é a entrada do site da ${fam}. ${$('#authSub').textContent} Escreva o seu e-mail e a sua senha, e toque em ${$('#authBtn').textContent}. Se precisar, peça ajuda a alguém da família.`,
-    site: () => `Este é o livro da ${fam}, a árvore da família. Em cima, você procura uma pessoa pelo nome. Logo abaixo fica a árvore, e depois a ficha da pessoa escolhida. Toque no nome de uma pessoa para ver a ficha dela. Em cada parte tem um alto-falante como este: toque nele para ouvir o que está ali.${canWrite() && canRecord() ? ' Para contar uma história falando, abra a ficha da pessoa e toque em Contar falando.' : ''}`,
+    site: () => `Este é o livro da ${fam}, a árvore da família. Em cima, você procura uma pessoa pelo nome. No botão Menu, lá em cima, ficam o mapa, as fotos, a cozinha, o blog e a sua conta. Logo abaixo fica a árvore, e depois a ficha da pessoa escolhida. Toque no nome de uma pessoa para ver a ficha dela. Em cada parte tem um alto-falante como este: toque nele para ouvir o que está ali.${canWrite() && canRecord() ? ' Para contar uma história falando, abra a ficha da pessoa e toque em Contar falando.' : ''}`,
     how: () => 'Como usar o site. ' + $('#howText').textContent,
     search: () => `Aqui você procura uma pessoa da família. Toque no espaço de escrever e digite o nome ou o apelido. ${SR ? 'Se não quiser escrever, toque no microfone ao lado e fale o nome. Eu leio quem achei.' : 'Se não quiser escrever, toque no microfone do teclado do celular e fale o nome.'} Se o nome sair diferente, aparecem também os nomes parecidos. Cada nome tem um alto-falante para ouvir. Depois toque na pessoa certa.`,
     chart: () => {
@@ -1566,7 +1620,7 @@ function sayText(key, btn) {
     'sec:fotos': () => { const n = files.filter(f => f.personId === p.id && !f.profile && !/^audio\//.test(f.mime)).length; return `Aqui ficam as fotos e os documentos de ${nm}. ${n ? 'Tem ' + n + '. Toque numa foto para ver maior.' : 'Ainda não tem nenhum.'}`; },
     'sec:videos': () => { const l = media.filter(m => m.personId === p.id), lis = box.flatMap(n => [...n.querySelectorAll('li')]); return l.length ? [[`Aqui ficam vídeos e links sobre ${nm}. Tem ${l.length}:`, head], ...l.map((m, i) => [(m.title || 'um link') + '.', lis[i]]), ['Toque para abrir.', null]] : `Aqui ficam vídeos e links sobre ${nm}. Ainda não tem nenhum.`; },
     'sec:audios': () => `Aqui ficam conversas gravadas sobre ${nm}. Toque no botão de tocar, o triângulo, para ouvir.`,
-    'sec:memorias': () => { const l = pn.filter(n => n.kind === 'memory'); return l.length ? noteSegs(`Lembranças de ${nm}.`, l, box, head) : `Ainda não tem lembranças de ${nm}. Toque em Deixar uma lembrança${canWrite() && canRecord() ? ', ou em Contar falando,' : ''} para deixar a sua.`; },
+    'sec:memorias': () => { const l = pn.filter(n => n.kind === 'memory'); return l.length ? noteSegs(`Lembranças de ${nm}.`, l, box, head) : `Ainda não tem lembranças de ${nm}. Toque em Acrescentar e depois em Lembrança${canWrite() && canRecord() ? ', ou em Contar falando,' : ''} para deixar a sua.`; },
     'sec:info': () => { const l = pn.filter(n => n.kind !== 'memory'); return l.length ? noteSegs(`Informações sobre ${nm}.`, l, box, head) : `Ainda não tem informações da família sobre ${nm}.`; },
     'sec:relatos': () => `Aqui ficam as conversas de família que falam de ${nm}. Toque numa delas para ler.`,
     'dlg:form': () => `${$('#formTitle').textContent}. Aqui você cadastra ou corrige uma pessoa. Escreva o nome completo. As datas e os lugares, só se souber. Depois toque em Salvar.`,

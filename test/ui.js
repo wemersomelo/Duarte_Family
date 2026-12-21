@@ -16,6 +16,9 @@ const server = app.listen(0);
 const port = server.address().port;
 const base = `http://127.0.0.1:${port}`;
 
+// Mapa, fotos, cozinha, conta etc. ficam no menu do topo: abre o menu e toca na opção.
+async function doMenu(pg, sel) { await pg.locator('#menuBtn').click(); await pg.locator(sel).click(); }
+
 async function setupData() {
   const r = await fetch(base + '/api/setup', {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -84,7 +87,7 @@ async function setupData() {
   await page.waitForFunction(() => document.querySelector('#dlg').open === false);
 
   // Trocar a senha continua funcionando, num diálogo separado.
-  await page.locator('#pwBtn').click();
+  await doMenu(page, '#pwBtn');
   await page.waitForSelector('#pdlg[open]');
   assert.equal(await page.locator('#pdlg h2').textContent(), 'Trocar senha');
   await page.locator('#pdlg .closeDlg').click();
@@ -98,7 +101,7 @@ async function setupData() {
   // "Enviar conversa": o passo a passo abre, "Copiar prompt" põe o prompt inteiro na área de
   // transferência, e o texto colado de volta abre a prévia em Administrar (para o administrador).
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
-  await page.locator('#relBtn').click();
+  await doMenu(page, '#relBtn');
   await page.waitForSelector('#envdlg[open]');
   assert.ok(await page.locator('#relPrompt').isVisible(), 'o quadro do prompt aparece');
   await page.locator('#copyPrompt').click();
@@ -186,7 +189,7 @@ async function setupData() {
   await page.locator('#vcSend').click();
   await page.waitForSelector('#vcOk:not([hidden])');
   await page.locator('#voicedlg .closeDlg').click();
-  await page.locator('#adminBtn').click();
+  await doMenu(page, '#adminBtn');
   await page.waitForSelector('#audList audio');
   assert.equal(await page.locator('#audCount').textContent(), '(1 nova)');
   assert.ok(await page.locator('.asec[data-sec="relatos"]').evaluate(d => d.open), 'a seção abre sozinha quando chega gravação');
@@ -206,6 +209,7 @@ async function setupData() {
   await page.locator('#adlg .closeDlg').first().click();
   await page.waitForSelector('#slip ul.audios audio');
   // Na anotação: quem prefere falar acha o botão ali mesmo.
+  await page.locator('#slip [data-drop="acAdd"]').click();
   await page.locator('#slip [data-act="memory"]').click();
   await page.waitForSelector('#ndlg[open] #nVoiceBtn');
   await page.locator('#nVoiceBtn').click();
@@ -216,36 +220,93 @@ async function setupData() {
   // Subtítulos da ficha com alto-falante (Pais, Cônjuge, Filhos, Irmãos, Tios, Primos) em letra maior, para enxergar melhor.
   const subt = await page.evaluate(() => [...document.querySelectorAll('#kin h4, #kin .kfold > summary')].filter(h => h.querySelector('.say')).map(h => [h.textContent.trim().split(/\s/)[0], parseFloat(getComputedStyle(h).fontSize)]));
   assert.ok(subt.length >= 4 && subt.every(([, px]) => px >= 16), 'subtítulos com alto-falante em letra maior: ' + JSON.stringify(subt));
-  // Botões da ficha no mesmo padrão dos botões do topo (Mapa, Fotos, Cozinha).
-  const padrao = await page.evaluate(() => { const f = b => { const c = getComputedStyle(b); return [c.height, c.fontSize, c.borderRadius].join(' '); }; return { topo: f(document.querySelector('#mapBtn')), ficha: [...document.querySelectorAll('#slip .actions > button:not(.link):not(.say)')].map(f) }; });
-  assert.ok(padrao.ficha.length && padrao.ficha.every(x => x === padrao.topo), 'botões da ficha iguais aos do topo: ' + JSON.stringify(padrao));
-  // Em cada tema, o quadro da pergunta tem as mesmas cores do quadro de instruções (no verde ficava ilegível).
+  // Ficha com os botões em menus curtos (pedido do Leo, dez/2026): à vista só "+ Acrescentar",
+  // "Contar falando", "Editar" e "Mais"; o resto aparece ao tocar, em grupos.
+  const vistos = await page.evaluate(() => [...document.querySelectorAll('#slip .fichaacoes > button, #slip .fichaacoes > .drop > button')].filter(b => b.offsetParent).map(b => b.textContent.trim()));
+  assert.deepEqual(vistos, ['+ Acrescentar', 'Contar falando', 'Editar', 'Mais'], 'botões à vista na ficha: ' + JSON.stringify(vistos));
+  assert.ok(await page.locator('#slip [data-act="note"]').isHidden(), 'opções de acrescentar escondidas até tocar');
+  await page.locator('#slip [data-drop="acAdd"]').click();
+  const opcoesAdd = await page.evaluate(() => [...document.querySelectorAll('#acAdd .mgrupo')].map(g => [g.querySelector('.mtit').textContent, ...[...g.querySelectorAll('button')].map(b => b.textContent)]));
+  assert.deepEqual(opcoesAdd[0], ['Sobre esta pessoa', 'Informação', 'Lembrança', 'Fotos e documentos', 'Vídeo ou link', 'Outra versão']);
+  assert.equal(opcoesAdd[1][0], 'Parentes'); assert.ok(opcoesAdd[1].includes('Filho ou filha') && opcoesAdd[1].includes('Cônjuge'));
+  // Abrir o "Mais" fecha o "+ Acrescentar"; Esc fecha e devolve o foco.
+  await page.locator('#slip [data-drop="acMais"]').click();
+  assert.ok(await page.locator('#acAdd').isHidden() && await page.locator('#acMais').isVisible(), 'um menu da ficha por vez');
+  assert.ok(await page.locator('#acMais [data-act="crosslink"]').isVisible());
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#acMais').isHidden(), 'Esc fecha o menu da ficha');
+  // No celular, o menu da ficha cabe na tela.
+  { const vp0 = page.viewportSize(); await page.setViewportSize({ width: 320, height: vp0.height });
+    for (const id of ['acAdd', 'acMais']) { await page.locator(`#slip [data-drop="${id}"]`).click(); const r = await page.locator('#' + id).evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, innerWidth]; }); assert.ok(r[0] >= 0 && r[1] <= r[2], `menu ${id} dentro da tela no celular: ` + r); await page.keyboard.press('Escape'); }
+    await page.setViewportSize(vp0); }
+  // Botões da ficha todos no mesmo padrão.
+  const padrao = await page.evaluate(() => [...document.querySelectorAll('#slip .fichaacoes > button, #slip .fichaacoes > .drop > button')].map(b => { const c = getComputedStyle(b); return [c.height, c.fontSize, c.borderRadius].join(' '); }));
+  assert.ok(padrao.length && padrao.every(x => x === padrao[0]), 'botões da ficha iguais: ' + JSON.stringify(padrao));
+  // Em cada tema, o título da pergunta da semana se lê bem (contraste de pelo menos 4,5).
+  await page.waitForSelector('#pergunta:not([hidden])');
+  const contraste = (pg, fgSel, bgSel) => pg.evaluate(([fgSel, bgSel]) => {
+    const rgb = s => s.match(/[\d.]+/g).map(Number);
+    const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
+    const mix = (top, under) => top.length > 3 ? top.slice(0, 3).map((v, i) => v * top[3] + under[i] * (1 - top[3])) : top;
+    const fg = rgb(getComputedStyle(document.querySelector(fgSel)).color);
+    const bg = mix(rgb(getComputedStyle(document.querySelector(bgSel)).backgroundColor), rgb(getComputedStyle(document.querySelector('header')).backgroundColor));
+    const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x); return (a + .05) / (b + .05);
+  }, [fgSel, bgSel]);
   for (const t of ['light', 'dark', 'green']) {
-    const cores = await page.evaluate(t => { document.documentElement.dataset.theme = t; const f = q => { const c = getComputedStyle(document.querySelector(q)); return [c.backgroundColor, c.color, c.borderLeftColor].join(' '); }; return [f('#how > .how'), f('#pergunta')]; }, t);
-    assert.equal(cores[1], cores[0], 'pergunta com as cores das instruções no tema ' + t);
+    await page.evaluate(t => { document.documentElement.dataset.theme = t; }, t);
+    const ct = await contraste(page, '#pgDet summary', '#pergunta');
+    assert.ok(ct >= 4.5, `pergunta legível no tema ${t}: contraste ${ct.toFixed(2)}`);
   }
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
-  // Pergunta da semana: aparece no topo; "Eu sei, vou contar" abre a anotação da pessoa, já com a pergunta.
-  await page.waitForSelector('#pergunta:not([hidden])');
-  // Fica depois das instruções de navegar; no computador, lado a lado; no celular, uma embaixo da outra.
-  assert.ok(await page.evaluate(() => !!(document.querySelector('#how').compareDocumentPosition(document.querySelector('#pergunta')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'pergunta depois das instruções');
-  const ladoALado = async () => page.evaluate(() => { const a = document.querySelector('#how').getBoundingClientRect(), b = document.querySelector('#pergunta').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && b.left > a.right; });
+  // Menu do topo (pedido do Leo, dez/2026): tudo o que não é procurar ou adicionar fica num menu só,
+  // em grupos. Fechado, só aparece o botão Menu; nada empurra a página para o lado.
   const vp = page.viewportSize();
-  await page.setViewportSize({ width: 1280, height: vp.height });
-  assert.ok(await ladoALado(), 'no computador, pergunta ao lado das instruções');
-  // Topo: o menu inteiro à vista, nada empurra a página para o lado, e os botões extras ocupam pouco.
-  const topo = () => page.evaluate(() => ({ larg: document.documentElement.scrollWidth - innerWidth, menu: [...document.querySelectorAll('.menu > :not([hidden])')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), extra: document.querySelector('#extraBtns').getBoundingClientRect().height }));
-  for (const w of [1366, 1024, 390]) {
+  const topo = () => page.evaluate(() => ({ larg: document.documentElement.scrollWidth - innerWidth, botao: (r => r.left >= 0 && r.right <= innerWidth)(document.querySelector('#menuBtn').getBoundingClientRect()), painel: document.querySelector('#menuPainel').hidden, altura: document.querySelector('.toprow').getBoundingClientRect().height }));
+  for (const w of [1366, 1024, 390, 320]) {
     await page.setViewportSize({ width: w, height: vp.height });
     const t = await topo();
-    assert.ok(t.larg <= 0 && t.menu, `menu inteiro e sem rolar para o lado (${w}px): ` + JSON.stringify(t));
-    assert.ok(t.extra <= (w < 500 ? 90 : 44), `botões extras compactos (${w}px): ${t.extra}px`);
+    assert.ok(t.larg <= 0 && t.botao && t.painel, `menu fechado e sem rolar para o lado (${w}px): ` + JSON.stringify(t));
+    if (w >= 375) assert.ok(t.altura < 150, `botão Menu na mesma linha do logo (${w}px): ${t.altura}px`);
+    // Aberto: os grupos e as opções cabem na tela.
+    await page.locator('#menuBtn').click();
+    assert.equal(await page.locator('#menuBtn').getAttribute('aria-expanded'), 'true');
+    const grupos = await page.evaluate(() => [...document.querySelectorAll('#menuPainel .mgrupo:not([hidden]) .mtit')].map(e => e.firstChild.textContent.trim()));
+    assert.deepEqual(grupos, ['A família', 'Ler e aprender', 'Sua conta'], 'grupos do menu');
+    const dentro = await page.evaluate(() => [...document.querySelectorAll('#menuPainel button:not([hidden])')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44; }));
+    assert.ok(dentro, `opções do menu inteiras e fáceis de tocar (${w}px)`);
+    // Esc fecha e devolve o foco ao botão.
+    await page.keyboard.press('Escape');
+    assert.ok(await page.locator('#menuPainel').isHidden(), 'Esc fecha o menu');
   }
-  // Blog à vista no topo para quem entrou (pedido do Leo), mesmo no celular.
-  assert.ok(await page.locator('#blogBtn').isVisible(), 'botão Blog no topo');
+  // Tocar fora fecha; tocar no Tema troca o tema sem fechar; outra opção fecha o menu.
+  await page.setViewportSize({ width: 1280, height: vp.height });
+  await page.locator('#menuBtn').click();
+  await page.locator('#chartTitle').click();
+  assert.ok(await page.locator('#menuPainel').isHidden(), 'tocar fora fecha o menu');
+  await page.locator('#menuBtn').click();
+  const tema0 = await page.locator('#themeBtn').textContent();
+  await page.locator('#themeBtn').click();
+  assert.ok(await page.locator('#menuPainel').isVisible(), 'trocar o tema deixa o menu aberto');
+  assert.notEqual(await page.locator('#themeBtn').textContent(), tema0, 'o tema trocou');
+  await page.evaluate(() => { try { localStorage.removeItem('tema'); } catch {} document.documentElement.dataset.theme = 'light'; });
+  // Blog no menu para quem entrou (pedido do Leo).
+  assert.ok(await page.locator('#blogBtn').isVisible(), 'Blog no menu');
   assert.equal((await page.locator('#blogBtn').innerText()).trim(), 'Blog');
+  // "Como usar o site" está no menu e abre a explicação numa janela.
+  await page.locator('#howBtn').click();
+  assert.ok(await page.locator('#menuPainel').isHidden(), 'escolher uma opção fecha o menu');
+  assert.ok(await page.locator('#howText').isVisible(), '"Como usar o site" abre a explicação');
+  for (const t of ['light', 'dark', 'green']) {
+    await page.evaluate(t => { document.documentElement.dataset.theme = t; }, t);
+    const ct = await page.evaluate(() => { const rgb = s => s.match(/[\d.]+/g).map(Number); const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0); const [a, b] = [lum(rgb(getComputedStyle(document.querySelector('#howText')).color)), lum(rgb(getComputedStyle(document.querySelector('#howdlg')).backgroundColor))].sort((x, y) => y - x); return (a + .05) / (b + .05); });
+    assert.ok(ct >= 4.5, `"Como usar o site" legível no tema ${t}: contraste ${ct.toFixed(2)}`);
+  }
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await page.locator('#howdlg .closeDlg').click();
+  // No celular, a pergunta da semana fica depois da árvore; no computador, no topo.
+  await page.waitForFunction(() => !!document.querySelector('#perguntaTopo #pergunta'), null, { timeout: 3000 }).catch(() => assert.fail('no computador, pergunta no topo'));
   await page.setViewportSize({ width: 390, height: vp.height });
-  assert.ok(!(await ladoALado()) && await page.evaluate(() => document.querySelector('#pergunta').getBoundingClientRect().top >= document.querySelector('#how').getBoundingClientRect().bottom), 'no celular, pergunta embaixo das instruções');
+  await page.waitForFunction(() => !!document.querySelector('#perguntaCel #pergunta'), null, { timeout: 3000 }).catch(() => assert.fail('no celular, pergunta depois da árvore'));
   await page.setViewportSize(vp);
   // Chega fechada: só "Pergunta da semana, toque para participar". Abre quem quiser participar.
   assert.ok(await page.locator('#pgText').isHidden() && await page.locator('#pgAnswer').isHidden(), 'pergunta chega fechada');
@@ -299,6 +360,7 @@ async function setupData() {
   await page.goto(base + '/' + antes); await page.reload(); await page.waitForSelector('#slip [data-act="edit"]');
 
   // Versões da família: guarda a outra versão com quem contou; "usar esta na ficha" troca, e a de antes continua lá.
+  await page.locator('#slip [data-drop="acAdd"]').click();
   await page.locator('#slip [data-act="versao"]').click();
   await page.waitForSelector('#verdlg[open]');
   await page.selectOption('#verform [name=field]', 'birth_place');
@@ -433,7 +495,7 @@ async function setupData() {
 
   // Quem é esse na foto? Põe uma foto sem nome, alguém responde, o administrador põe na ficha.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-  await page.locator('#fotosBtn').click();
+  await doMenu(page, '#fotosBtn');
   await page.waitForSelector('#fotosdlg[open]');
   await page.locator('#fotoAddBox summary').click();
   await page.setInputFiles('#fotoform [name=files]', { name: 'festa.png', mimeType: 'image/png', buffer: png });
@@ -469,7 +531,7 @@ async function setupData() {
     for (const [txt, ct] of cts) assert.ok(ct >= 4.5, `legenda "${txt}" legível no tema ${t}: contraste ${ct.toFixed(2)}`);
   }
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
-  await page.locator('#cozBtn').click();
+  await doMenu(page, '#cozBtn');
   await page.waitForSelector('#cozdlg[open]');
   await page.locator('#cozNew').click();
   await page.fill('#cozform [name=title]', 'Frango da vó Floripes');
@@ -490,7 +552,7 @@ async function setupData() {
   placeIns.run('itaipe mg', 'Itaipé, MG', -17.40, -41.67, new Date().toISOString());
   await page.goto(base + '/#' + encodeURIComponent(ids.pai)); await page.reload(); // só o # mudou: recarrega para pegar o lugar novo
   await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Pai Teste');
-  await page.locator('#mapBtn').click();
+  await doMenu(page, '#mapBtn');
   await page.waitForSelector('#mapdlg[open] .leaflet-container');
   // Abre em "Linhas da família": a pessoa da ficha é o número 1; toca no pai para seguir a linha.
   await page.waitForSelector('#mapSide .mcard.on .mnum');
@@ -514,7 +576,7 @@ async function setupData() {
   await page.waitForFunction(n => !document.querySelector('#mapdlg').open && document.querySelector('#slip h3.person')?.textContent.includes(n), 'Avô Teste');
   await page.goto(base + '/#' + encodeURIComponent(ids.pai)); await page.reload();
   await page.waitForFunction(n => document.querySelector('#slip h3.person')?.textContent.includes(n), 'Pai Teste');
-  await page.locator('#mapBtn').click();
+  await doMenu(page, '#mapBtn');
   await page.waitForSelector('#mapdlg[open] #mapSide .mcard');
   // "Todos os lugares": o mapa de antes, com uma bolinha por cidade.
   await page.locator('[data-maptab="todos"]').click();
@@ -530,7 +592,7 @@ async function setupData() {
   await page.waitForFunction(() => document.querySelector('#mapdlg').open === false);
 
   // Livro para imprimir: o administrador abre pelo Administrar.
-  await page.locator('#adminBtn').click();
+  await doMenu(page, '#adminBtn');
   assert.equal(await page.locator('#livroLink').getAttribute('href'), '/livro');
   await page.locator('#adlg .closeDlg').first().click();
   const lv = await context.newPage();
@@ -543,7 +605,7 @@ async function setupData() {
 
   // Blog de dicas: o administrador abre pelo Administrar, escreve com os botões, vê a prévia e publica.
   // Quem não tem conta lê a lista e o texto, e ouve em voz alta, sem rolagem para o lado no celular.
-  await page.locator('#adminBtn').click();
+  await doMenu(page, '#adminBtn');
   assert.equal(await page.locator('.asec[data-sec="blog"] a[href="/blog/escrever"]').count(), 1);
   await page.locator('#adlg .closeDlg').first().click();
   const bw = await context.newPage();
@@ -939,25 +1001,10 @@ async function setupData() {
     assert.ok(cls < 0.1, 'a página não pula enquanto carrega (CLS ' + cls.toFixed(3) + ')');
     assert.equal(await mp.locator('main').count(), 1, 'uma parte principal (<main>) para o leitor de tela');
     assert.ok(await mp.locator('main #fig').count(), 'a árvore fica dentro da parte principal');
-    // "Como usar o site" começa fechado e a árvore já aparece na primeira tela.
-    assert.equal(await mp.locator('#how details').evaluate(d => d.open), false, '"Como usar" começa fechado');
+    // O menu começa fechado e a árvore já aparece na primeira tela.
+    assert.ok(await mp.locator('#menuPainel').isHidden(), 'menu começa fechado');
     const figTop = await mp.locator('#fig').evaluate(e => e.getBoundingClientRect().top);
     assert.ok(figTop < 851, 'a árvore começa na primeira tela do celular: ' + Math.round(figTop));
-    await mp.locator('#how summary').click();
-    assert.ok(await mp.locator('#howText').isVisible(), 'tocar em "Como usar" abre a explicação');
-    // O título "Como usar o site" se lê bem nos três temas (contraste de pelo menos 4,5).
-    for (const t of ['light', 'dark', 'green']) {
-      const ct = await mp.evaluate(t => {
-        document.documentElement.dataset.theme = t;
-        const rgb = s => s.match(/[\d.]+/g).map(Number);
-        const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
-        const mix = (top, under) => top.length > 3 ? top.slice(0, 3).map((v, i) => v * top[3] + under[i] * (1 - top[3])) : top;
-        const fg = rgb(getComputedStyle(document.querySelector('#how summary')).color);
-        const bg = mix(rgb(getComputedStyle(document.querySelector('#how .how')).backgroundColor), rgb(getComputedStyle(document.querySelector('header')).backgroundColor));
-        const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x); return (a + .05) / (b + .05);
-      }, t);
-      assert.ok(ct >= 4.5, `"Como usar o site" legível no tema ${t}: contraste ${ct.toFixed(2)}`);
-    }
     await mp.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
     // Letra maior nos quadros da árvore.
     const tam = await mp.locator('#fig .card.td:not(.main) .nm').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
@@ -1014,7 +1061,7 @@ async function setupData() {
   await fp.fill('#form [name=notes]', 'rascunho que não pode ficar no celular emprestado');
   await fp.keyboard.press('Escape'); await fp.waitForFunction(() => document.querySelector('#dlg').open === false);
   assert.ok(await fp.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('rascunho'))), 'rascunho guardado');
-  await fp.locator('#logoutBtn').click();
+  await doMenu(fp, '#logoutBtn');
   await fp.waitForSelector('body.landing .lpcard');
   assert.equal(await fp.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('rascunho')).length), 0, 'sair apaga os rascunhos');
   await fresh.close();
