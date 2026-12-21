@@ -464,7 +464,7 @@ function renderRecord() {
   <h4>Informações da família (${info.length}) ${sayBtn('sec:info')}</h4>
   ${info.length ? noteList(info) : '<p class="none">Nenhuma ainda.</p>'}`}
   ${me && !isGuest() ? `<p class="note">Algo falso, ofensivo ou exposto sem autorização nesta ficha? <button type="button" class="link" data-report="person" data-target="${esc(p.id)}">Denunciar ao administrador</button></p>` : ''}
-  ${me && me.role === 'admin' ? `<details class="relmore"><summary>Esta pessoa está duplicada?</summary><p class="note">Escolha a outra ficha da mesma pessoa. Fica esta ficha; a outra passa para ela os filhos, pais, notas, fotos e relatos e depois é apagada. Dados diferentes ficam em nota.</p><div class="actions"><select id="mergesel" data-mergesel>${Object.values(people).filter(q => q.id !== p.id).sort(byName).map(q => `<option value="${esc(q.id)}">${esc(q.name)}${yr(q) !== '—' ? ' (' + esc(yr(q)) + ')' : ''}</option>`).join('')}</select><button type="button" data-act="merge">Juntar nesta ficha</button></div></details>` : ''}
+  ${me && me.role === 'admin' ? `<div class="relmore" id="dupBox" hidden><h4>Esta pessoa está duplicada?</h4><p class="note">Escolha a outra ficha da mesma pessoa. Fica esta ficha; a outra passa para ela os filhos, pais, notas, fotos e relatos e depois é apagada. Dados diferentes ficam em nota.</p><div class="actions"><select id="mergesel" data-mergesel>${Object.values(people).filter(q => q.id !== p.id).sort(byName).map(q => `<option value="${esc(q.id)}">${esc(q.name)}${yr(q) !== '—' ? ' (' + esc(yr(q)) + ')' : ''}</option>`).join('')}</select><button type="button" data-act="merge">Juntar nesta ficha</button></div></div>` : ''}
   ${prel.length ? `<h4>Relatos que citam esta pessoa (${prel.length}) ${sayBtn('sec:relatos')}</h4><ul class="mlinks">${prel.map(r => `<li${r.hidden ? ' class="muted"' : ''}><button type="button" class="link" data-relato="${esc(r.relatoId)}">${esc(r.fonte || r.relatoId)}</button><small>${esc(r.data || '')}${r.hidden ? ' · oculto: só você vê' : ''}${me.role === 'admin' ? ` · <button type="button" class="link" data-relp="${r.hidden ? 'show' : 'hide'}" data-rel="${esc(r.relatoId)}">${r.hidden ? 'mostrar' : 'ocultar'}</button> · <button type="button" class="link" data-relp="remove" data-rel="${esc(r.relatoId)}">apagar</button>` : ''}</small></li>`).join('')}</ul>${me.role === 'admin' ? '<p class="note">Ocultar tira o relato da ficha para os outros, e você continua vendo. Apagar tira a citação desta ficha de vez, e ela não volta se o relato for importado de novo. Nos dois casos, o relato e os dados que ele trouxe continuam no site.</p>' : ''}` : ''}`;
   const par = [P(p.fatherId), P(p.motherId)].filter(Boolean);
   const sibs = siblingsOf(p.id), skip = new Set([p.id, ...sibs.map(q => q.id)]);
@@ -593,6 +593,7 @@ document.addEventListener('click', async e => {
   if (a.dataset.act === 'edit') openForm(p.id);
   if (a.dataset.act === 'child') openForm(null, { childOf: p.id });
   if (a.dataset.act === 'sibling') openForm(null, { siblingOf: p.id });
+  if (a.dataset.act === 'dupshow') { const bx = $('#dupBox'); if (bx) { bx.hidden = false; bx.scrollIntoView({ block: 'center' }); bx.querySelector('select')?.focus(); } return; }
   if (a.dataset.act === 'merge') {
     const other = a.parentElement.querySelector('[data-mergesel]').value;
     confirmBtn(a).then(ok => ok && api('/api/admin/merge', { method: 'POST', body: { keep: p.id, remove: other } }).then(r => { load(); if (r.conflicts.length) alert('Juntado. Dados diferentes guardados em nota: ' + r.conflicts.join('; ')); }).catch(err => alertStatus(err)));
@@ -1176,6 +1177,8 @@ function fichaAcoes(p, ed) {
     parentes.push(b('child', 'Filho ou filha'), b('spouse', 'Cônjuge'));
     mais.push(b('crosslink', 'Esta pessoa está em outro livro?'));
   }
+  // Juntar fichas repetidas: só o administrador; a opção fica no Mais, logo abaixo de "outro livro" (pedido do Leo).
+  if (me && me.role === 'admin') mais.push(b('dupshow', 'Esta pessoa está duplicada?'));
   if (ownsP(p)) mais.push(b('del', 'Excluir', 'danger'));
   const vis = [];
   if (sobre.length || parentes.length) vis.push(drop('acAdd', '+ Acrescentar', 'primary', grupo('Sobre esta pessoa', sobre) + grupo('Parentes', parentes)));
