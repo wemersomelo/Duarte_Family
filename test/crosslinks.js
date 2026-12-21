@@ -54,6 +54,7 @@ function client() {
   assert.equal(pend.length, 1);
   assert.equal(pend[0].fromFamily, 'Família Lopes');
   assert.equal(pend[0].guessName, 'Maria Antepassada');
+  assert.ok(pend[0].title.includes('família Lopes') && !/família Família/i.test(pend[0].title), 'não repete a palavra família');
 
   // Antes de confirmar, a árvore do Carlos não mostra nada ligado.
   let treeCarlos = (await carlos('GET', `/${code}/api/tree`)).data;

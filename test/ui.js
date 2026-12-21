@@ -1123,6 +1123,15 @@ async function setupData() {
     await J('POST', `/${code}/api/cross-link/request`, { personId: comum, toBook: '', guessName: 'Avô Teste' }, HJ);
     const pd = (await (await J('GET', '/api/admin/cross-links')).json()).pending[0];
     assert.equal((await J('POST', `/api/admin/cross-links/${pd.id}/decide`, { matchPersonId: ids.avo })).status, 200);
+    // No livro do João, o nome do livro principal já começa com "Família": a palavra não pode repetir na ficha.
+    await J('PUT', '/api/admin/family-name', { name: 'Família Duarte' });
+    const jc = await browser.newContext(), jp = await jc.newPage();
+    await jc.addCookies(HJ.cookie.split('; ').map(c => { const i = c.indexOf('='); return { name: c.slice(0, i), value: c.slice(i + 1), domain: '127.0.0.1', path: '/' + code }; }));
+    await jp.goto(`${base}/${code}/#${comum}`);
+    await jp.locator('[data-xlfam]').waitFor();
+    const jt = await jp.locator('#main').textContent();
+    assert.ok(/na árvore da família Duarte/.test(jt) && !/família Família/i.test(jt), 'não repete a palavra família');
+    await jc.close();
     await page.goto(base + '/#' + ids.avo); await page.reload();
     await page.locator('[data-xlfam]').click();
     await page.waitForFunction(() => /Zefa Lopes/.test(document.querySelector('#xfBody').textContent));

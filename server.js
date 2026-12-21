@@ -259,6 +259,7 @@ function callHub(method, urlPath, body) {
 // Chama um livro específico pelo código ('' = livro principal) através do hub.
 const callBook = (code, method, urlPath, body) => callHub(method, (code ? '/' + code : '') + urlPath, body);
 // "Lopes" vira "Família Lopes"; quem já escreveu "Família" fica como está.
+const semFamilia = n => String(n || '').replace(/^fam[ií]lia\s+/i, '');
 const comFamilia = n => /^fam[ií]lia\b/i.test(n) ? n : 'Família ' + n;
 // Nome da família de um livro, visto do hub ('' = o próprio livro principal).
 const bookFamilyName = code => code ? ((db.prepare('SELECT family FROM books WHERE code=?').get(code) || {}).family || code) : familyName();
@@ -2282,16 +2283,16 @@ app.post('/api/_internal/cross-link/incoming', needHubSecret, (req, res) => {
   const { hubId, fromBook, fromFamily, fromPerson, guessName, requestedBy } = req.body;
   if (!hubId || !fromPerson) return res.status(400).json({ error: 'Dados incompletos.' });
   const data = JSON.stringify({ hubId, fromBook: fromBook || '', fromFamily: fromFamily || '', fromPerson, guessName: guessName || '', requestedBy: requestedBy || '' });
-  const title = `${requestedBy || 'Alguém'}, do livro da família ${fromFamily || fromBook}, acha que ${fromPerson.name} é a mesma pessoa que ${guessName || '(nome não informado)'}, na sua árvore.`;
+  const title = `${requestedBy || 'Alguém'}, do livro da família ${semFamilia(fromFamily) || fromBook}, acha que ${fromPerson.name} é a mesma pessoa que ${guessName || '(nome não informado)'}, na sua árvore.`;
   const info = db.prepare("INSERT INTO pending(kind,title,data,status,created_at) VALUES('cross_link',?,?,'open',?)").run(title, data, now());
   const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
-  for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) ins.run(a.id, null, `Pedido de ligação entre livros: a família ${fromFamily || fromBook} acha que vocês têm uma pessoa em comum.`, null, now());
+  for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) ins.run(a.id, null, `Pedido de ligação entre livros: a família ${semFamilia(fromFamily) || fromBook} acha que vocês têm uma pessoa em comum.`, null, now());
   res.json({ ok: true, pendingId: info.lastInsertRowid });
 });
 // O outro livro decidiu (confirmou ou recusou) o pedido que este livro fez.
 app.post('/api/_internal/cross-link/decided', needHubSecret, (req, res) => {
   const { status, family } = req.body;
-  const text = status === 'confirmed' ? `A família ${family || 'do outro livro'} confirmou: é a mesma pessoa.` : `A família ${family || 'do outro livro'} disse que não é a mesma pessoa.`;
+  const text = status === 'confirmed' ? `A família ${semFamilia(family) || 'do outro livro'} confirmou: é a mesma pessoa.` : `A família ${semFamilia(family) || 'do outro livro'} disse que não é a mesma pessoa.`;
   const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
   for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) ins.run(a.id, null, text, null, now());
   res.json({ ok: true });

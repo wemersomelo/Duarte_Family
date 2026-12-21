@@ -346,7 +346,7 @@ const chips = list => list.length ? `<div class="chips">${list.sort(byName).map(
 // e um link para ver a subida de pais e avós, se a outra família liberou isso também).
 function crossBadge(p) {
   const xl = crossLinks[p.id]; if (!xl) return '';
-  const fam = esc(xl.other.family || xl.other.book || 'outra família');
+  const fam = esc((xl.other.family || xl.other.book || '').replace(/^fam[ií]lia\s+/i, '') || 'do outro livro'); // "Família Lopes" já vem escrito assim em alguns livros
   if (xl.status === 'pending') return `<p class="hint">Pedido de ligação enviado para o livro da família ${fam}: aguardando confirmação do administrador de lá.</p>`;
   const ver = xl.level >= 1 ? `<div class="actions small"><button type="button" data-xlfam="${esc(p.id)}">Ver a família no outro livro</button></div>`
     : me?.role === 'admin' ? `<p class="hint">Os nomes da outra família ainda estão fechados. ${xl.myLevel >= 1 ? 'Falta o administrador de lá abrir.' : 'Abra o seu lado em <b>Administrar</b>, Ligações entre livros.'}</p>` : '';
