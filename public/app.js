@@ -1232,8 +1232,15 @@ async function loadReports() {
   const d = await api('/api/admin/reports'); const open = d.reports.filter(r => r.status === 'open');
   $('#repCount').textContent = open.length ? `(${open.length} abertas)` : '';
   const K = { person: 'a ficha', note: 'uma informação', file: 'uma foto ou documento', media: 'um link' };
-  $('#repList').innerHTML = d.reports.length ? d.reports.map(r => `<div class="alert"><p><b>${esc(r.byName || 'conta removida')}</b> denunciou ${K[r.kind]}${r.personId && P(r.personId) ? ` de <button type="button" class="link" data-go="${esc(r.personId)}">${esc(P(r.personId).name)}</button>` : ''} <span class="note">${esc(fmtDate(r.createdAt))}${r.status === 'closed' ? ' · resolvida' : ''}</span></p><p>"${esc(r.reason)}"</p>${r.status === 'open' ? `<div class="actions small"><button type="button" data-repclose="${r.id}">Marcar como resolvida</button></div>` : ''}</div>`).join('') : '<p class="none">Nenhuma denúncia.</p>';
+  const quem = r => `<b>${esc(r.byName || 'conta removida')}</b> denunciou ${K[r.kind]}${r.personId && P(r.personId) ? ` de ${esc(P(r.personId).name)}` : ''}`;
+  $('#repList').innerHTML = d.reports.length ? d.reports.map(r => r.status === 'open'
+    ? `<div class="alert"><p><b>${esc(r.byName || 'conta removida')}</b> denunciou ${K[r.kind]}${r.personId && P(r.personId) ? ` de <button type="button" class="link" data-go="${esc(r.personId)}">${esc(P(r.personId).name)}</button>` : ''} <span class="note">${esc(fmtDate(r.createdAt))}</span></p><p>"${esc(r.reason)}"</p><div class="actions small"><button type="button" data-repclose="${r.id}">Marcar como resolvida</button></div></div>`
+    : minimizado(`${quem(r)} <span class="note">${esc(fmtDate(r.createdAt))} · resolvida</span>`, `<p>"${esc(r.reason)}"</p>${r.personId && P(r.personId) ? `<p><button type="button" class="link" data-go="${esc(r.personId)}">Abrir a ficha de ${esc(P(r.personId).name)}</button></p>` : ''}`)).join('') : '<p class="none">Nenhuma denúncia.</p>';
 }
+/* Item já resolvido (pedido atendido, denúncia resolvida, gravação já passada): aparece minimizado numa linha só,
+   para não ocupar a janela (pedido do Leo, 22/12/2026). Tocar abre; "Minimizar" fecha de novo. */
+const minimizado = (resumo, corpo) => `<details class="feito"><summary><span class="fres">${resumo}</span><span class="fver">ver</span></summary><div class="fcorpo">${corpo}<div class="actions small"><button type="button" class="link" data-minimizar>Minimizar</button></div></div></details>`;
+document.addEventListener('click', e => { const b = e.target.closest('[data-minimizar]'); if (b) { const d = b.closest('details.feito'); d.open = false; d.querySelector('summary').focus(); } });
 // Aprovar um pedido de livro: o site cria o livro com código e manda o e-mail para a pessoa.
 const approveBox = (id, name) => `<div class="cmdbox"><button type="button" class="primary" data-bookapprove="${id}">Aprovar e criar o livro</button><p class="note">Cria o livro da ${esc(name || 'família')} com um código curto e manda para a pessoa o endereço e a chave de instalação. Nada é misturado com o seu livro.</p></div>`;
 const bookDone = r => `<div class="cmdbox"><p><b>Livro criado:</b> código <b>${esc(r.code)}</b> · <a href="${esc(r.url)}" target="_blank">${esc(r.url)}</a></p>${r.setupUrl ? `<p class="note">${r.mailed ? 'O e-mail com o endereço e a chave de instalação já foi para a pessoa.' : 'O e-mail não está configurado: mande você mesmo este link para a pessoa.'} Link de instalação (só para ela): <code>${esc(r.setupUrl)}</code></p><button type="button" data-copyurl="${esc(r.setupUrl)}">Copiar link de instalação</button>` : ''}</div>`;
@@ -1246,11 +1253,13 @@ async function loadBookRequests() {
   const d = await api('/api/admin/book-requests');
   const pend = d.requests.filter(r => r.status === 'pending');
   $('#bookCount').textContent = pend.length ? `(${pend.length} aguardando)` : '';
-  $('#bookList').innerHTML = d.requests.length ? d.requests.map(r => `<div class="alert"><p><b>${esc(r.family || '')}</b> <span class="note">${esc(fmtDate(r.createdAt))}${r.status === 'done' ? ' · atendido' : ''}</span></p>
-    <p>${esc(r.name)} · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>${r.place ? ' · ' + esc(r.place) : ''}</p>${r.relatives ? `<p class="note">Parentes que já usam: ${esc(r.relatives)}</p>` : ''}${r.message ? `<p class="note">${esc(r.message)}</p>` : ''}
+  const pedido = r => `<p>${esc(r.name)} · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>${r.place ? ' · ' + esc(r.place) : ''}</p>${r.relatives ? `<p class="note">Parentes que já usam: ${esc(r.relatives)}</p>` : ''}${r.message ? `<p class="note">${esc(r.message)}</p>` : ''}
     ${r.maybeSame && r.maybeSame.length ? `<div class="hint"><b>Pode ser a mesma família:</b><ul>${r.maybeSame.map(m => `<li>${esc(m.label)}${m.strong ? ' <span class="tag">mesmo sobrenome e cidade</span>' : ' <span class="note">(mesmo sobrenome, cidade não informada)</span>'}</li>`).join('')}</ul>Antes de criar outro livro, pergunte se a pessoa não quer entrar no que já existe.</div>` : ''}
     ${r.bookCode ? bookDone({ code: r.bookCode, url: r.bookUrl }) : r.status === 'pending' ? approveBox(r.id, r.family) : ''}
-    <div class="actions small">${r.status === 'pending' ? `<button type="button" data-bookreq="${r.id}" data-act2="done">Marcar como atendido</button>` : `<button type="button" class="link" data-bookreq="${r.id}" data-act2="reopen">reabrir</button>`}<button type="button" class="link danger" data-bookreq="${r.id}" data-act2="delete">apagar</button></div></div>`).join('') : '<p class="none">Nenhum pedido ainda. Divulgue o endereço /comecar.</p>';
+    <div class="actions small">${r.status === 'pending' ? `<button type="button" data-bookreq="${r.id}" data-act2="done">Marcar como atendido</button>` : `<button type="button" class="link" data-bookreq="${r.id}" data-act2="reopen">reabrir</button>`}<button type="button" class="link danger" data-bookreq="${r.id}" data-act2="delete">apagar</button></div>`;
+  $('#bookList').innerHTML = d.requests.length ? d.requests.map(r => r.status === 'pending'
+    ? `<div class="alert"><p><b>${esc(r.family || '')}</b> <span class="note">${esc(fmtDate(r.createdAt))}</span></p>${pedido(r)}</div>`
+    : minimizado(`<b>${esc(r.family || '')}</b> <span class="note">${esc(fmtDate(r.createdAt))} · atendido${r.bookCode ? ' · livro ' + esc(r.bookCode) : ''}</span>`, pedido(r))).join('') : '<p class="none">Nenhum pedido ainda. Divulgue o endereço /comecar.</p>';
   $('#codeBooks').innerHTML = d.codeBooks && d.codeBooks.length ? `<p class="note"><b>Livros criados (${d.codeBooks.length}):</b></p><ul class="notes">${d.codeBooks.map(b => `<li><b>${esc(b.code)}</b> · ${esc(b.family)}${b.place ? ' · ' + esc(b.place) : ''} · <a href="${esc(b.url)}" target="_blank">abrir</a><small>${esc(b.email)} · ${esc(fmtDate(b.createdAt))}</small></li>`).join('')}</ul>` : '';
 }
 async function loadCrossLinks() {
@@ -1941,10 +1950,14 @@ async function loadAudios() {
   const { audios } = await api('/api/admin/audios'), fresh = audios.filter(a => !a.done);
   $('#audCount').textContent = fresh.length ? `(${fresh.length} nova${fresh.length > 1 ? 's' : ''})` : '';
   const opts = sel => '<option value="">De quem é a ficha?</option>' + Object.values(people).sort(byName).map(q => `<option value="${esc(q.id)}"${q.id === sel ? ' selected' : ''}>${esc(q.name)}</option>`).join('');
-  $('#audList').innerHTML = audios.length ? `<table class="tbl"><tbody>${audios.map(a => `<tr${a.done ? ' class="muted"' : ''}><td><b>${esc(a.byName)}</b> · ${esc(fmtDate(a.createdAt))}${a.seconds ? ' · ' + esc(mmss(a.seconds)) : ''}${P(a.personId) ? `<br><span class="note">sobre</span> <button type="button" class="link" data-go="${esc(a.personId)}">${esc(P(a.personId).name)}</button>` : ''}<br><audio controls preload="none" src="${BASE}/api/admin/audios/${a.id}"></audio></td>
+  const linha = a => `<tr><td><b>${esc(a.byName)}</b> · ${esc(fmtDate(a.createdAt))}${a.seconds ? ' · ' + esc(mmss(a.seconds)) : ''}${P(a.personId) ? `<br><span class="note">sobre</span> <button type="button" class="link" data-go="${esc(a.personId)}">${esc(P(a.personId).name)}</button>` : ''}<br><audio controls preload="none" src="${BASE}/api/admin/audios/${a.id}"></audio></td>
     <td><a class="btn small" href="${BASE}/api/admin/audios/${a.id}?download=1">Baixar</a>
     ${a.fileId ? '<p class="note">já está na ficha</p>' : `<div class="actions small"><select id="audp-${a.id}" data-audp="${a.id}" aria-label="De quem é a ficha">${opts(a.personId)}</select><button type="button" class="small" data-audficha="${a.id}">Guardar na ficha</button></div>`}
-    <button type="button" class="link" data-auddone="${a.id}" data-to="${a.done ? 0 : 1}">${a.done ? 'voltar para as novas' : 'já passei para a árvore'}</button></td></tr>`).join('')}</tbody></table>` : '<p class="none">Nenhuma gravação ainda.</p>';
+    <button type="button" class="link" data-auddone="${a.id}" data-to="${a.done ? 0 : 1}">${a.done ? 'voltar para as novas' : 'já passei para a árvore'}</button></td></tr>`;
+  // Gravação já passada para a árvore: minimizada numa linha (tocar abre).
+  $('#audList').innerHTML = audios.length ? `<table class="tbl"><tbody>${audios.map(a => a.done
+    ? `<tr><td colspan="2">${minimizado(`<b>${esc(a.byName)}</b> <span class="note">${esc(fmtDate(a.createdAt))}${P(a.personId) ? ' · sobre ' + esc(P(a.personId).name) : ''} · já passada</span>`, `<table class="tbl"><tbody>${linha(a)}</tbody></table>`)}</td></tr>`
+    : linha(a)).join('')}</tbody></table>` : '<p class="none">Nenhuma gravação ainda.</p>';
 }
 $('#audList').addEventListener('click', async e => {
   const d = e.target.closest('[data-auddone]'), f = e.target.closest('[data-audficha]');

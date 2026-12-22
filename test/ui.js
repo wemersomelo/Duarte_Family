@@ -214,6 +214,13 @@ async function setupData() {
   await page.evaluate(() => { document.querySelectorAll('#adlg details.asec').forEach(d => { d.open = d.dataset.sec === 'relatos'; }); document.querySelector('#adlg').scrollTop = 0; });
   await page.locator('#audList [data-auddone]').click();
   await page.waitForFunction(() => document.querySelector('#audCount').textContent === '');
+  // Já passada: fica minimizada numa linha; tocar abre e "Minimizar" fecha de novo (pedido do Leo).
+  await page.waitForSelector('#audList details.feito:not([open])');
+  assert.ok(await page.locator('#audList details.feito audio').isHidden(), 'gravação já passada aparece minimizada');
+  await page.locator('#audList details.feito > summary').click();
+  assert.ok(await page.locator('#audList details.feito audio').isVisible(), 'tocar abre');
+  await page.locator('#audList [data-minimizar]').click();
+  assert.ok(await page.locator('#audList details.feito audio').isHidden(), 'Minimizar fecha de novo');
   // Pesquisa genealógica: o avô não tem pai nem mãe; abre as fontes e marca uma como encontrada.
   await page.locator('.asec[data-sec="pesquisa"] summary').click();
   await page.locator(`#pesqList [data-pesqopen="${ids.avo}"]`).click();
