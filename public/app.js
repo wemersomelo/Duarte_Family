@@ -92,7 +92,55 @@ async function api(path, opts = {}) {
   const r = await fetch(path, o);
   let data = {}; try { data = await r.json(); } catch {}
   if (!r.ok) { const e = new Error(data.error || 'Algo deu errado.'); e.status = r.status; e.code = data.code; throw e; }
+  const metodo = (o.method || 'GET').toUpperCase();
+  if (metodo !== 'GET' && !opts.quieto) avisoPadrao(metodo, path);
   return data;
+}
+
+/* ---------- aviso rápido (toast) ----------
+   Pedido do Leo (dez/2026): quando alguém ativa uma função, aparece um aviso curto embaixo da tela,
+   para a pessoa ver que deu certo. Toda gravação que dá certo mostra um aviso padrão (avisoPadrao);
+   onde há um texto melhor, o código chama toast() logo depois, e o texto novo toma o lugar. */
+let toastTimer = 0;
+function toast(msg, ms = 3500) {
+  const t = document.getElementById('toast'); if (!t || !msg) return;
+  t.textContent = msg; t.hidden = false; t.classList.remove('sai'); void t.offsetWidth; t.classList.add('entra');
+  // Por cima de uma janela aberta, o aviso vai junto para dentro dela (senão ficaria escondido atrás).
+  const lugar = () => { const d = [...document.querySelectorAll('dialog[open]')].pop(); const alvo = d || document.body; if (t.parentElement !== alvo) alvo.appendChild(t); };
+  lugar(); setTimeout(lugar, 0);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.classList.remove('entra'); t.classList.add('sai'); toastTimer = setTimeout(() => { t.hidden = true; }, 300); }, ms);
+}
+// Pedidos que não são "ativar uma função" (entrar, sair, marcar avisos como lidos...) não mostram aviso.
+// Janela fechou com o aviso dentro: o aviso volta para a página e continua à vista.
+document.addEventListener('close', e => { const t = document.getElementById('toast'); if (t && e.target.contains(t)) document.body.appendChild(t); }, true);
+const SEM_AVISO = /\/api\/(login|logout|setup|forgot|notifications\/read|me\/accept-terms|me\/delete|invite|reset)/;
+function avisoPadrao(metodo, path) {
+  if (SEM_AVISO.test(path)) return;
+  const p = path.replace(BASE, '');
+  const msg =
+    /\/notes$/.test(p) ? 'Pronto! Ficou guardado na ficha.' :
+    /\/links$/.test(p) ? 'Pronto! Vídeo ou link guardado.' :
+    /\/files$/.test(p) ? 'Pronto! Enviado.' :
+    /\/versions$/.test(p) ? 'Pronto! Versão guardada.' :
+    /\/versions\/[^/]+\/use$/.test(p) ? 'Pronto! Esta versão agora está na ficha.' :
+    /\/photo$/.test(p) ? 'Pronto! Foto principal trocada.' :
+    /\/(private|public-settings)$/.test(p) ? 'Pronto! Mudou quem pode ver.' :
+    /^\/api\/people$/.test(p) && metodo === 'POST' ? 'Pronto! Pessoa adicionada.' :
+    /^\/api\/people\/[^/]+$/.test(p) && metodo === 'PUT' ? 'Pronto! Ficha salva.' :
+    /\/me\/person$/.test(p) ? 'Pronto! Feito.' :
+    /\/password$/.test(p) ? 'Pronto! Senha trocada.' :
+    /\/reports$/.test(p) ? 'Denúncia enviada. Obrigado.' :
+    /\/audios$/.test(p) ? 'Pronto! Gravação enviada.' :
+    /\/admin\/merge$/.test(p) ? 'Pronto! Fichas juntadas.' :
+    /\/admin\/audios\/[^/]+\/ficha$/.test(p) ? 'Pronto! Áudio guardado na ficha.' :
+    /\/admin\/relatos\/run$/.test(p) ? 'Pronto! Relato passado para a árvore.' :
+    /\/cozinha$/.test(p) ? 'Pronto! Guardado na Cozinha e ditados.' :
+    /\/fotos-sem-nome$/.test(p) ? 'Pronto! Foto enviada.' :
+    /\/fotos-sem-nome\/[^/]+\/respostas$/.test(p) ? 'Obrigado! Resposta enviada.' :
+    /\/fotos-sem-nome\/[^/]+\/ligar$/.test(p) ? 'Pronto! Foto posta na ficha.' :
+    metodo === 'DELETE' ? 'Pronto! Removido.' :
+    'Pronto! Feito.';
+  toast(msg);
 }
 
 /* ---------- entrar / convite / instalação ---------- */
@@ -1069,7 +1117,7 @@ fform.addEventListener('submit', async e => {
   e.preventDefault();
   const fd = new FormData(fform); fd.set('doc', fform.elements.doc.checked ? '1' : '0');
   $('#fSave').disabled = true; $('#fErr').textContent = 'Enviando…';
-  try { await api(`/api/people/${encodeURIComponent(filePerson)}/files`, { method: 'POST', body: fd }); fdlg.close(); await load(); $('#status').textContent = fd.get('doc') === '1' ? 'Documento enviado ao administrador. Por segurança, só ele tem acesso à imagem; os dados do documento entram na ficha.' : 'Foto enviada.'; }
+  try { await api(`/api/people/${encodeURIComponent(filePerson)}/files`, { method: 'POST', body: fd }); fdlg.close(); await load(); $('#status').textContent = fd.get('doc') === '1' ? 'Documento enviado ao administrador. Por segurança, só ele tem acesso à imagem; os dados do documento entram na ficha.' : 'Foto enviada.'; toast(fd.get('doc') === '1' ? 'Pronto! Documento enviado ao administrador.' : 'Pronto! Foto enviada.'); }
   catch (err) { $('#fErr').textContent = err.message; }
   finally { $('#fSave').disabled = false; }
 });
@@ -1097,7 +1145,7 @@ $('#termsdlg').addEventListener('cancel', e => e.preventDefault()); // não fech
 let repTarget = null;
 $('#repform').addEventListener('submit', async e => {
   e.preventDefault();
-  try { await api('/api/reports', { method: 'POST', body: { ...repTarget, reason: e.target.elements.reason.value } }); $('#repdlg').close(); $('#status').textContent = 'Denúncia enviada ao administrador. Obrigado.'; }
+  try { await api('/api/reports', { method: 'POST', body: { ...repTarget, reason: e.target.elements.reason.value } }); $('#repdlg').close(); $('#status').textContent = 'Denúncia enviada ao administrador. Obrigado.'; toast('Denúncia enviada. Obrigado.'); }
   catch (err) { $('#repErr').textContent = err.message; }
 });
 
@@ -1116,13 +1164,13 @@ $('#notifBtn').addEventListener('click', async () => {
 $('#avList').addEventListener('click', e => { const cu = e.target.closest('[data-copyurl]'); if (cu) copy(cu.dataset.copyurl, cu); const ab = e.target.closest('[data-bookapprove]'); if (ab) approveBook(ab); });
 $('#avMail').addEventListener('change', e => api('/api/me/email-updates', { method: 'PUT', body: { on: e.target.checked } }).catch(err => alertStatus(err)));
 
-document.addEventListener('click', e => { if (e.target.closest('[data-themebtn]')) window.cycleTheme(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-themebtn]'); if (b) { window.cycleTheme(); toast(b.textContent.replace('Tema: auto', 'Tema: automático (como o aparelho)')); } });
 
 /* ---------- senha ---------- */
 $('#pwBtn').addEventListener('click', () => { $('#pform').reset(); $('#pErr').textContent = ''; $('#pdlg').showModal(); });
 $('#pform').addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
-  try { await api('/api/password', { method: 'POST', body: { current: f.elements.current.value, password: f.elements.password.value } }); $('#pdlg').close(); $('#status').textContent = 'Senha alterada.'; }
+  try { await api('/api/password', { method: 'POST', body: { current: f.elements.current.value, password: f.elements.password.value } }); $('#pdlg').close(); $('#status').textContent = 'Senha alterada.'; toast('Pronto! Senha trocada.'); }
   catch (err) { $('#pErr').textContent = err.message; }
 });
 $('#delform').addEventListener('submit', async e => {
@@ -1309,6 +1357,19 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { const t = document.querySelector('[data-drop][aria-expanded="true"]'); if (t) { fecharDrops(); t.focus(); } } });
 
+/* ---------- Fechar sempre à vista nas janelas ----------
+   Pedido do Leo (dez/2026): a pessoa não precisa rolar para achar como fechar. Em cada janela,
+   a linha de cima com "Fechar" fica presa no alto; onde o Fechar/Cancelar fica embaixo, a linha
+   de baixo fica presa no pé da janela. */
+document.querySelectorAll('dialog').forEach(d => {
+  const linhas = [...d.querySelectorAll('.closeDlg')].map(b => b.closest('.actions, .vhead')).filter(Boolean);
+  if (!linhas.length) return;
+  const primeiraLinha = d.querySelector('.actions, .vhead'), campo = d.querySelector('input:not([type=hidden]), select, textarea, ul, .docs');
+  const noAlto = primeiraLinha && linhas.includes(primeiraLinha) && (!campo || (primeiraLinha.compareDocumentPosition(campo) & Node.DOCUMENT_POSITION_FOLLOWING));
+  if (noAlto) primeiraLinha.classList.add('dlghead');
+  else { const baixo = linhas.pop(); if (!baixo.closest('.savebar')) baixo.classList.add('dlgfoot'); }
+});
+
 /* ---------- menu do topo ----------
    Tudo o que não é procurar ou adicionar fica num menu só, em grupos (A família, Ler e aprender,
    Sua conta). O botão Menu ganha um número quando há avisos novos ou pedidos para o administrador. */
@@ -1320,7 +1381,7 @@ function menuSinal() {
 }
 function abrirMenu(abrir) {
   $('#menuPainel').hidden = !abrir; $('#menuBtn').setAttribute('aria-expanded', String(abrir));
-  if (abrir) $('#menuPainel button:not([hidden])')?.focus();
+  if (abrir) $('#menuPainel .mgrupo:not([hidden]) button:not([hidden])')?.focus();
 }
 $('#menuBtn').addEventListener('click', () => abrirMenu($('#menuPainel').hidden));
 // Tocar numa opção fecha o menu (o Tema fica aberto, para ver a troca e tocar de novo).
@@ -1968,6 +2029,7 @@ pgform.addEventListener('submit', async e => {
     const partes = [r.preenchido.length && 'Entrou na ficha: ' + r.preenchido.join(', ') + '.', r.versao.length && 'Ficou guardado como outra versão: ' + r.versao.join(', ') + '.', r.aprovar.length && 'O administrador vai conferir: ' + r.aprovar.join(' e ') + '.'].filter(Boolean);
     await load(); await loadPergunta();
     $('#status').textContent = 'Obrigado! ' + (partes.join(' ') || 'Sua resposta ficou na ficha.');
+    toast('Obrigado! Sua resposta foi enviada.');
   } catch (err) { $('#pgErr').textContent = err.message || 'Não deu certo. Tente de novo.'; }
 });
 $('#pgVoice').addEventListener('click', () => pergunta && openVoice(pergunta.personId, 'Pergunta da semana: ' + pergunta.pergunta));

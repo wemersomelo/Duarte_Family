@@ -204,6 +204,14 @@ async function setupData() {
   assert.ok(await page.locator('.asec[data-sec="relatos"]').evaluate(d => d.open), 'a seção abre sozinha quando chega gravação');
   await page.locator('#audList [data-audficha]').click();
   await page.waitForSelector('#audList >> text=já está na ficha');
+  // Gravou algo: aparece o aviso rápido, dentro da janela aberta (senão ficaria atrás dela).
+  await page.waitForSelector('#adlg #toast.entra');
+  assert.match(await page.locator('#toast').textContent(), /Pronto/);
+  // Fechar sempre à vista: rolando Administrar até o fim, o Fechar continua na tela.
+  await page.evaluate(() => document.querySelectorAll('#adlg details.asec').forEach(d => { d.open = true; }));
+  await page.evaluate(() => { const d = document.querySelector('#adlg'); d.scrollTop = d.scrollHeight; });
+  assert.ok(await page.evaluate(() => { const b = document.querySelector('#adlg .closeDlg'), r = b.getBoundingClientRect(), d = document.querySelector('#adlg').getBoundingClientRect(); return d.bottom - d.top < document.querySelector('#adlg').scrollHeight && r.top >= d.top - 1 && r.bottom <= d.bottom + 1; }), 'Fechar de Administrar à vista depois de rolar');
+  await page.evaluate(() => { document.querySelectorAll('#adlg details.asec').forEach(d => { d.open = d.dataset.sec === 'relatos'; }); document.querySelector('#adlg').scrollTop = 0; });
   await page.locator('#audList [data-auddone]').click();
   await page.waitForFunction(() => document.querySelector('#audCount').textContent === '');
   // Pesquisa genealógica: o avô não tem pai nem mãe; abre as fontes e marca uma como encontrada.
@@ -290,10 +298,20 @@ async function setupData() {
     assert.deepEqual(grupos, ['A família', 'Ler e aprender', 'Sua conta'], 'grupos do menu');
     const dentro = await page.evaluate(() => [...document.querySelectorAll('#menuPainel button:not([hidden])')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44; }));
     assert.ok(dentro, `opções do menu inteiras e fáceis de tocar (${w}px)`);
+    // Fechar sempre à vista (pedido do Leo): mesmo rolando o menu até o fim, o botão continua na tela.
+    await page.evaluate(() => { const m = document.querySelector('#menuPainel'); m.scrollTop = m.scrollHeight; });
+    assert.ok(await page.evaluate(() => { const r = document.querySelector('#menuFechar').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height >= 44; }), `Fechar do menu à vista depois de rolar (${w}px)`);
     // Esc fecha e devolve o foco ao botão.
     await page.keyboard.press('Escape');
     assert.ok(await page.locator('#menuPainel').isHidden(), 'Esc fecha o menu');
   }
+  // Telefone baixinho: o menu não passa da tela e o Fechar fecha.
+  await page.setViewportSize({ width: 360, height: 480 });
+  await page.locator('#menuBtn').click();
+  assert.ok(await page.evaluate(() => document.querySelector('#menuPainel').getBoundingClientRect().bottom <= innerHeight), 'menu cabe na altura da tela');
+  await page.evaluate(() => { const m = document.querySelector('#menuPainel'); m.scrollTop = m.scrollHeight; });
+  await page.locator('#menuFechar').click();
+  assert.ok(await page.locator('#menuPainel').isHidden(), 'Fechar fecha o menu');
   // Tocar fora fecha; tocar no Tema troca o tema sem fechar; outra opção fecha o menu.
   await page.setViewportSize({ width: 1280, height: vp.height });
   await page.locator('#menuBtn').click();
