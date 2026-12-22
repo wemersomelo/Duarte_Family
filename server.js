@@ -617,7 +617,7 @@ app.post('/api/invites/:token', (req, res) => {
 
 // ---------- termos de uso e política de privacidade ----------
 // Mudou o texto de forma importante? Suba a versão: todo mundo terá de aceitar de novo.
-const TERMS_VERSION = '2026-12-22';
+const TERMS_VERSION = '2026-12-22.2';
 // Responsável pelos dados. O e-mail de contato é próprio para isso: nunca cai no e-mail que envia os avisos (SMTP_USER).
 const LEGAL_EMAIL_DEFAULT = 'arvorefamiliaduarte@gmail.com';
 const legal = () => ({ name: process.env.LEGAL_NAME || 'Wemerson Duarte Melo', email: process.env.LEGAL_EMAIL || LEGAL_EMAIL_DEFAULT, address: process.env.LEGAL_ADDRESS || 'Copenhague, Dinamarca' });
@@ -858,7 +858,7 @@ app.get('/api/tree', needUserOrGuest, async (req, res) => {
   let crossLinks = {};
   try { await conferirFusoes(); const r = await callHub('GET', '/_hub/cross-link/book?code=' + encodeURIComponent(BOOK_CODE)); if (r.status === 200) crossLinks = r.body.links || {}; } catch { /* hub indisponível agora */ }
   const cozinha = db.prepare('SELECT id,kind,title,person_id personId FROM cozinha ORDER BY title').all().filter(c => !c.personId || !hiddenIds.has(c.personId));
-  res.json({ people, notes: notes.filter(visible), files, media: media.filter(visible), versions: versions.filter(visible), cozinha, users, relatoLinks, crossLinks, me: req.user });
+  res.json({ people, notes: notes.filter(visible), files, media: media.filter(visible), versions: versions.filter(visible), cozinha, users, relatoLinks, crossLinks, me: { ...req.user, soma: !!req.user.personId && (db.prepare('SELECT soma_ficha s FROM users WHERE id=?').get(req.user.id) || {}).s === req.user.personId } });
 });
 
 // Cada conta pode dizer quem ela é na árvore.
@@ -946,7 +946,7 @@ app.put('/api/me/person', needUser, (req, res) => {
   let undone = 0;
   if (!pid && prev) undone = revertSelfChanges(req.user.id, prev);
   // Quem se identifica já administra a própria ficha; o administrador recebe um aviso.
-  db.prepare('UPDATE users SET person_id=?, person_ok=? WHERE id=?').run(pid, pid ? 1 : 0, req.user.id);
+  db.prepare("UPDATE users SET person_id=?, person_ok=?, soma_ficha='' WHERE id=?").run(pid, pid ? 1 : 0, req.user.id);
   if (pid) {
     log(req, 'se identificou na árvore', pid);
     const nm = db.prepare('SELECT name FROM people WHERE id=?').get(pid).name;
@@ -1709,7 +1709,7 @@ app.put('/api/admin/users/:id', needAdmin, (req, res) => {
   const id = Number(req.params.id);
   if (typeof req.body.personId === 'string') {
     if (req.body.personId && !exists(req.body.personId)) return res.status(404).json({ error: 'Pessoa não encontrada.' });
-    db.prepare('UPDATE users SET person_id=?, person_ok=? WHERE id=?').run(req.body.personId, req.body.personId ? 1 : 0, id);
+    db.prepare("UPDATE users SET soma_ficha=CASE WHEN person_id=? THEN soma_ficha ELSE '' END, person_id=?, person_ok=? WHERE id=?").run(req.body.personId, req.body.personId, req.body.personId ? 1 : 0, id);
     if (req.body.personId) db.prepare("INSERT INTO activity(user_id,action,target,detail,at) VALUES(?,'ligado à ficha',?,?,?)").run(id, req.body.personId, JSON.stringify({ por: 'administrador', admin: req.user.id }), now());
     if (req.body.role === undefined && req.body.active === undefined) return res.json({ ok: true });
   }
@@ -2205,7 +2205,7 @@ app.post('/api/admin/merge', needAdmin, async (req, res) => {
     db.prepare('DELETE FROM research_leads WHERE person_id=?').run(gone.id);
     db.prepare('DELETE FROM research_checks WHERE person_id=?').run(gone.id);
     const al = norm(gone.name); if (al && al !== norm(keep.name)) db.prepare('INSERT OR REPLACE INTO person_aliases(alias,person_id,created_at) VALUES(?,?,?)').run(al, keep.id, now());
-    if (!db.prepare('SELECT 1 FROM users WHERE person_id=?').get(keep.id)) db.prepare('UPDATE users SET person_id=? WHERE person_id=?').run(keep.id, gone.id); else db.prepare("UPDATE users SET person_id='' WHERE person_id=?").run(gone.id);
+    if (!db.prepare('SELECT 1 FROM users WHERE person_id=?').get(keep.id)) db.prepare("UPDATE users SET soma_ficha=CASE WHEN soma_ficha='' THEN '' ELSE ? END, person_id=? WHERE person_id=?").run(keep.id, keep.id, gone.id); else db.prepare("UPDATE users SET person_id='' WHERE person_id=?").run(gone.id);
     db.prepare('DELETE FROM not_duplicates WHERE a=? OR b=?').run(gone.id, gone.id);
     db.prepare('DELETE FROM people WHERE id=?').run(gone.id);
   })();
@@ -2252,11 +2252,22 @@ function paraOutroLivro(p) {
   if (vivo) return { name: p.name, given: p.given || '', birth: '', birthPlace: '', death: '', deathPlace: '', living: true, photoUrl: foto };
   return { name: p.name, given: p.given || '', birth: p.birth || '', birthPlace: p.birth_place || '', death: p.death || '', deathPlace: p.death_place || '', photoUrl: foto };
 }
+// Pessoa viva: só ela mesma, pela própria conta neste livro, deixa somar as datas, os lugares e os apelidos dela nos
+// livros ligados. Histórias e fotos de pessoa viva não vão. Ocultar os dados vale mais do que este sim.
+const vivaDeixou = p => !p.private && !isMinor(personOut(p)) && !!db.prepare('SELECT 1 FROM users WHERE active=1 AND person_id=? AND soma_ficha=?').get(p.id, p.id);
+app.put('/api/me/soma', needUser, (req, res) => {
+  const pid = req.user.personId, on = req.body.on === true;
+  if (!pid || !exists(pid)) return res.status(400).json({ error: 'Diga primeiro qual é a sua ficha, em "Esta pessoa sou eu".' });
+  db.prepare('UPDATE users SET soma_ficha=? WHERE id=?').run(on ? pid : '', req.user.id);
+  log(req, on ? 'deixou somar a própria ficha nos livros ligados' : 'deixou de somar a própria ficha nos livros ligados', pid);
+  res.json({ ok: true, on });
+});
 // O que o outro livro vê desta pessoa, pelo socket interno: só o básico, nunca documentos ou notas.
 app.get('/api/_internal/person/:id/public-summary', needHubSecret, (req, res) => {
   const p = db.prepare('SELECT * FROM people WHERE id=?').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Não encontrada.' });
-  res.json({ ...paraOutroLivro(p), ...fichaParaOutroLivro(p, req.query.ficha === '1'), ascendPublic: !!p.ascend_public });
+  const viva = !isDeceased(personOut(p)) && vivaDeixou(p) ? { birth: p.birth || '', birthPlace: p.birth_place || '', nick: p.nick || '', nicks: p.nicks || '' } : {};
+  res.json({ ...paraOutroLivro(p), ...viva, ...fichaParaOutroLivro(p, req.query.ficha === '1'), ascendPublic: !!p.ascend_public });
 });
 // O que se soma na ficha da pessoa em comum, no outro livro. Só de quem já faleceu. Apelidos e sexo sempre;
 // histórias, informações, lembranças e fotos só com "tudo" (os dois administradores ligaram). Nunca documentos,
@@ -2353,10 +2364,11 @@ app.post('/api/_internal/cross-link/incoming', needHubSecret, (req, res) => {
 });
 // O outro livro decidiu (confirmou ou recusou) o pedido que este livro fez.
 app.post('/api/_internal/cross-link/decided', needHubSecret, (req, res) => {
-  const { status, family } = req.body;
-  const text = status === 'confirmed' ? `A família ${semFamilia(family) || 'do outro livro'} confirmou: é a mesma pessoa.` : `A família ${semFamilia(family) || 'do outro livro'} disse que não é a mesma pessoa.`;
+  const { status, family, junto, person } = req.body;
+  const text = status === 'confirmed' ? `A família ${semFamilia(family) || 'do outro livro'} confirmou: é a mesma pessoa. ${junto ? 'Os dois livros já estão ligados.' : 'Falta só a sua autorização: em Administrar, Ligações entre livros, toque em Escolher o que passa.'}` : `A família ${semFamilia(family) || 'do outro livro'} disse que não é a mesma pessoa.`;
   const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
   for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) ins.run(a.id, null, text, null, now());
+  if (status === 'confirmed') avisarVivo(person, family);
   res.json({ ok: true });
 });
 // Pedir uma ligação: quem acha que uma pessoa da própria árvore é a mesma de outro livro.
@@ -2370,9 +2382,11 @@ app.post('/api/cross-link/request', needWriter, async (req, res) => {
   if (!guessName) return res.status(400).json({ error: 'Escreva o nome dela no outro livro.' });
   // De pessoa viva só vai o nome (termos 2.6); do falecido, datas e lugares ajudam o outro lado a reconhecer.
   const fromPerson = { id: p.id, ...paraOutroLivro(p) };
-  // Pedido feito pelo administrador já abre os nomes deste lado; feito por outro membro, o administrador abre depois.
-  const level = req.user.role === 'admin' ? 1 : 0;
-  const r = await callHub('POST', '/_hub/cross-link/request', { fromBook: BOOK_CODE, fromFamily: familyName(), fromPerson, toBook, guessName, level, requestedBy: req.user.name }).catch(() => ({ status: 503 }));
+  // Uma autorização só (Leo, 22/12/2026): o pedido do administrador já vale como o sim deste lado, e o sim do outro
+  // livro junta tudo. Pedido de outro membro não abre o livro: o administrador daqui ainda dá o sim dele.
+  // Sem "tudo" (página aberta desde antes desta mudança, com o texto antigo) abre só os nomes, como era.
+  const admin = req.user.role === 'admin', tudo = admin && req.body.tudo === true, level = tudo ? 2 : admin ? 1 : 0;
+  const r = await callHub('POST', '/_hub/cross-link/request', { fromBook: BOOK_CODE, fromFamily: familyName(), fromPerson, toBook, guessName, tudo, level, requestedBy: req.user.name }).catch(() => ({ status: 503 }));
   if (r.status !== 200) return res.status(r.status === 404 ? 404 : 503).json({ error: r.body?.error || 'Não foi possível enviar o pedido agora. Tente de novo em alguns segundos.' });
   log(req, 'pediu ligação com outro livro', p.id, { toBook, guessName });
   res.json({ ok: true });
@@ -2407,6 +2421,19 @@ app.delete('/api/admin/cross-links/link/:id', needAdmin, async (req, res) => {
   if (r.status !== 200) return res.status(r.status === 404 ? 404 : 503).json({ error: r.body?.error || 'O livro principal não respondeu agora. Tente de novo em alguns segundos.' });
   log(req, 'desfez ligação entre livros', null, { ligacao: req.params.id }); res.json({ ok: true });
 });
+// O que o administrador marcou na janela de autorização. Sem a janela (página antiga), abre só os nomes.
+// Datas dos parentes e parentes repetidos dependem dos nomes.
+const escolhas = o => {
+  if (!o || typeof o !== 'object') return { level: 1, ficha: 0, auto: 0 };
+  const nomes = o.nomes === true;
+  return { level: nomes ? (o.datas === true ? 2 : 1) : 0, ficha: o.historias === true ? 1 : 0, auto: nomes && o.repetidos === true ? 1 : 0 };
+};
+// A pessoa em comum está viva e tem conta: ela é avisada, e só ela decide sobre as próprias datas.
+function avisarVivo(pid, familia) {
+  const p = db.prepare('SELECT * FROM people WHERE id=?').get(String(pid || '')); if (!p || isDeceased(personOut(p))) return;
+  const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
+  for (const u of db.prepare('SELECT id FROM users WHERE active=1 AND person_id=?').all(p.id)) ins.run(u.id, p.id, `A sua ficha foi ligada ao livro da família ${semFamilia(familia) || 'do outro lado'}. Lá aparece só o seu nome. Se quiser que apareçam também as suas datas, lugares e apelidos, autorize na sua ficha.`, null, now());
+}
 app.post('/api/admin/cross-links/:id/decide', needAdmin, async (req, res) => {
   const row = db.prepare("SELECT * FROM pending WHERE id=? AND kind='cross_link'").get(req.params.id);
   if (!row) return res.status(404).json({ error: 'Pedido não encontrado (talvez já resolvido).' });
@@ -2419,10 +2446,19 @@ app.post('/api/admin/cross-links/:id/decide', needAdmin, async (req, res) => {
     matchName = m.name;
   }
   db.prepare("UPDATE pending SET status='closed' WHERE id=?").run(row.id);
-  const r = await callHub('POST', `/_hub/cross-link/${data.hubId}/decide`, { status: reject ? 'rejected' : 'confirmed', toBook: BOOK_CODE, toPerson: reject ? '' : matchId }).catch(() => ({ status: 503 }));
+  const r = await callHub('POST', `/_hub/cross-link/${data.hubId}/decide`, { status: reject ? 'rejected' : 'confirmed', toBook: BOOK_CODE, toPerson: reject ? '' : matchId, ...escolhas(req.body.opcoes) }).catch(() => ({ status: 503 }));
   if (r.status !== 200) return res.status(503).json({ error: 'O livro principal não respondeu agora. Tente de novo em alguns segundos.' });
   log(req, reject ? 'recusou ligação entre livros' : 'confirmou ligação entre livros', reject ? null : matchId, { outraFamilia: data.fromFamily || data.fromBook, nome: matchName });
-  res.json({ ok: true });
+  if (!reject) avisarVivo(matchId, data.fromFamily || data.fromBook);
+  res.json({ ok: true, juntos: reject ? 0 : await juntarRepetidos().catch(() => 0) });
+});
+// O sim deste lado, de uma vez: nomes, datas, histórias e parentes repetidos. Serve para ligações de antes e para
+// pedidos feitos por quem não é administrador.
+app.post('/api/admin/cross-links/link/:id/juntar', needAdmin, async (req, res) => {
+  const r = await callHub('POST', `/_hub/cross-link/${encodeURIComponent(req.params.id)}/juntar`, { book: BOOK_CODE, ...escolhas(req.body.opcoes) }).catch(() => ({ status: 503 }));
+  if (r.status !== 200) return res.status(r.status === 404 ? 404 : 503).json({ error: r.body?.error || 'O livro principal não respondeu agora. Tente de novo em alguns segundos.' });
+  log(req, 'juntou os dois livros do lado daqui', null, { ligacao: req.params.id });
+  res.json({ ok: true, junto: r.body.junto, juntos: r.body.junto ? await juntarRepetidos().catch(() => 0) : 0 });
 });
 // ---- parentes repetidos nos dois livros ----
 // A partir de uma pessoa já ligada, acha quem está nos dois livros: mesmo nome E mesmo lugar na família (o pai dela
@@ -2449,14 +2485,40 @@ async function parentesRepetidos() {
         if (m.living || o.living || ligados.has(m.id) || (f.body.usados || []).includes(o.id) || (f.body.recusados || []).some(x => x[0] === m.id && x[1] === o.id)) continue;
         if (out.some(x => x.personId === m.id || (x.otherId === o.id && x.book === l.other.book))) continue;
         const quando = x => [x.birth, x.birthPlace].filter(Boolean).join(', ');
-        out.push({ linkId: l.baseId || l.requestId, book: l.other.book, family: l.other.family, personId: m.id, otherId: o.id, name: m.name, otherName: o.name, rel: `${PARENTESCO[g]} de ${deQuem}`, aqui: quando(m), la: quando(o) });
+        out.push({ junto: l.junto, linkId: l.baseId || l.requestId, book: l.other.book, family: l.other.family, personId: m.id, otherId: o.id, name: m.name, otherName: o.name, rel: `${PARENTESCO[g]} de ${deQuem}`, aqui: quando(m), la: quando(o) });
       }
     }
   }
   return out;
 }
+// Quando os dois lados aceitaram juntar tudo, os repetidos já falecidos se somam sem outra pergunta. Os pais de cada um
+// viram os próximos, por isso repete. Os dois administradores são avisados, e "não é a mesma pessoa" desfaz e não volta.
+async function juntarRepetidos() {
+  const nomes = [];
+  for (let volta = 0; volta < 10; volta++) {
+    const pares = (await parentesRepetidos()).filter(x => x.junto); let novos = 0;
+    for (const base of new Set(pares.map(x => x.linkId))) {
+      const meus = pares.filter(x => x.linkId === base);
+      const r = await callHub('POST', '/_hub/cross-pairs/juntar', { base, book: BOOK_CODE, pairs: meus.map(x => ({ person: x.personId, toPerson: x.otherId, name: x.name })) }).catch(() => ({ status: 503 }));
+      if (r.status === 200) { novos += r.body.names.length; nomes.push(...r.body.names); }
+    }
+    if (!novos) break;
+  }
+  if (nomes.length) {
+    const ins = db.prepare('INSERT INTO notifications(user_id,person_id,text,by_user,created_at) VALUES(?,?,?,?,?)');
+    for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()) ins.run(a.id, null, textoJuntos(nomes), null, now());
+  }
+  return nomes.length;
+}
+const textoJuntos = nomes => `${nomes.length === 1 ? 'Uma pessoa que está' : nomes.length + ' pessoas que estão'} nos dois livros ligados agora ${nomes.length === 1 ? 'soma a ficha' : 'somam as fichas'}: ${nomes.slice(0, 8).join(', ')}${nomes.length > 8 ? ' e outras' : ''}. Se alguém não for a mesma pessoa, desfaça em Administrar, Ligações entre livros.`;
+// Quem for cadastrado depois também entra: confere uma vez por dia.
+async function juntarDoDia() {
+  const dia = now().slice(0, 10); if (getSetting('repetidos_dia') === dia) return;
+  setSetting('repetidos_dia', dia); await juntarRepetidos();
+}
 app.get('/api/admin/cross-links/repetidos', needAdmin, async (req, res) => {
-  res.json({ pairs: (await parentesRepetidos()).map(({ otherId, book, ...x }) => x) });
+  const juntos = await juntarRepetidos();
+  res.json({ juntos, pairs: (await parentesRepetidos()).filter(x => !x.junto).map(({ otherId, book, junto, ...x }) => x) });
 });
 app.post('/api/admin/cross-links/repetidos', needAdmin, async (req, res) => {
   const base = Number(req.body.linkId), quer = Array.isArray(req.body.personIds) ? req.body.personIds.map(String) : [];
@@ -2526,24 +2588,26 @@ app.get('/api/cross-link/:id/ascendancy', needUser, async (req, res) => {
 // ---------- ligação entre livros: rotas só do hub (livro principal) ----------
 if (!BOOK_CODE) {
   app.post('/_hub/cross-link/request', needHubSecret, async (req, res) => {
-    const { fromBook, fromFamily, fromPerson, toBook, guessName, requestedBy, level } = req.body;
+    const { fromBook, fromFamily, fromPerson, toBook, guessName, requestedBy } = req.body, tudo = req.body.tudo === true ? 1 : 0, level = [1, 2].includes(req.body.level) ? req.body.level : 0;
     if (!fromPerson || typeof toBook !== 'string') return res.status(400).json({ error: 'Dados incompletos.' });
     if (toBook && !db.prepare("SELECT 1 FROM books WHERE code=? AND status='active'").get(toBook)) return res.status(404).json({ error: 'Livro não encontrado.' });
     const data = JSON.stringify({ guessName: guessName || '', requestedBy: requestedBy || '', fromPerson });
-    const info = db.prepare('INSERT INTO cross_links(from_book,from_person,to_book,status,data,created_at,from_level) VALUES(?,?,?,?,?,?,?)').run(String(fromBook || ''), String(fromPerson.id), String(toBook), 'pending', data, new Date().toISOString(), level === 1 ? 1 : 0);
+    const info = db.prepare('INSERT INTO cross_links(from_book,from_person,to_book,status,data,created_at,from_level,from_ficha,from_auto) VALUES(?,?,?,?,?,?,?,?,?)').run(String(fromBook || ''), String(fromPerson.id), String(toBook), 'pending', data, new Date().toISOString(), level, tudo, tudo);
     const id = info.lastInsertRowid;
     const fwd = await callBook(toBook, 'POST', '/api/_internal/cross-link/incoming', { hubId: id, fromBook: fromBook || '', fromFamily: fromFamily || bookFamilyName(fromBook || ''), fromPerson, guessName, requestedBy }).catch(() => ({ status: 503 }));
     if (fwd.status !== 200) { db.prepare('DELETE FROM cross_links WHERE id=?').run(id); return res.status(503).json({ error: 'O outro livro não respondeu agora. Tente de novo em alguns segundos.' }); }
     res.json({ ok: true, id });
   });
+  const escolhido = b => ({ level: [1, 2].includes(b.level) ? b.level : 0, ficha: b.ficha === 1 ? 1 : 0, auto: b.auto === 1 ? 1 : 0 });
   app.post('/_hub/cross-link/:id/decide', needHubSecret, async (req, res) => {
     const row = db.prepare('SELECT * FROM cross_links WHERE id=?').get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Não encontrado.' });
     const status = req.body.status === 'confirmed' ? 'confirmed' : 'rejected', toPerson = status === 'confirmed' ? String(req.body.toPerson || '') : '';
     if (row.status !== 'pending') return res.status(404).json({ error: 'Este pedido já foi resolvido.' });
-    // Quem confirma já abre os nomes do próprio lado (a tela avisa antes).
-    db.prepare('UPDATE cross_links SET status=?, to_person=?, to_level=?, decided_at=? WHERE id=?').run(status, toPerson, status === 'confirmed' ? 1 : 0, new Date().toISOString(), row.id);
-    await callBook(row.from_book, 'POST', '/api/_internal/cross-link/decided', { hubId: row.id, status, family: bookFamilyName(row.to_book) }).catch(() => {});
+    // Quem confirma escolhe, na janela de autorização, o que passa. Como vale a escolha mais fechada, ela serve para os dois lados.
+    const sim = status === 'confirmed' ? 1 : 0, { level, ficha, auto } = escolhido(req.body);
+    db.prepare('UPDATE cross_links SET status=?, to_person=?, to_level=?, to_ficha=?, to_auto=?, decided_at=? WHERE id=?').run(status, toPerson, sim * level, sim * ficha, sim * auto, new Date().toISOString(), row.id);
+    await callBook(row.from_book, 'POST', '/api/_internal/cross-link/decided', { hubId: row.id, status, person: row.from_person, junto: !!(sim && row.from_level), family: bookFamilyName(row.to_book) }).catch(() => {});
     res.json({ ok: true });
   });
   // Ligações (pendentes ou confirmadas) que tocam um livro, para ele mostrar o selo na ficha.
@@ -2564,7 +2628,7 @@ if (!BOOK_CODE) {
         other.name = mine ? (d.guessName || '') : (d.fromPerson?.name || '');
       }
       const myLevel = mine ? row.from_level : row.to_level, otherLevel = mine ? row.to_level : row.from_level;
-      const l = { requestId: row.id, status: row.status, myLevel, otherLevel, level: Math.min(myLevel, otherLevel), myFicha: !!(mine ? row.from_ficha : row.to_ficha), otherFicha: !!(mine ? row.to_ficha : row.from_ficha), baseId: row.base_id || null, other };
+      const l = { requestId: row.id, status: row.status, myLevel, otherLevel, level: Math.min(myLevel, otherLevel), myFicha: !!(mine ? row.from_ficha : row.to_ficha), otherFicha: !!(mine ? row.to_ficha : row.from_ficha), meuSim: !!(mine ? row.from_auto : row.to_auto), simDeLa: !!(mine ? row.to_auto : row.from_auto), junto: !!(row.from_auto && row.to_auto), baseId: row.base_id || null, other };
       list.push({ ...l, person: myPerson });
       if (!(out[myPerson] && out[myPerson].status === 'confirmed' && row.status === 'pending')) out[myPerson] = l;
     }
@@ -2590,6 +2654,31 @@ if (!BOOK_CODE) {
     if (r.status !== 200) return res.status(503).json({ error: 'O outro livro não respondeu agora. Tente de novo em alguns segundos.' });
     res.json({ ok: true });
   });
+  // Os dois lados já aceitaram juntar tudo: os repetidos entram confirmados, sem outro pedido.
+  app.post('/_hub/cross-pairs/juntar', needHubSecret, async (req, res) => {
+    const book = String(req.body.book || ''), base = minhaLigacao(req.body.base, book), names = [];
+    if (!base || base.base_id || !base.from_auto || !base.to_auto || Math.min(base.from_level, base.to_level) < 1) return res.status(404).json({ error: 'Ligação não encontrada.' });
+    const outro = base.from_book === book ? base.to_book : base.from_book, [eu, la] = base.from_book === book ? ['from', 'to'] : ['to', 'from'], hoje = new Date().toISOString();
+    // Os dois livros podem procurar ao mesmo tempo: quem já tem ligação entre estes livros não entra de novo.
+    const tem = db.prepare("SELECT 1 FROM cross_links WHERE status IN ('pending','confirmed') AND ((from_book=@a AND to_book=@b AND (from_person=@p OR to_person=@q)) OR (from_book=@b AND to_book=@a AND (from_person=@q OR to_person=@p)))");
+    const ins = db.prepare("INSERT INTO cross_links(from_book,from_person,to_book,to_person,status,data,created_at,decided_at,from_level,from_ficha,from_auto,to_level,to_ficha,to_auto,base_id) VALUES(?,?,?,?,'confirmed',?,?,?,?,?,1,?,?,1,?)");
+    for (const x of req.body.pairs || []) {
+      const p = String(x.person), q = String(x.toPerson); if (tem.get({ a: book, b: outro, p, q })) continue;
+      ins.run(book, p, outro, q, JSON.stringify({ guessName: x.name }), hoje, hoje, base[eu + '_level'], base[eu + '_ficha'], base[la + '_level'], base[la + '_ficha'], base.id);
+      names.push(String(x.name));
+    }
+    if (names.length) await avisarOutro(base, book, textoJuntos(names));
+    res.json({ ok: true, names });
+  });
+  app.post('/_hub/cross-link/:id/juntar', needHubSecret, async (req, res) => {
+    const book = String(req.body.book || ''), row = minhaLigacao(req.params.id, book);
+    if (!row || row.base_id) return res.status(404).json({ error: 'Ligação não encontrada.' });
+    const daqui = row.from_book === book, la = daqui ? 'to' : 'from', novo = escolhido(req.body);
+    for (const [o, v] of Object.entries(novo)) mudarLado(row, book, o, v);
+    const falta = ['level', 'ficha', 'auto'].some(o => novo[o] > row[la + '_' + o]);
+    await avisarOutro(row, book, `${comFamilia(bookFamilyName(book))} escolheu de novo o que passa entre os dois livros ligados. Vale sempre a escolha mais fechada.${falta ? ' Falta só a sua autorização para passar tudo o que foi aberto: em Administrar, Ligações entre livros, toque em Escolher o que passa.' : ''}`);
+    res.json({ ok: true, junto: !!(novo.auto && row[la + '_auto']) });
+  });
   app.post('/_hub/cross-pairs/moved', needHubSecret, (req, res) => {
     const book = String(req.body.book || '');
     db.transaction(() => { for (const [de, para] of req.body.pares || []) for (const l of ['from', 'to']) db.prepare(`UPDATE cross_links SET ${l}_person=? WHERE ${l}_book=? AND ${l}_person=?`).run(String(para), book, String(de)); })();
@@ -2611,6 +2700,7 @@ if (!BOOK_CODE) {
     if (!row || ![0, 1, 2].includes(level)) return res.status(404).json({ error: 'Ligação não encontrada.' });
     const col = row.from_book === book ? 'from_level' : 'to_level';
     mudarLado(row, book, 'level', level);
+    if (level < 1) mudarLado(row, book, 'auto', 0);
     if (row[col] !== level) await avisarOutro(row, book, `${comFamilia(bookFamilyName(book))} mudou o que os dois livros ligados podem ver: ${['só a pessoa em comum', 'os nomes da família', 'os nomes, e as datas e lugares dos falecidos'][level]}. Vale a escolha mais fechada das duas famílias. A sua está em Administrar, Ligações entre livros.`);
     res.json({ ok: true });
   });
@@ -2754,6 +2844,7 @@ app.locals.sendDigest = sendDigest; // usado nos testes
 app.locals.books = books;
 if (require.main === module) {
   setInterval(() => { try { sendDigest(); } catch (e) { console.error('resumo:', e.message); } }, 5 * 60e3);
+  setInterval(() => { juntarDoDia().catch(() => {}); }, 30 * 60e3);
   if (typeof PORT === 'string') try { fs.unlinkSync(PORT); } catch { /* não existia */ }
   app.listen(PORT, () => {
     console.log(BOOK_CODE ? `Livro ${BOOK_CODE} aberto (dados em ${DATA_DIR})` : `Árvore da Família rodando em http://localhost:${PORT} (dados em ${DATA_DIR})`);

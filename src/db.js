@@ -268,6 +268,12 @@ function openDb(file) {
   // cross_links.base_id: parente repetido nos dois livros, confirmado a partir de outra ligação. Segue as escolhas dela.
   if (!cols('cross_links').includes('base_id')) db.exec('ALTER TABLE cross_links ADD COLUMN base_id INTEGER');
   for (const c of ['from_ficha', 'to_ficha']) if (!cols('cross_links').includes(c)) db.exec(`ALTER TABLE cross_links ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  // cross_links.from_auto/to_auto: 1 = este lado aceitou juntar tudo com uma autorização só: nomes, datas, histórias e
+  // também os parentes repetidos já falecidos, sem confirmar um por um. Só vale com os dois lados. Ligações de antes: 0.
+  for (const c of ['from_auto', 'to_auto']) if (!cols('cross_links').includes(c)) db.exec(`ALTER TABLE cross_links ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  // users.soma_ficha: a própria pessoa, viva, deixou somar a ficha dela nos livros ligados. Guarda o código da ficha:
+  // se a conta passar a ser de outra ficha, o sim não vai junto.
+  if (!cols('users').includes('soma_ficha')) db.exec(`ALTER TABLE users ADD COLUMN soma_ficha TEXT NOT NULL DEFAULT ''`);
   // people.nicks: outros apelidos, um por linha ("Gabiru", "Fi de Zé da Venda"). O principal continua em nick.
   if (!cols('people').includes('nicks')) db.exec(`ALTER TABLE people ADD COLUMN nicks TEXT DEFAULT ''`);
   // people.relation: como era a relação com quem está em spouse_id ('' = casados, 'amigados', 'companheiros',

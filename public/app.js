@@ -210,6 +210,7 @@ async function start() {
   // A pergunta da semana e o número de fotos sem nome entram antes de a página aparecer: assim nada pula.
   try { await load(); await Promise.race([Promise.all([document.fonts?.ready, loadPergunta(), loadFotos()]), new Promise(r => setTimeout(r, 1500))]); }
   finally { $('#main').classList.remove('abrindo'); }
+  if (me.role === 'admin' && st.crossLinks) pedidoDeLigacao().catch(() => {});
 }
 
 async function load() {
@@ -365,9 +366,9 @@ function crossBadge(p) {
   }
   const fam = esc((xl.other.family || xl.other.book || '').replace(/^fam[ií]lia\s+/i, '') || 'do outro livro'); // "Família Lopes" já vem escrito assim em alguns livros
   if (xl.status === 'pending') return `<p class="hint">Pedido de ligação enviado para o livro da família ${fam}: aguardando confirmação do administrador de lá.</p>`;
-  const somar = me?.role === 'admin' && isDead(p) && !(xl.myFicha && xl.otherFicha) ? `<p class="hint">${xl.myFicha ? 'Falta o administrador de lá ligar a soma das histórias, lembranças e fotos.' : 'Para somar também as histórias, lembranças e fotos dos dois livros, ligue em <b>Administrar</b>, Ligações entre livros.'}</p>` : '';
+  const somar = me?.role === 'admin' && isDead(p) && !(xl.myFicha && xl.otherFicha) ? `<p class="hint">${xl.myFicha ? 'Falta o administrador de lá ligar a soma das histórias, lembranças e fotos.' : 'Para somar também as histórias, lembranças e fotos dos dois livros, autorize embaixo.'}</p>${xl.myFicha ? '' : `<div class="actions small"><button type="button" data-xlopc="${xl.baseId || xl.requestId}">Escolher o que passa</button></div>`}` : '';
   const ver = xl.level >= 1 ? `<div class="actions small"><button type="button" data-xlfam="${esc(p.id)}">Ver a família no outro livro</button></div>`
-    : me?.role === 'admin' ? `<p class="hint">Para ver os pais, irmãos e outros parentes de ${esc(p.given || p.name.split(' ')[0])} no outro livro, os dois administradores precisam abrir os nomes. ${xl.myLevel >= 1 ? 'O seu lado já está aberto. Falta o administrador de lá abrir.' : `${xl.otherLevel >= 1 ? 'O de lá já abriu.' : 'Nenhum dos dois abriu ainda.'} Ao abrir o seu lado, a família de lá pode ver os nomes dos parentes próximos desta pessoa no seu livro, também dos vivos. Menores não aparecem.`}</p>${xl.myLevel >= 1 ? '' : `<div class="actions small"><button type="button" data-xlabrir="${xl.requestId}">Abrir os nomes do meu lado</button></div>`}` : '';
+    : me?.role === 'admin' ? `<p class="hint">Para ver os pais, irmãos e outros parentes de ${esc(p.given || p.name.split(' ')[0])} no outro livro, os dois administradores precisam autorizar. ${xl.myLevel >= 1 ? 'Você já autorizou. Falta o administrador de lá.' : `${xl.otherLevel >= 1 ? 'O de lá já autorizou. ' : ''}Falta a sua autorização.`}</p>${xl.myLevel >= 1 ? '' : `<div class="actions small"><button type="button" class="primary" data-xlopc="${xl.requestId}">Ver o que passa e autorizar</button></div>`}` : '';
   return `<p class="note">Esta pessoa também está na árvore da família <b>${fam}</b>${xl.other.name ? ` (lá: ${esc(xl.other.name)})` : ''}.${xl.other.photoUrl ? ` <img src="${esc(xl.other.photoUrl)}" alt="" style="height:28px;width:28px;border-radius:50%;object-fit:cover;vertical-align:middle">` : ''}${xl.other.ascendPublic ? ` <button type="button" class="link" data-xlascend="${esc(p.id)}">ver também os antepassados dessa família</button>` : ''}</p>${ver}${somar}<div id="xlAscendBox"></div>`;
 }
 function ascendHtml(a) {
@@ -383,14 +384,9 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-xlpedir]'), p = b && P(focus); if (!p) return;
-  const f = $('#xform'); f.reset(); f.elements.toBook.value = b.dataset.xlpedir; f.elements.guessName.value = p.name; $('#xErr').textContent = ''; f.closest('dialog').showModal();
+  const f = $('#xform'); f.reset(); f.elements.toBook.value = b.dataset.xlpedir; f.elements.guessName.value = p.name; $('#xErr').textContent = ''; textoPedido(); f.closest('dialog').showModal();
 });
-document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-xlabrir]'); if (!b) return;
-  b.disabled = true;
-  try { await api(`/api/admin/cross-links/link/${b.dataset.xlabrir}/level`, { method: 'PUT', body: { level: 1 } }); await load(); }
-  catch (err) { b.disabled = false; $('#xlAscendBox').innerHTML = `<p class="err">${esc(err.message)}</p>`; }
-});
+function textoPedido() { $('#xTudo').textContent = me?.role === 'admin' ? 'O seu pedido já vale como a sua autorização. Depois do sim de lá, passam de um livro para o outro: os nomes dos parentes próximos (também dos vivos), e dos falecidos as datas, os lugares, as histórias e as fotos. Você pode mudar isso em Administrar.' : 'Depois, o administrador do seu livro também autoriza.'; }
 // Ficha somada: a pessoa que está nos dois livros junta, na tela, o que cada família sabe. Nada é gravado
 // de um livro no outro: o que veio de lá aparece com o nome da família, e some se a ligação for desfeita.
 const SOMA_CAMPOS = ['birth', 'birthPlace', 'death', 'deathPlace'];
@@ -530,6 +526,7 @@ function renderRecord() {
   ${me && !isGuest() ? (myPerson() === p.id ? '<p class="mine">Esta pessoa é você. Para corrigir as suas datas, toque em <b>Editar meus dados</b>. <button type="button" class="link" data-act="notme">não sou eu</button></p>' : !myPerson() ? '<div class="actions small"><button type="button" class="primary" data-act="isme">Esta pessoa sou eu</button></div>' : '') : ''}
   ${p.restricted ? `<p class="hint">${p.private ? 'Esta pessoa pediu para ocultar os dados dela.' : 'Esta pessoa é menor de idade.'} Você vê só o nome e as ligações de família.</p>` : ''}
   ${me && !isGuest() && (isSelfP(p) || me.role === 'admin') && !isDead(p) ? `<p class="note">${p.private ? '<b>Dados ocultos:</b> os outros membros veem só o nome e as ligações.' : 'Os membros da família veem os dados desta ficha.'} <button type="button" class="link" data-act="private" data-to="${p.private ? 0 : 1}">${p.private ? 'mostrar de novo' : (isSelfP(p) ? 'ocultar meus dados' : 'ocultar os dados')}</button></p>` : ''}
+  ${isSelfP(p) && !isDead(p) && !p.private && crossLinks[p.id]?.status === 'confirmed' ? `<div class="alert"><p>${me.soma ? `As suas <b>datas, lugares e apelidos</b> aparecem também no ${esc(laDe(crossLinks[p.id]))}.` : `Você também está no ${esc(laDe(crossLinks[p.id]))}. Lá aparece só o seu nome. Quer que apareçam também as suas <b>datas, lugares e apelidos</b>?`}</p><div class="actions small"><button type="button"${me.soma ? '' : ' class="primary"'} data-act="soma" data-to="${me.soma ? 0 : 1}">${me.soma ? 'Parar de mostrar lá' : 'Sim, pode mostrar'}</button></div></div>` : ''}
   ${!p.restricted && !p.birth && !p.birthPlace && !p.notes && !(sm && (sm.o.birth || sm.o.birthPlace || sm.notes)) ? '<p class="none">Ainda faltam informações sobre esta pessoa. Se você sabe algo, acrescente.</p>' : ''}
   ${isGuest() ? '' : `<p class="by">Registrado por ${esc(who(p.createdBy))}${p.managedBy ? ` · ficha administrada pela própria pessoa${p.managedBy === me.id ? ' (você)' : ''}` : ''}</p>`}
   ${crossBadge(p)}
@@ -694,8 +691,9 @@ document.addEventListener('click', async e => {
   if (a.dataset.act === 'versao') openVersao(p.id);
   if (a.dataset.act === 'private') { api(`/api/people/${encodeURIComponent(p.id)}/private`, { method: 'PUT', body: { on: a.dataset.to === '1' } }).then(load).catch(err => alertStatus(err)); return; }
   if (a.dataset.act === 'photopub') { api(`/api/people/${encodeURIComponent(p.id)}/public-settings`, { method: 'PUT', body: { photoPublic: a.dataset.to === '1' } }).then(load).catch(err => alertStatus(err)); return; }
+  if (a.dataset.act === 'soma') { api('/api/me/soma', { method: 'PUT', body: { on: a.dataset.to === '1' } }).then(load).catch(err => alertStatus(err)); return; }
   if (a.dataset.act === 'ascendpub') { api(`/api/people/${encodeURIComponent(p.id)}/public-settings`, { method: 'PUT', body: { ascendPublic: a.dataset.to === '1' } }).then(load).catch(err => alertStatus(err)); return; }
-  if (a.dataset.act === 'crosslink') { $('#xform').reset(); $('#xErr').textContent = ''; $('#xdlg').showModal(); return; }
+  if (a.dataset.act === 'crosslink') { $('#xform').reset(); $('#xErr').textContent = ''; textoPedido(); $('#xdlg').showModal(); return; }
   if (a.dataset.act === 'kinask') {
     api(`/api/people/${encodeURIComponent(p.id)}/kin-contacts`).then(r => {
       $('#kinMsg').innerHTML = `<div class="hint"><p><b>Só os parentes diretos de ${esc(p.name)}</b> (cônjuge, pais, irmãos, filhos, netos e bisnetos) ou o administrador podem alterar esta ficha.</p>
@@ -1057,7 +1055,7 @@ lform.addEventListener('submit', async e => {
 $('#xform').addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, p = P(focus); if (!p) return;
   try {
-    await api('/api/cross-link/request', { method: 'POST', body: { personId: p.id, toBook: f.elements.toBook.value, guessName: f.elements.guessName.value } });
+    await api('/api/cross-link/request', { method: 'POST', body: { personId: p.id, tudo: me.role === 'admin', toBook: f.elements.toBook.value, guessName: f.elements.guessName.value } });
     $('#xdlg').close(); await load();
   } catch (err) { $('#xErr').textContent = err.message; }
 });
@@ -1205,14 +1203,58 @@ async function loadBookRequests() {
     <div class="actions small">${r.status === 'pending' ? `<button type="button" data-bookreq="${r.id}" data-act2="done">Marcar como atendido</button>` : `<button type="button" class="link" data-bookreq="${r.id}" data-act2="reopen">reabrir</button>`}<button type="button" class="link danger" data-bookreq="${r.id}" data-act2="delete">apagar</button></div></div>`).join('') : '<p class="none">Nenhum pedido ainda. Divulgue o endereço /comecar.</p>';
   $('#codeBooks').innerHTML = d.codeBooks && d.codeBooks.length ? `<p class="note"><b>Livros criados (${d.codeBooks.length}):</b></p><ul class="notes">${d.codeBooks.map(b => `<li><b>${esc(b.code)}</b> · ${esc(b.family)}${b.place ? ' · ' + esc(b.place) : ''} · <a href="${esc(b.url)}" target="_blank">abrir</a><small>${esc(b.email)} · ${esc(fmtDate(b.createdAt))}</small></li>`).join('')}</ul>` : '';
 }
+// ---- autorização da ligação: uma janela com tudo o que pode passar, e o administrador autoriza ou não ----
+// Abre sozinha quando chega um pedido (uma vez por visita), pelo botão em Administrar, ou para mudar as escolhas depois.
+let xaPedidos = [], xaLigacoes = [], xaAtual = null;
+const XA_OPC = ['nomes', 'datas', 'historias', 'repetidos'];
+function xaDepende() { const f = $('#xaform').elements; for (const k of ['datas', 'repetidos']) { f[k].disabled = !f.nomes.checked; if (!f.nomes.checked) f[k].checked = false; } }
+function abrirAutorizacao(o) {
+  const f = $('#xaform'), pedido = !!o.pedido; f.reset(); xaAtual = o; $('#xaErr').textContent = '';
+  $('#xaTitle').textContent = pedido ? 'Autorizar a ligação?' : 'O que passa entre os dois livros';
+  $('#xaNao').hidden = !pedido; $('#xaPessoaL').hidden = !pedido; f.elements.pessoa.required = pedido;
+  $('#xaSim').textContent = pedido ? 'Autorizar' : 'Salvar';
+  $('#xaform .closeDlg').textContent = pedido ? 'Decidir depois' : 'Cancelar';
+  if (pedido) {
+    $('#xaQuem').textContent = o.pedido.title;
+    const todos = Object.values(people).sort(byName), alvo = norm(o.pedido.guessName).trim(), iguais = todos.filter(p => norm(p.name).trim() === alvo);
+    $('#xaPessoa').innerHTML = '<option value="">Escolha a pessoa</option>' + todos.map(p => `<option value="${esc(p.id)}">${esc(p.name)}${yr(p) !== '—' ? ' (' + esc(yr(p)) + ')' : ''}</option>`).join('');
+    if (iguais.length === 1) $('#xaPessoa').value = iguais[0].id; // dois com o mesmo nome: quem decide é a pessoa
+  } else {
+    const l = o.ligacao; $('#xaQuem').textContent = `Ligação com o ${laDe(l)}. Vale sempre a escolha mais fechada das duas famílias.`;
+    if (l.myLevel >= 1 && (l.meuSim || l.myFicha)) { f.elements.datas.checked = l.myLevel >= 2; f.elements.historias.checked = l.myFicha; f.elements.repetidos.checked = l.meuSim; }
+  }
+  xaDepende(); f.closest('dialog').showModal();
+}
+$('#xaform').elements.nomes.addEventListener('change', e => { xaDepende(); if (e.target.checked) for (const k of ['datas', 'repetidos']) $('#xaform').elements[k].checked = true; });
+async function xaResponder(url, body, btn) {
+  btn.disabled = true; $('#xaErr').textContent = '';
+  try { await api(url, { method: 'POST', body }); $('#xadlg').close(); await load(); if ($('#adlg')?.open) loadCrossLinks(); }
+  catch (err) { $('#xaErr').textContent = err.message; }
+  btn.disabled = false;
+}
+$('#xaform').addEventListener('submit', e => {
+  e.preventDefault(); const f = e.target.elements, opcoes = Object.fromEntries(XA_OPC.map(k => [k, f[k].checked]));
+  if (xaAtual.pedido) xaResponder(`/api/admin/cross-links/${xaAtual.pedido.id}/decide`, { matchPersonId: f.pessoa.value, opcoes }, $('#xaSim'));
+  else xaResponder(`/api/admin/cross-links/link/${xaAtual.ligacao.requestId}/juntar`, { opcoes }, $('#xaSim'));
+});
+$('#xaNao').addEventListener('click', async e => { const b = e.currentTarget; if (await confirmBtn(b)) xaResponder(`/api/admin/cross-links/${xaAtual.pedido.id}/decide`, {}, b); });
+document.addEventListener('click', e => {
+  const v = e.target.closest('[data-xlver]'); if (v) { const pedido = xaPedidos.find(x => String(x.id) === v.dataset.xlver); if (pedido) abrirAutorizacao({ pedido }); return; }
+  const o = e.target.closest('[data-xlopc]'); if (o) { const ligacao = [...xaLigacoes, ...Object.values(crossLinks)].find(x => String(x.requestId) === o.dataset.xlopc); if (ligacao) abrirAutorizacao({ ligacao }); }
+});
+async function pedidoDeLigacao() {
+  let visto = ''; try { visto = sessionStorage.getItem('xaVisto' + BASE) || ''; } catch { /* navegador sem memória */ }
+  xaPedidos = (await api('/api/admin/cross-links')).pending;
+  const p = xaPedidos[0]; if (!p || visto === String(p.id) || document.querySelector('dialog[open]')) return;
+  try { sessionStorage.setItem('xaVisto' + BASE, String(p.id)); } catch { /* idem */ }
+  abrirAutorizacao({ pedido: p });
+}
 async function loadCrossLinks() {
-  const d = await api('/api/admin/cross-links');
+  const d = await api('/api/admin/cross-links'); xaPedidos = d.pending; xaLigacoes = d.links || [];
   $('#xlCount').textContent = d.pending.length ? `(${d.pending.length} aguardando)` : '';
-  const opts = Object.values(people).sort(byName).map(p => `<option value="${esc(p.id)}">${esc(p.name)}${yr(p) !== '—' ? ' (' + esc(yr(p)) + ')' : ''}</option>`).join('');
   $('#xlList').innerHTML = d.pending.length ? d.pending.map(x => `<div class="alert"><p>${esc(x.title)}</p>${x.fromPerson?.photoUrl ? `<img src="${esc(x.fromPerson.photoUrl)}" alt="" style="height:60px;width:60px;border-radius:50%;object-fit:cover">` : ''}
     <p class="note">${esc(fmtDate(x.createdAt))}</p>
-    <p class="note">Ao confirmar, as duas famílias podem ver os nomes dos parentes próximos dessa pessoa (pais, avós, irmãos, filhos e netos), também dos vivos. Você pode fechar ou desfazer depois, aqui mesmo.</p>
-    <div class="actions small"><select id="xlsel-${x.id}" data-xlsel="${x.id}"><option value="">Quem é, na sua árvore?</option>${opts}</select><button type="button" class="primary" data-xldecide="${x.id}">Confirmar</button><button type="button" class="link danger" data-xlreject="${x.id}">Não é a mesma pessoa</button></div></div>`).join('') : '<p class="none">Nenhum pedido de ligação aguardando.</p>';
+    <div class="actions small"><button type="button" class="primary" data-xlver="${x.id}">Ver o que passa e decidir</button></div></div>`).join('') : '<p class="none">Nenhum pedido de ligação aguardando.</p>';
   const par = (x, v, marcada) => `<label class="check"><input type="checkbox" value="${esc(v)}"${marcada ? ' checked' : ''}> <span><b>${esc(x.name)}</b>, ${esc(x.rel)}<small class="somade">Aqui: ${esc(x.aqui || 'sem nascimento')}. No outro livro: ${esc(x.la || 'sem nascimento')}.</small></span></label>`;
   $('#xlList').insertAdjacentHTML('afterbegin', (d.pairs || []).map(r => `<div class="alert" data-xlpairs="${r.id}"><p>${esc(r.title)}</p><p class="note">Deixe marcadas só as que são mesmo a mesma pessoa. As fichas delas passam a se somar nos dois livros, com as mesmas escolhas da ligação que já existe entre vocês.</p>
     ${r.pairs.map(x => par(x, x.hubId, false)).join('')}<div class="actions small"><button type="button" class="primary" data-xlpairsok>Confirmar as marcadas</button><button type="button" class="link danger" data-xlpairsno>Nenhuma é a mesma pessoa</button></div></div>`).join(''));
@@ -1223,11 +1265,12 @@ async function loadCrossLinks() {
     <p class="note">A outra família escolheu: <b>${NIVEL[l.otherLevel]}</b>. Vale a escolha mais fechada das duas: <b>${NIVEL[l.level]}</b>.</p>
     <label class="check"><input type="checkbox" id="xlficha-${l.requestId}" data-xlficha="${l.requestId}"${l.myFicha ? ' checked' : ''}> Somar as histórias, lembranças, informações e fotos desta pessoa e dos parentes repetidos confirmados, se já faleceram. Documentos nunca vão.</label>
     <p class="note">${l.otherFicha ? 'A outra família já ligou a soma.' : 'A outra família ainda não ligou a soma.'} Ela só acontece quando as duas ligam. Datas, lugares e apelidos de quem já faleceu já se somam.</p>
-    <div class="actions small"><button type="button" class="link danger" data-xlundo="${l.requestId}">Desfazer a ligação</button></div>
+    <div class="actions small"><button type="button"${l.meuSim ? '' : ' class="primary"'} data-xlopc="${l.requestId}">Escolher o que passa</button><button type="button" class="link danger" data-xlundo="${l.requestId}">Desfazer a ligação</button></div>
     ${(f => f.length ? `<p class="note"><b>Parentes repetidos já confirmados (${f.length})</b></p><ul class="notes">${f.map(x => `<li>${esc(P(x.person)?.name || '')} <button type="button" class="link danger" data-xlundo="${x.requestId}">não é a mesma pessoa</button></li>`).join('')}</ul>` : '')((d.links || []).filter(x => x.baseId === l.requestId && x.status === 'confirmed'))}
     <div data-xlrep="${l.requestId}"></div></div>`).join('');
   // Parentes com o mesmo nome e no mesmo lugar da família, nos dois livros: o administrador marca e o de lá confirma.
   const rep = await api('/api/admin/cross-links/repetidos').catch(() => ({ pairs: [] }));
+  if (rep.juntos) { load(); return loadCrossLinks(); } // entraram agora: mostra a lista já com eles
   for (const box of document.querySelectorAll('[data-xlrep]')) {
     const l = rep.pairs.filter(x => String(x.linkId) === box.dataset.xlrep);
     box.innerHTML = l.length ? `<p class="note"><b>Parecem estar nos dois livros (${l.length})</b></p><p class="note">Têm o mesmo nome e o mesmo lugar na família. Confira e marque quem é a mesma pessoa. O administrador de lá confirma, e as fichas passam a se somar.</p>${l.map(x => par(x, x.personId, false)).join('')}<div class="actions small"><button type="button" class="primary" data-xlrepok>Pedir para somar as marcadas</button></div>` : '';
@@ -1392,13 +1435,6 @@ $('#adlg').addEventListener('click', async e => {
   if (e.target.closest('#famOff')) { if (!(await confirmBtn(e.target.closest('#famOff')))) return; await api('/api/admin/family-link', { method: 'DELETE' }).catch(err => $('#aErr').textContent = err.message); loadFamilyLink(); return; }
   const rpc = e.target.closest('[data-repclose]'); if (rpc) { await api(`/api/admin/reports/${rpc.dataset.repclose}/close`, { method: 'POST' }).catch(err => $('#aErr').textContent = err.message); loadReports(); return; }
   const ab = e.target.closest('[data-bookapprove]'); if (ab) { await approveBook(ab); return; }
-  const xd = e.target.closest('[data-xldecide]'); if (xd) {
-    const sel = $(`[data-xlsel="${xd.dataset.xldecide}"]`);
-    if (!sel.value) { $('#aErr').textContent = 'Escolha quem ela é, na sua árvore.'; return; }
-    await api(`/api/admin/cross-links/${xd.dataset.xldecide}/decide`, { method: 'POST', body: { matchPersonId: sel.value } }).catch(err => $('#aErr').textContent = err.message);
-    await loadCrossLinks(); load(); return;
-  }
-  const xr = e.target.closest('[data-xlreject]'); if (xr) { if (!(await confirmBtn(xr))) return; await api(`/api/admin/cross-links/${xr.dataset.xlreject}/decide`, { method: 'POST', body: {} }).catch(err => $('#aErr').textContent = err.message); loadCrossLinks(); return; }
   const xp = e.target.closest('[data-xlrepok],[data-xlpairsok],[data-xlpairsno]'); if (xp) {
     const box = xp.closest('[data-xlrep],[data-xlpairs]'), v = [...box.querySelectorAll('input:checked')].map(i => i.value), nenhuma = xp.matches('[data-xlpairsno]');
     $('#aErr').textContent = '';
@@ -1799,6 +1835,7 @@ function sayText(key, btn) {
     'dlg:versao': () => 'Aqui você guarda uma versão diferente do que está na ficha. Escolha o que é diferente, por exemplo o local de nascimento, escreva a outra versão e quem contou. Depois toque em Salvar. A versão da ficha continua guardada.',
     'dlg:fotos': () => `Aqui ficam fotos antigas sem nome. ${fotos.length ? 'Tem ' + fotos.length + '.' : 'Ainda não tem nenhuma.'} Se você reconhece alguém, escolha a pessoa ou escreva quem é, e toque em Responder.${canWrite() && canRecord() ? ' Ou toque em Responder falando.' : ''} Para pôr uma foto, toque em Pôr uma foto sem nome.`,
     'dlg:cozinha': () => `Aqui ficam as receitas, os ditados e as músicas da família. ${cozItems.length ? 'Tem ' + cozItems.length + ': ' + cozItems.map(c => c.title).join(', ') + '.' : 'Ainda não tem nada.'} Para acrescentar, toque em Acrescentar.`,
+    'dlg:xautoriza': () => `${$('#xaTitle').textContent}. ${$('#xaQuem').textContent} ${xaAtual?.pedido ? 'Escolha quem é essa pessoa na sua árvore. ' : ''}Deixe marcado só o que pode passar entre os dois livros: ${[...document.querySelectorAll('#xaform .opcoes b')].map(b => b.textContent).join('; ')}. Documentos e dados de menores nunca passam. Depois toque em ${$('#xaSim').textContent}${xaAtual?.pedido ? ', ou em Não autorizar' : ''}.`,
     'dlg:xfam': () => xfTexto || 'Aqui aparece a família desta pessoa, como está no outro livro.',
     'dlg:mapa': () => mapTab === 'linhas' && P(focus) ? `Este é o mapa das linhas da família. Toque no pai ou na mãe para seguir aquela linha; cada número no mapa é uma geração. ${$('#mapRouteText').textContent.replace(/\b(\d+) /g, '')}` : 'Este é o mapa dos lugares da família. Cada bolinha é uma cidade onde alguém nasceu, casou ou faleceu. Toque numa bolinha para ver quem.',
     'dlg:voice': () => 'Aqui você conta falando. Toque no botão Gravar e fale o que você lembra: nomes, apelidos, lugares, datas e histórias. Quando terminar, toque em Parar. Depois toque em Enviar. A gravação vai para o administrador da árvore, que coloca na árvore.'

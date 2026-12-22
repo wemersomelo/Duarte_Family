@@ -1160,6 +1160,30 @@ async function setupData() {
     const nj = async d => (await (await J('POST', `/${code}/api/people`, d, HJ)).json()).id;
     const bisa = await nj({ name: 'Bisa Lopes', birth: '1890', death: '1970' }), comum = await nj({ name: 'Avô Lopes', birth: '1910', death: '1980', motherId: bisa });
     await nj({ name: 'Zefa Lopes', birth: '1950', fatherId: comum });
+    // Chega um pedido: a janela abre sozinha com tudo o que pode passar, e o administrador autoriza ou não.
+    const vizinho = await nj({ name: 'Vizinho Lopes', birth: '1900', death: '1960' });
+    await J('POST', `/${code}/api/cross-link/request`, { personId: vizinho, toBook: '', guessName: 'Avô Teste', tudo: true }, HJ);
+    await page.goto(base + '/#' + ids.avo); await page.reload();
+    await page.locator('#xadlg[open]').waitFor();
+    assert.equal(await page.locator('#xaPessoa').inputValue(), ids.avo, 'a pessoa de mesmo nome já vem escolhida');
+    assert.equal(await page.locator('#xaform .opcoes input:checked').count(), 4);
+    await page.locator('#xaform [name=nomes]').uncheck();
+    assert.ok(await page.locator('#xaform [name=repetidos]').isDisabled(), 'sem os nomes, não há repetidos');
+    await page.locator('#xaform [name=nomes]').check(); await page.locator('#xaform [name=historias]').uncheck();
+    if (process.env.FOTOS) await page.screenshot({ path: process.env.FOTOS + '/janela-pc.png' });
+    const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 700 });
+    assert.ok(await page.locator('#xaSim').evaluate(b => { const r = b.getBoundingClientRect(); return r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }), 'no celular, os botões da autorização ficam à vista sem rolar');
+    if (process.env.FOTOS) await page.screenshot({ path: process.env.FOTOS + '/janela-cel.png' });
+    await page.setViewportSize(vp);
+    await page.locator('#xaSim').click(); await page.locator('#xadlg').waitFor({ state: 'hidden' });
+    const lv = (await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo];
+    assert.deepEqual([lv.status, lv.level, lv.myFicha, lv.junto], ['confirmed', 2, false, true], 'uma autorização ligou os dois lados, só com o que foi marcado');
+    await J('DELETE', `/api/admin/cross-links/link/${lv.requestId}`);
+    await J('POST', `/${code}/api/cross-link/request`, { personId: vizinho, toBook: '', guessName: 'Ninguém Assim', tudo: true }, HJ);
+    await page.reload(); await page.locator('#xadlg[open]').waitFor();
+    assert.equal(await page.locator('#xaPessoa').inputValue(), '', 'sem nome igual, quem escolhe é o administrador');
+    await page.locator('#xaNao').click(); await page.locator('#xaNao').click(); await page.locator('#xadlg').waitFor({ state: 'hidden' });
+    assert.ok(!(await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo], 'não autorizou: nada foi ligado');
     await J('POST', `/${code}/api/cross-link/request`, { personId: comum, toBook: '', guessName: 'Avô Teste' }, HJ);
     const pd = (await (await J('GET', '/api/admin/cross-links')).json()).pending[0];
     assert.equal((await J('POST', `/api/admin/cross-links/${pd.id}/decide`, { matchPersonId: ids.avo })).status, 200);
@@ -1176,7 +1200,9 @@ async function setupData() {
     // Com o lado daqui fechado, o administrador abre os nomes na própria ficha.
     const lk = (await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo].requestId;
     await J('PUT', `/api/admin/cross-links/link/${lk}/level`, { level: 0 }); await page.reload();
-    await page.locator('[data-xlabrir]').click();
+    await page.locator('#slip [data-xlopc]').click();
+    for (const k of ['datas', 'historias', 'repetidos']) await page.locator(`#xaform [name=${k}]`).uncheck();
+    await page.locator('#xaSim').click();
     await page.locator('#slip [data-xlfam]').click();
     await page.waitForFunction(() => /Zefa Lopes/.test(document.querySelector('#xfBody').textContent));
     const xf = await page.locator('#xfdlg').textContent();
@@ -1220,6 +1246,21 @@ async function setupData() {
     await jp2.locator('[data-xlpairs] input').check(); await jp2.locator('[data-xlpairsok]').click();
     await jp2.waitForFunction(() => !document.querySelector('[data-xlpairs]') && /Poté, MG/.test(document.querySelector('#slip').textContent));
     await jc2.close();
+    // Pessoa viva: na própria ficha, ela mesma deixa (ou não) as datas dela aparecerem no outro livro.
+    const euV = await nova('Eu Vivo Teste', { birth: '1979' }), euLa = await nj({ name: 'Eu Vivo Lá' });
+    await J('PUT', '/api/me/person', { personId: euV });
+    await J('POST', '/api/cross-link/request', { personId: euV, toBook: code, guessName: 'Eu Vivo Lá', tudo: true });
+    const pv = (await (await J('GET', `/${code}/api/admin/cross-links`, undefined, HJ)).json()).pending[0];
+    await J('POST', `/${code}/api/admin/cross-links/${pv.id}/decide`, { matchPersonId: euLa, opcoes: { nomes: true } }, HJ);
+    const minhaData = async () => (await (await J('GET', `/${code}/api/tree`, undefined, HJ)).json()).crossLinks[euLa].other.birth;
+    await page.goto(`${base}/#${euV}`); await page.reload();
+    assert.equal(await minhaData(), '');
+    await page.locator('[data-act=soma][data-to="1"]').click(); await page.locator('[data-act=soma][data-to="0"]').waitFor();
+    assert.equal(await minhaData(), '1979', 'só depois do sim da própria pessoa');
+    await page.locator('[data-act=soma][data-to="0"]').click(); await page.locator('[data-act=soma][data-to="1"]').waitFor();
+    assert.equal(await minhaData(), '');
+    if (process.env.FOTOS) await page.locator('#slip').screenshot({ path: process.env.FOTOS + '/viva.png' });
+    await J('DELETE', `/api/admin/cross-links/link/${pv.hubId}`); await page.goto(`${base}/#${ids.avo}`); await page.reload();
     // O cônjuge de quem está ligado, mas sem ligação própria: a ficha explica e já abre o pedido preenchido.
     const conj = await nova('Cônjuge Sem Ligação', { birth: '1912', death: '1990', spouseId: ids.avo });
     await page.reload(); await page.goto(`${base}/#${conj}`);
