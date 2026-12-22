@@ -744,10 +744,11 @@ function familyMatches(r, others) {
 }
 app.get('/api/admin/book-requests', needAdmin, (req, res) => {
   const all = db.prepare("SELECT id,name,email,family,place,message,relatives,status,book_code bookCode,created_at createdAt,done_at doneAt FROM book_requests ORDER BY (status='pending') DESC, id DESC LIMIT 300").all();
-  const made = existingBooks().map(b => ({ kind: 'livro', label: `livro ${b.family}${b.place ? ' (' + b.place + ')' : ''} · ${b.domain}`, family: b.family, place: b.place }));
+  const made = existingBooks().map(b => ({ kind: 'livro', slug: b.slug, label: `livro ${b.family}${b.place ? ' (' + b.place + ')' : ''} · ${b.domain}`, family: b.family, place: b.place }));
   for (const r of all) {
     const others = all.filter(o => o.id !== r.id).map(o => ({ kind: 'pedido', label: `pedido de ${o.name}: ${o.family}${o.place ? ' (' + o.place + ')' : ''}`, family: o.family, place: o.place }));
-    r.maybeSame = familyMatches(r, [...made, ...others]).map(m => ({ label: m.label, strong: m.strong }));
+    // O livro criado por este mesmo pedido não é "outra família parecida".
+    r.maybeSame = familyMatches(r, [...made.filter(m => !r.bookCode || m.slug !== r.bookCode), ...others]).map(m => ({ label: m.label, strong: m.strong }));
     if (r.bookCode) r.bookUrl = baseUrl(req) + '/' + r.bookCode;
   }
   res.json({ requests: all, books: existingBooks(), codeBooks: books ? books.list().map(b => ({ ...b, url: baseUrl(req) + '/' + b.code })) : [] });
