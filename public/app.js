@@ -1283,8 +1283,12 @@ async function loadReports() {
 }
 /* Item já resolvido (pedido atendido, denúncia resolvida, gravação já passada): aparece minimizado numa linha só,
    para não ocupar a janela (pedido do Leo, 22/12/2026). Tocar abre; "Minimizar" fecha de novo. */
-const minimizado = (resumo, corpo, attrs = '') => `<details class="feito"${attrs}><summary><span class="fres">${resumo}</span><span class="fver">ver</span></summary><div class="fcorpo">${corpo}<div class="actions small"><button type="button" class="link" data-minimizar>Minimizar</button></div></div></details>`;
-document.addEventListener('click', e => { const b = e.target.closest('[data-minimizar]'); if (b) { const d = b.closest('details.feito'); d.open = false; d.querySelector('summary').focus(); } });
+const VER = '<span class="fver"><span class="abre">ver</span><span class="fecha">minimizar</span></span>';
+const BOTAO_MIN = '<div class="actions small"><button type="button" class="link" data-minimizar>Minimizar</button></div>';
+const minimizado = (resumo, corpo, attrs = '') => `<details class="feito"${attrs}><summary><span class="fres">${resumo}</span>${VER}</summary><div class="fcorpo">${corpo}${BOTAO_MIN}</div></details>`;
+// Cada seção de Administrar abre e minimiza do mesmo jeito: no título e no fim (pedido do Leo, 22/12/2026).
+for (const d of document.querySelectorAll('.asec')) { d.querySelector('summary').insertAdjacentHTML('beforeend', VER); d.insertAdjacentHTML('beforeend', BOTAO_MIN); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-minimizar]'); if (b) { const d = b.closest('details.feito, .asec'); d.open = false; d.querySelector('summary').focus(); } });
 // Aprovar um pedido de livro: o site cria o livro com código e manda o e-mail para a pessoa.
 const approveBox = (id, name) => `<div class="cmdbox"><button type="button" class="primary" data-bookapprove="${id}">Aprovar e criar o livro</button><p class="note">Cria o livro da ${esc(name || 'família')} com um código curto e manda para a pessoa o endereço e a chave de instalação. Nada é misturado com o seu livro.</p></div>`;
 const bookDone = r => `<div class="cmdbox"><p><b>Livro criado:</b> código <b>${esc(r.code)}</b> · <a href="${esc(r.url)}" target="_blank">${esc(r.url)}</a></p>${r.setupUrl ? `<p class="note">${r.mailed ? 'O e-mail com o endereço e a chave de instalação já foi para a pessoa.' : 'O e-mail não está configurado: mande você mesmo este link para a pessoa.'} Link de instalação (só para ela): <code>${esc(r.setupUrl)}</code></p><button type="button" data-copyurl="${esc(r.setupUrl)}">Copiar link de instalação</button>` : ''}</div>`;
@@ -1316,10 +1320,10 @@ const ladoAbriu = (l, k, meu) => k === 'historias' ? !!(meu ? l.myFicha : l.othe
 const faltaEu = l => XA_OPC.some(k => ladoAbriu(l, k, false) && !ladoAbriu(l, k, true));
 // Cada ligação abre e minimiza (pedido do Leo, 22/12/2026); o aparelho lembra a que ficou fechada.
 const ligFechada = id => { try { return localStorage.getItem('xlFechada' + BASE + ':' + id) === '1'; } catch { return false; } };
-document.addEventListener('toggle', e => {
-  const id = e.target.dataset?.xllig; if (!id) return;
-  try { if (e.target.open) localStorage.removeItem('xlFechada' + BASE + ':' + id); else localStorage.setItem('xlFechada' + BASE + ':' + id, '1'); } catch {}
-}, true);
+// Guarda na hora: o evento toggle chega depois, e recarregar a página em seguida perdia a escolha.
+new MutationObserver(l => {
+  for (const { target: d } of l) if (d.dataset.xllig) try { const k = 'xlFechada' + BASE + ':' + d.dataset.xllig; if (d.open) localStorage.removeItem(k); else localStorage.setItem(k, '1'); } catch {}
+}).observe($('#xlLinks'), { subtree: true, attributeFilter: ['open'] });
 // Em Administrar, só um resumo; as escolhas ficam todas na janela (pedido do Leo, 22/12/2026).
 function resumoLigacao(l) {
   const quais = (eu, la) => XA_OPC.filter(k => ladoAbriu(l, k, true) === eu && ladoAbriu(l, k, false) === la).map(k => XA_NOME[k]).join('; ');

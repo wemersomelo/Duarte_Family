@@ -1246,8 +1246,7 @@ async function setupData() {
     await doMenu(page, '#adminBtn');
     await page.locator('details[data-sec="ligacoes"]').evaluate(d => { d.open = true; });
     // Em Administrar só o resumo; as escolhas ficam na janela, com o que a outra família já autorizou.
-    const resumo = () => page.locator('#xlLinks').textContent();
-    assert.ok(/Passa agora: nomes dos parentes próximos\./.test(await resumo()), await resumo());
+    await page.waitForFunction(() => /Passa agora: nomes dos parentes próximos\./.test(document.querySelector('#xlLinks').textContent));
     assert.equal(await page.locator('#xlLinks select, #xlLinks input').count(), 0, 'nenhuma escolha solta fora da janela');
     await page.locator('#xlLinks [data-xlopc]').click();
     assert.deepEqual(await page.locator('#xaform .opcoes input').evaluateAll(l => l.map(i => i.checked)), [true, false, false, false, false], 'a janela mostra como está hoje');
@@ -1261,8 +1260,16 @@ async function setupData() {
     await page.reload(); await doMenu(page, '#adminBtn'); await page.locator('details[data-sec="ligacoes"]').evaluate(d => { d.open = true; });
     await page.waitForFunction(() => /Falta você autorizar: histórias/.test(document.querySelector('#xlLinks').textContent));
     if (process.env.FOTOS) await page.locator('details[data-sec="ligacoes"]').screenshot({ path: process.env.FOTOS + '/resumo.png' });
+    // Todas as seções de Administrar abrem e minimizam do mesmo jeito, no título e no fim.
+    assert.equal(await page.locator('.asec > .actions > [data-minimizar]').count(), await page.locator('.asec').count());
+    const sec = page.locator('.asec[data-sec="familia"]');
+    assert.equal(await sec.locator('.fver').innerText(), 'ver'); await sec.locator('summary').click();
+    assert.equal(await sec.locator('.fver').innerText(), 'minimizar'); await sec.locator('[data-minimizar]').click();
+    assert.equal(await sec.evaluate(d => d.open), false, 'o botão do fim minimiza a seção');
+    if (process.env.FOTOS) await page.locator('#adlg').screenshot({ path: process.env.FOTOS + '/secoes.png' });
     // Cada ligação minimiza numa linha, e o aparelho lembra.
-    await page.locator('#xlLinks [data-minimizar]').click();
+    const guardou = await page.evaluate(async () => { document.querySelector('#xlLinks [data-minimizar]').click(); await null; return Object.keys(localStorage).some(k => k.startsWith('xlFechada')); });
+    assert.ok(guardou, 'a escolha fica guardada na hora, mesmo se a página fechar em seguida');
     assert.ok(await page.locator('#xlLinks [data-xlopc]').isHidden(), 'Minimizar fecha a ligação');
     assert.match(await page.locator('#xlLinks summary').textContent(), /falta você autorizar/, 'minimizada, ainda avisa o que falta');
     if (process.env.FOTOS) await page.locator('details[data-sec="ligacoes"]').screenshot({ path: process.env.FOTOS + '/minimizada.png' });
