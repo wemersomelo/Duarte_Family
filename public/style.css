@@ -913,7 +913,7 @@ details[open]>summary .fecha{display:inline}
 details.feito .fcorpo{padding:0 14px 10px}
 
 /* ---------- Ficha: permissões no botão de três pontinhos e "Sobre esta ficha" (pedido do Leo, 22/12/2026) ---------- */
-.phead{position:relative}
+.phead{position:relative;margin-bottom:18px} /* espaço entre a foto e a linha de baixo (pedido do Leo, 22/12/2026) */
 .phead .perfilbtn{margin-left:auto;align-self:flex-start;min-width:44px;min-height:44px;padding:0;justify-content:center;font-size:24px;line-height:1}
 .fichainfo{border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:10px 14px;margin:10px 0}
 .fichainfo h4{margin:0 0 6px}
