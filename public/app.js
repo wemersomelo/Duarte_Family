@@ -216,7 +216,7 @@ async function load() {
   try {
     const d = await api('/api/tree');
     people = Object.fromEntries(d.people.map(p => [p.id, p]));
-    notes = d.notes; files = d.files; media = d.media || []; versions = d.versions || []; cozinha = d.cozinha || []; relatoLinks = d.relatoLinks || []; crossLinks = d.crossLinks || {};
+    notes = d.notes; files = d.files; media = d.media || []; versions = d.versions || []; cozinha = d.cozinha || []; relatoLinks = d.relatoLinks || []; crossLinks = d.crossLinks || {}; laCache = {};
     userNames = Object.fromEntries(d.users.map(u => [u.id, u.name]));
     me = d.me;
     const n = d.people.length;
@@ -295,6 +295,16 @@ function drawChart(cresce) {
   const labels = ['', 'Pais', 'Avós', 'Bisavós', 'Tataravós'];
   let html = '', lines = ''; const vtSeen = new Set();
   if (!mob) for (let g = 1; g < G; g++) html += `<div class="gen" style="left:${M}px;top:${rowY(g) - 20}px">${labels[g]}</div>`;
+  // Antepassado que só está no livro ligado: cartão tracejado, que abre a família de lá.
+  const placeLa = (x, g, i, dono, cx0, cy0) => {
+    const h = hOf(g), cx = (i + .5) * (W - 2 * M) / 2 ** g + M, y = rowY(g), mid = cy0 + (y - cy0) / 2, dead = !!x.death;
+    lines += `<path d="M${cx0} ${cy0}V${mid}H${cx}V${y}" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+    html += `<button type="button" class="card td la" data-xlfam="${esc(dono)}" data-g="${g}" style="left:${cx - CW / 2}px;top:${y}px;width:${CW}px;height:${h}px" title="${esc(xfNome(x))}, no ${esc(laDe(crossLinks[dono]))}"><span class="tx"><span class="nm">${esc(x.name ? (mob ? shortName(x) : x.name) : 'Pessoa viva')}${dead ? '<span class="x">\u00a0✝\uFE0E</span>' : ''}</span>${yr(x) !== '—' ? `<span class="meta">${esc(yr(x))}</span>` : ''}<span class="meta">outro livro</span></span></button>`;
+    if (g >= G - 1 || !x.name) return;
+    const c = casalDeLa(laCache[dono].grandparents.filter(a => String(a.of).split(' e ').includes(x.name)));
+    if (c.father) placeLa(c.father, g + 1, i * 2, dono, cx, y + h);
+    if (c.mother) placeLa(c.mother, g + 1, i * 2 + 1, dono, cx, y + h);
+  };
   const place = (id, g, i, childId, role, cx0, cy0) => {
     const n = 2 ** g, w = g === 0 ? PW : CW, h = hOf(g);
     const cx = g === 0 ? W / 2 : (i + .5) * (W - 2 * M) / n + M, y = rowY(g), x = cx - w / 2;
@@ -310,7 +320,10 @@ function drawChart(cresce) {
       const mt = mob && g > 0 ? meta.replace(/([★✝]\uFE0E?) /g, '$1') : meta;
       const vt = vtSeen.has(q.id) ? '' : (vtSeen.add(q.id), `view-transition-name:p-${vtName(q.id)};`);
       html += `<button type="button" class="card td${g === 0 ? ' focus main' : ''}${av ? ' comfoto' : ''}" data-id="${esc(q.id)}" data-g="${g}" style="${vt}left:${x}px;top:${y}px;width:${w}px;height:${h}px" title="${esc(q.name)}">${av}<span class="tx"><span class="nm">${esc(nm)}${isDead(q) ? '<span class="x">\u00a0✝\uFE0E</span>' : ''}</span>${sub ? `<span class="fn">${esc(sub)}</span>` : ''}${mt ? `<span class="meta">${esc(mt)}</span>` : ''}</span></button>`;
-      if (g < G - 1) { place(q.fatherId, g + 1, i * 2, q.id, 'father', cx, y + h); place(q.motherId, g + 1, i * 2 + 1, q.id, 'mother', cx, y + h); }
+      if (g < G - 1) {
+        const la = P(q.fatherId) && P(q.motherId) ? {} : casalDeLa(novosDeLa(q, 'parents'));
+        for (const [k, role, n] of [['fatherId', 'father', 0], ['motherId', 'mother', 1]]) if (!P(q[k]) && la[role]) placeLa(la[role], g + 1, i * 2 + n, q.id, cx, y + h); else place(q[k], g + 1, i * 2 + n, q.id, role, cx, y + h);
+      }
     } else {
       html += `<button type="button" class="card td empty" data-add="${role}" data-child="${esc(childId)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">+ ${role === 'father' ? 'Pai' : 'Mãe'}</button>`;
     }
@@ -416,6 +429,34 @@ document.addEventListener('click', async e => {
     xfTexto = `${r.family}. Parentes de ${r.person.name} no outro livro. ` + g.map(([k, t]) => `${t}: ${r[k].map(xfNome).join(', ')}.`).join(' ');
   } catch (err) { box.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
 });
+// A família do outro livro direto na árvore e na ficha (pedido do Leo, 22/12/2026: não achava o botão). Vem do outro livro
+// na hora, fica só na memória desta página, e aparece tracejada: dá para ver, não para mudar. Quem já está aqui não se repete.
+let laCache = {};
+const laDe = xl => 'livro da família ' + ((xl.other.family || xl.other.book || '').replace(/^fam[ií]lia\s+/i, '') || 'do outro lado');
+function familiaLa(id) {
+  const xl = me && !isGuest() ? crossLinks[id] : null;
+  if (!xl || xl.status !== 'confirmed' || !(xl.level >= 1)) return null;
+  if (!laCache[id]) {
+    const guarda = laCache, r = guarda[id] = { esperando: true };
+    api(`/api/cross-link/${encodeURIComponent(id)}/family`).then(f => Object.assign(r, f, { ok: true }), e => { r.erro = e.message; }).finally(() => {
+      r.esperando = false; if (guarda !== laCache) return;
+      drawChart(); if (focus === id) renderRecord();
+    });
+  }
+  return laCache[id];
+}
+// Parentes de lá que ainda não estão aqui: k = parents, siblings ou children.
+function novosDeLa(p, k) {
+  const f = familiaLa(p.id); if (!f?.ok) return [];
+  const chave = s => norm(s).replace(/\s+/g, ' ').trim(), sexo = x => (x.sex || '')[0] || '';
+  const aqui = k === 'parents' ? [P(p.fatherId), P(p.motherId)].filter(Boolean) : k === 'siblings' ? siblingsOf(p.id) : childrenOf(p.id), nomes = new Set(aqui.map(q => chave(q.name)));
+  return f[k].filter(x => !(x.name && nomes.has(chave(x.name))) && !(k === 'parents' && (aqui.length > 1 || (sexo(x) === 'm' && P(p.fatherId)) || (sexo(x) === 'f' && P(p.motherId)))));
+}
+// Pai e mãe de lá, cada um no seu lugar da árvore (quem não tem o sexo preenchido fica no lugar que sobrar).
+function casalDeLa(lista) {
+  const pai = lista.find(x => /^m/i.test(x.sex)), mae = lista.find(x => /^f/i.test(x.sex)), resto = lista.filter(x => x !== pai && x !== mae);
+  return { father: pai || resto.shift() || null, mother: mae || resto.shift() || null };
+}
 // Versões da família: as guardadas na tabela e as antigas que vieram dos relatos em nota
 // ("Outra versão de nascimento: 1947 (fonte). Mantido "1946"."). Nada é descartado.
 const VFIELD = { birth: 'Nascimento', birth_place: 'Local de nascimento', death: 'Falecimento', death_place: 'Local de falecimento', marriage: 'Casamento', marriage_place: 'Local do casamento', father: 'Pai', mother: 'Mãe', name: 'Nome', outro: 'Outra coisa' };
@@ -529,7 +570,11 @@ function renderRecord() {
   // Cada cônjuge ou companheiro(a) com o tipo da relação, a data e o lugar daquela união.
   const conjugesHtml = sps.length ? sps.map(id => { const u = uniao(p.id, id); return `<p class="klabel">${esc([u.label, u.date, u.place].filter(Boolean).join(' · '))}</p>${chips([P(id)])}`; }).join('')
     : p.relation === 'solteiro' ? `<p class="none">${p.sex === 'f' ? 'Solteira' : p.sex === 'm' ? 'Solteiro' : 'Solteiro(a)'}.</p>` : chips([]);
-  kin.innerHTML = `<h4>Pais ${sayBtn('kin:pais')}</h4>${chips(par)}<h4>${sps.length > 1 ? 'Cônjuges e companheiros' : 'Cônjuge'} ${sayBtn('kin:conjuge')}</h4>${conjugesHtml}${coparents.length ? `<h4>Teve filhos com ${sayBtn('kin:cop')}</h4>${chips(coparents.map(P))}` : ''}<h4>Filhos ${sayBtn('kin:filhos')}</h4>${kids.length ? kidsHtml + descNote : descNote || chips(kids)}<h4>Irmãos ${sayBtn('kin:irmaos')}</h4>${sibHtml}`
+  // Parentes que só estão no livro ligado: logo abaixo dos daqui, com o nome do livro.
+  const lig = familiaLa(p.id), semNinguem = '<p class="none">Ninguém registrado ainda.</p>';
+  const comLa = (k, html) => { const l = novosDeLa(p, k); return l.length ? (html.trim() === semNinguem ? '' : html) + `<p class="klabel">No ${esc(laDe(crossLinks[p.id]))}, só para ver</p><div class="chips">${l.map(x => `<button type="button" class="chip la" data-xlfam="${esc(p.id)}">${esc(xfNome(x))}</button>`).join('')}</div>` : html; };
+  const avisoLa = lig?.esperando ? '<p class="note">Buscando a família no outro livro…</p>' : lig?.erro ? `<p class="hint">A família no outro livro não apareceu agora: ${esc(lig.erro)}</p>` : '';
+  kin.innerHTML = `${avisoLa}<h4>Pais ${sayBtn('kin:pais')}</h4>${comLa('parents', chips(par))}<h4>${sps.length > 1 ? 'Cônjuges e companheiros' : 'Cônjuge'} ${sayBtn('kin:conjuge')}</h4>${conjugesHtml}${coparents.length ? `<h4>Teve filhos com ${sayBtn('kin:cop')}</h4>${chips(coparents.map(P))}` : ''}<h4>Filhos ${sayBtn('kin:filhos')}</h4>${comLa('children', kids.length ? kidsHtml + descNote : descNote || chips(kids))}<h4>Irmãos ${sayBtn('kin:irmaos')}</h4>${comLa('siblings', sibHtml)}`
     + (P(p.fatherId) ? fold('tp', 'Tios paternos', uncles(p.fatherId)) : '') + (P(p.motherId) ? fold('tm', 'Tios maternos', uncles(p.motherId)) : '')
     + (P(p.fatherId) ? fold('pp', 'Primos do lado do pai', cousins(p.fatherId)) : '') + (P(p.motherId) ? fold('pm', 'Primos do lado da mãe', cousins(p.motherId)) : '');
 }
@@ -1685,6 +1730,8 @@ function sayText(key, btn) {
   const p = P(focus), nm = p ? callName(p) : '', fam = familyName || 'família';
   const pn = p ? notes.filter(n => n.personId === p.id) : [];
   const lists = sayLists[key.slice(4)] || {};
+  // Depois dos parentes daqui, lê os que só estão no livro ligado.
+  const lidoDeLa = (k, daqui) => { const l = novosDeLa(p, k), r = daqui(); return l.length ? [...(typeof r === 'string' ? [[r, head]] : r), [`No ${laDe(crossLinks[p.id])}: ${l.map(xfNome).join(', ')}.`, box.find(n => n.querySelector?.('.la')) || null]] : r; };
   const T = {
     auth: () => `Esta é a entrada do site da ${fam}. ${$('#authSub').textContent} Escreva o seu e-mail e a sua senha, e toque em ${$('#authBtn').textContent}. Se precisar, peça ajuda a alguém da família.`,
     site: () => `Este é o livro da ${fam}, a árvore da família. Em cima, você procura uma pessoa pelo nome. No botão Menu, lá em cima, ficam o mapa, as fotos, a cozinha, o blog e a sua conta. Logo abaixo fica a árvore, e depois a ficha da pessoa escolhida. Toque no nome de uma pessoa para ver a ficha dela. Em cada parte tem um alto-falante como este: toque nele para ouvir o que está ali.${canWrite() && canRecord() ? ' Para contar uma história falando, abra a ficha da pessoa e toque em Contar falando.' : ''}`,
@@ -1697,6 +1744,7 @@ function sayText(key, btn) {
       return [[`Esta é a árvore de ${nm}. Mostra os pais, os avós e os bisavós.`, fb(p.id) || head],
         [P(p.fatherId) ? 'O pai é ' + names([P(p.fatherId)]) + '.' : 'O pai ainda não está na árvore.', P(p.fatherId) ? fb(p.fatherId) : null],
         [P(p.motherId) ? 'A mãe é ' + names([P(p.motherId)]) + '.' : 'A mãe ainda não está na árvore.', P(p.motherId) ? fb(p.motherId) : null],
+        ...(la => la.length ? [[`No ${laDe(crossLinks[p.id])}, os pais são: ${la.map(xfNome).join(' e ')}.`, document.querySelector('#fig .card.la')]] : [])(novosDeLa(p, 'parents')),
         ['Toque numa pessoa para ver a ficha dela.', null]];
     },
     index: () => `Aqui está a lista das pessoas da árvore. São ${$('#index').children.length} pessoas. Toque num nome para ver a ficha.`,
@@ -1717,21 +1765,21 @@ function sayText(key, btn) {
       out.push(['Mais abaixo ficam a família, as fotos e as lembranças. Toque nos alto-falantes para ouvir cada parte.', null]);
       return out;
     },
-    'kin:pais': () => lists.list?.length ? peopleSegs(`Os pais de ${nm} são:`, lists.list, box, head) : `Os pais de ${nm} ainda não estão na árvore.`,
+    'kin:pais': () => lidoDeLa('parents', () => lists.list?.length ? peopleSegs(`Os pais de ${nm} são:`, lists.list, box, head) : `Os pais de ${nm} ainda não estão na árvore.`),
     'kin:conjuge': () => lists.list?.length ? peopleSegs(`${lists.list.length > 1 ? 'Os cônjuges' : 'O cônjuge, o marido ou a esposa,'} de ${nm}:`, lists.list, box, head) : `O marido ou a esposa de ${nm} ainda não está na árvore.`,
     'kin:cop': () => peopleSegs(`${nm} teve filhos com:`, lists.list, box, head),
-    'kin:filhos': () => !lists.list?.length ? (p.descendants ? DESC[p.descendants] + '.' : `Nenhum filho de ${nm} está na árvore ainda.`)
+    'kin:filhos': () => lidoDeLa('children', () => !lists.list?.length ? (p.descendants ? DESC[p.descendants] + '.' : `Nenhum filho de ${nm} está na árvore ainda.`)
       : [[`${nm} tem ${lists.list.length} ${lists.list.length > 1 ? 'filhos' : 'filho'} na árvore.`, head],
         ...(lists.groups ? lists.groups.flatMap(g => { const t = g.label || 'Com pai ou mãe não informado'; const lab = box.find(n => n.classList.contains('klabel') && (g.label ? n.textContent === g.label : !n.textContent.startsWith('Com '))); return [[t + ':', lab], ...[...g.list].sort(byName).map(q => nameSeg(q, box))]; })
-          : [...lists.list].sort(byName).map(q => nameSeg(q, box)))],
-    'kin:irmaos': () => {
+          : [...lists.list].sort(byName).map(q => nameSeg(q, box)))]),
+    'kin:irmaos': () => lidoDeLa('siblings', () => {
       const lab = t => box.find(n => n.classList.contains('klabel') && n.textContent === t);
       const out = [];
       if (lists.list?.length) out.push(...peopleSegs(`Os irmãos de ${nm}:`, lists.list, box, head));
       if (lists.f?.length) out.push(['Por parte de pai:', lab('Por parte de pai')], ...[...lists.f].sort(byName).map(q => nameSeg(q, box)));
       if (lists.m?.length) out.push(['Por parte de mãe:', lab('Por parte de mãe')], ...[...lists.m].sort(byName).map(q => nameSeg(q, box)));
       return out.length ? out : `Nenhum irmão de ${nm} está na árvore ainda.`;
-    },
+    }),
     'sec:fotos': () => { const n = files.filter(f => f.personId === p.id && !f.profile && !/^audio\//.test(f.mime)).length; return `Aqui ficam as fotos e os documentos de ${nm}. ${n ? 'Tem ' + n + '. Toque numa foto para ver maior.' : 'Ainda não tem nenhum.'}`; },
     'sec:videos': () => { const l = media.filter(m => m.personId === p.id), lis = box.flatMap(n => [...n.querySelectorAll('li')]); return l.length ? [[`Aqui ficam vídeos e links sobre ${nm}. Tem ${l.length}:`, head], ...l.map((m, i) => [(m.title || 'um link') + '.', lis[i]]), ['Toque para abrir.', null]] : `Aqui ficam vídeos e links sobre ${nm}. Ainda não tem nenhum.`; },
     'sec:audios': () => `Aqui ficam conversas gravadas sobre ${nm}. Toque no botão de tocar, o triângulo, para ouvir.`,
