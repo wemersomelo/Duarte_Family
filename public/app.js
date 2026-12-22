@@ -1296,8 +1296,12 @@ async function loadReports() {
 }
 /* Item já resolvido (pedido atendido, denúncia resolvida, gravação já passada): aparece minimizado numa linha só,
    para não ocupar a janela (pedido do Leo, 22/12/2026). Tocar abre; "Minimizar" fecha de novo. */
-const minimizado = (resumo, corpo) => `<details class="feito"><summary><span class="fres">${resumo}</span><span class="fver">ver</span></summary><div class="fcorpo">${corpo}<div class="actions small"><button type="button" class="link" data-minimizar>Minimizar</button></div></div></details>`;
-document.addEventListener('click', e => { const b = e.target.closest('[data-minimizar]'); if (b) { const d = b.closest('details.feito'); d.open = false; d.querySelector('summary').focus(); } });
+const VER = '<span class="fver"><span class="abre">ver</span><span class="fecha">minimizar</span></span>';
+const BOTAO_MIN = '<div class="actions small"><button type="button" class="link" data-minimizar>Minimizar</button></div>';
+const minimizado = (resumo, corpo, attrs = '') => `<details class="feito"${attrs}><summary><span class="fres">${resumo}</span>${VER}</summary><div class="fcorpo">${corpo}${BOTAO_MIN}</div></details>`;
+// Cada seção de Administrar abre e minimiza do mesmo jeito: no título e no fim (pedido do Leo, 22/12/2026).
+for (const d of document.querySelectorAll('.asec')) { d.querySelector('summary').insertAdjacentHTML('beforeend', VER); d.insertAdjacentHTML('beforeend', BOTAO_MIN); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-minimizar]'); if (b) { const d = b.closest('details.feito, .asec'); d.open = false; d.querySelector('summary').focus(); } });
 // Aprovar um pedido de livro: o site cria o livro com código e manda o e-mail para a pessoa.
 const approveBox = (id, name) => `<div class="cmdbox"><button type="button" class="primary" data-bookapprove="${id}">Aprovar e criar o livro</button><p class="note">Cria o livro da ${esc(name || 'família')} com um código curto e manda para a pessoa o endereço e a chave de instalação. Nada é misturado com o seu livro.</p></div>`;
 const bookDone = r => `<div class="cmdbox"><p><b>Livro criado:</b> código <b>${esc(r.code)}</b> · <a href="${esc(r.url)}" target="_blank">${esc(r.url)}</a></p>${r.setupUrl ? `<p class="note">${r.mailed ? 'O e-mail com o endereço e a chave de instalação já foi para a pessoa.' : 'O e-mail não está configurado: mande você mesmo este link para a pessoa.'} Link de instalação (só para ela): <code>${esc(r.setupUrl)}</code></p><button type="button" data-copyurl="${esc(r.setupUrl)}">Copiar link de instalação</button>` : ''}</div>`;
@@ -1323,6 +1327,22 @@ async function loadBookRequests() {
 // Abre sozinha quando chega um pedido (uma vez por visita), pelo botão em Administrar, ou para mudar as escolhas depois.
 let xaPedidos = [], xaLigacoes = [], xaAtual = null;
 const XA_OPC = ['nomes', 'linhagem', 'datas', 'historias', 'repetidos'];
+// Cada opção, de cada lado. Só passa o que os dois abriram.
+const XA_NOME = { nomes: 'nomes dos parentes próximos', linhagem: 'linhagem completa', datas: 'datas e lugares dos falecidos', historias: 'histórias, lembranças e fotos', repetidos: 'soma dos parentes repetidos' };
+const ladoAbriu = (l, k, meu) => k === 'historias' ? !!(meu ? l.myFicha : l.otherFicha) : (meu ? l.myLevel : l.otherLevel) >= (k === 'datas' ? 2 : 1) && (k === 'linhagem' ? !!(meu ? l.myLinha : l.otherLinha) : k === 'repetidos' ? !!(meu ? l.meuSim : l.simDeLa) : true);
+const faltaEu = l => XA_OPC.some(k => ladoAbriu(l, k, false) && !ladoAbriu(l, k, true));
+// Cada ligação abre e minimiza (pedido do Leo, 22/12/2026); o aparelho lembra a que ficou fechada.
+const ligFechada = id => { try { return localStorage.getItem('xlFechada' + BASE + ':' + id) === '1'; } catch { return false; } };
+// Guarda na hora: o evento toggle chega depois, e recarregar a página em seguida perdia a escolha.
+new MutationObserver(l => {
+  for (const { target: d } of l) if (d.dataset.xllig) try { const k = 'xlFechada' + BASE + ':' + d.dataset.xllig; if (d.open) localStorage.removeItem(k); else localStorage.setItem(k, '1'); } catch {}
+}).observe($('#xlLinks'), { subtree: true, attributeFilter: ['open'] });
+// Em Administrar, só um resumo; as escolhas ficam todas na janela (pedido do Leo, 22/12/2026).
+function resumoLigacao(l) {
+  const quais = (eu, la) => XA_OPC.filter(k => ladoAbriu(l, k, true) === eu && ladoAbriu(l, k, false) === la).map(k => XA_NOME[k]).join('; ');
+  const passa = quais(true, true), faltaMeu = quais(false, true), faltaLa = quais(true, false);
+  return `<p class="note"><b>Passa agora:</b> ${passa || 'só a pessoa em comum'}.</p>${faltaMeu ? `<p class="note"><b>Falta você autorizar:</b> ${faltaMeu}.</p>` : ''}${faltaLa ? `<p class="note"><b>Falta a outra família autorizar:</b> ${faltaLa}.</p>` : ''}`;
+}
 function xaDepende() { const f = $('#xaform').elements; for (const k of ['linhagem', 'datas', 'repetidos']) { f[k].disabled = !f.nomes.checked; if (!f.nomes.checked) f[k].checked = false; } }
 function abrirAutorizacao(o) {
   const f = $('#xaform'), pedido = !!o.pedido; f.reset(); xaAtual = o; $('#xaErr').textContent = '';
@@ -1337,11 +1357,16 @@ function abrirAutorizacao(o) {
     if (iguais.length === 1) $('#xaPessoa').value = iguais[0].id; // dois com o mesmo nome: quem decide é a pessoa
   } else {
     const l = o.ligacao; $('#xaQuem').textContent = `Ligação com o ${laDe(l)}. Vale sempre a escolha mais fechada das duas famílias.`;
-    if (l.myLevel >= 1 && (l.meuSim || l.myFicha || l.myLinha)) { f.elements.linhagem.checked = l.myLinha; f.elements.datas.checked = l.myLevel >= 2; f.elements.historias.checked = l.myFicha; f.elements.repetidos.checked = l.meuSim; }
+    // Mostra como está hoje. Do lado que nunca abriu nada, vem tudo marcado, como num pedido novo.
+    if (XA_OPC.some(k => ladoAbriu(l, k, true))) for (const k of XA_OPC) f.elements[k].checked = ladoAbriu(l, k, true);
   }
-  xaDepende(); f.closest('dialog').showModal();
+  for (const k of XA_OPC) $(`#xaform [data-xala="${k}"]`).textContent = pedido ? '' : ladoAbriu(o.ligacao, k, false) ? 'A outra família já autorizou.' : 'A outra família ainda não autorizou.';
+  xaDepende(); xaTudo(); f.closest('dialog').showModal();
 }
 $('#xaform').elements.nomes.addEventListener('change', e => { xaDepende(); if (e.target.checked) for (const k of ['linhagem', 'datas', 'repetidos']) $('#xaform').elements[k].checked = true; });
+function xaTudo() { $('#xaTudo').hidden = XA_OPC.every(k => $('#xaform').elements[k].checked); }
+$('#xaTudo').addEventListener('click', () => { for (const k of XA_OPC) $('#xaform').elements[k].checked = true; xaDepende(); xaTudo(); });
+$('#xaform').addEventListener('change', xaTudo);
 async function xaResponder(url, body, btn) {
   btn.disabled = true; $('#xaErr').textContent = '';
   try { await api(url, { method: 'POST', body }); $('#xadlg').close(); await load(); if ($('#adlg')?.open) loadCrossLinks(); }
@@ -1375,15 +1400,10 @@ async function loadCrossLinks() {
   $('#xlList').insertAdjacentHTML('afterbegin', (d.pairs || []).map(r => `<div class="alert" data-xlpairs="${r.id}"><p>${esc(r.title)}</p><p class="note">Deixe marcadas só as que são mesmo a mesma pessoa. As fichas delas passam a se somar nos dois livros, com as mesmas escolhas da ligação que já existe entre vocês.</p>
     ${r.pairs.map(x => par(x, x.hubId, false)).join('')}<div class="actions small"><button type="button" class="primary" data-xlpairsok>Confirmar as marcadas</button><button type="button" class="link danger" data-xlpairsno>Nenhuma é a mesma pessoa</button></div></div>`).join(''));
   if (d.pairs?.length) { $('#xlCount').textContent = `(${d.pending.length + d.pairs.length} aguardando)`; if (!d.pending.length) $('#xlList > .none')?.remove(); }
-  const NIVEL = ['Só a pessoa em comum', 'Os nomes dos parentes próximos', 'Os nomes, e datas e lugares dos falecidos'];
-  $('#xlLinks').innerHTML = (d.links || []).filter(l => l.status === 'confirmed' && !l.baseId).map(l => `<div class="alert"><p><b>${esc(/^fam[ií]lia\b/i.test(l.other.family) ? l.other.family : 'Família ' + (l.other.family || l.other.book))}</b>: ${esc(P(l.person)?.name || 'pessoa em comum')}${l.other.name ? ` (lá: ${esc(l.other.name)})` : ''}</p>
-    <label class="f">O que a outra família pode ver do seu livro<select id="xllevel-${l.requestId}" data-xllevel="${l.requestId}">${NIVEL.map((n, i) => `<option value="${i}"${i === l.myLevel ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-    <p class="note">A outra família escolheu: <b>${NIVEL[l.otherLevel]}</b>. Vale a escolha mais fechada das duas: <b>${NIVEL[l.level]}</b>.</p>
-    <label class="check"><input type="checkbox" id="xlficha-${l.requestId}" data-xlficha="${l.requestId}"${l.myFicha ? ' checked' : ''}> Somar as histórias, lembranças, informações e fotos desta pessoa e dos parentes repetidos confirmados, se já faleceram. Documentos nunca vão.</label>
-    <p class="note">${l.otherFicha ? 'A outra família já ligou a soma.' : 'A outra família ainda não ligou a soma.'} Ela só acontece quando as duas ligam. Datas, lugares e apelidos de quem já faleceu já se somam.</p>
-    <div class="actions small"><button type="button"${l.meuSim ? '' : ' class="primary"'} data-xlopc="${l.requestId}">Escolher o que passa</button><button type="button" class="link danger" data-xlundo="${l.requestId}">Desfazer a ligação</button></div>
+  $('#xlLinks').innerHTML = (d.links || []).filter(l => l.status === 'confirmed' && !l.baseId).map(l => minimizado(`<b>${esc(/^fam[ií]lia\b/i.test(l.other.family) ? l.other.family : 'Família ' + (l.other.family || l.other.book))}</b>: ${esc(P(l.person)?.name || 'pessoa em comum')}${l.other.name ? ` (lá: ${esc(l.other.name)})` : ''}${faltaEu(l) ? ' <span class="note">· falta você autorizar</span>' : ''}`, `    ${resumoLigacao(l)}
+    <div class="actions small"><button type="button"${faltaEu(l) ? ' class="primary"' : ''} data-xlopc="${l.requestId}">Escolher o que passa</button><button type="button" class="link danger" data-xlundo="${l.requestId}">Desfazer a ligação</button></div>
     ${(f => f.length ? `<p class="note"><b>Parentes repetidos já confirmados (${f.length})</b></p><ul class="notes">${f.map(x => `<li>${esc(P(x.person)?.name || '')} <button type="button" class="link danger" data-xlundo="${x.requestId}">não é a mesma pessoa</button></li>`).join('')}</ul>` : '')((d.links || []).filter(x => x.baseId === l.requestId && x.status === 'confirmed'))}
-    <div data-xlrep="${l.requestId}"></div></div>`).join('');
+    <div data-xlrep="${l.requestId}"></div>`, ` data-xllig="${l.requestId}"${ligFechada(l.requestId) ? '' : ' open'}`)).join('');
   // Parentes com o mesmo nome e no mesmo lugar da família, nos dois livros: o administrador marca e o de lá confirma.
   const rep = await api('/api/admin/cross-links/repetidos').catch(() => ({ pairs: [] }));
   if (rep.juntos) { load(); return loadCrossLinks(); } // entraram agora: mostra a lista já com eles
@@ -1392,18 +1412,6 @@ async function loadCrossLinks() {
     box.innerHTML = l.length ? `<p class="note"><b>Parecem estar nos dois livros (${l.length})</b></p><p class="note">Têm o mesmo nome e o mesmo lugar na família. Confira e marque quem é a mesma pessoa. O administrador de lá confirma, e as fichas passam a se somar.</p>${l.map(x => par(x, x.personId, false)).join('')}<div class="actions small"><button type="button" class="primary" data-xlrepok>Pedir para somar as marcadas</button></div>` : '';
   }
 }
-document.addEventListener('change', async e => {
-  const c = e.target.closest('[data-xlficha]'); if (!c) return;
-  $('#aErr').textContent = '';
-  await api(`/api/admin/cross-links/link/${c.dataset.xlficha}/ficha`, { method: 'PUT', body: { on: c.checked } }).catch(err => $('#aErr').textContent = err.message);
-  await loadCrossLinks(); load();
-});
-document.addEventListener('change', async e => {
-  const s = e.target.closest('[data-xllevel]'); if (!s) return;
-  $('#aErr').textContent = '';
-  await api(`/api/admin/cross-links/link/${s.dataset.xllevel}/level`, { method: 'PUT', body: { level: Number(s.value) } }).catch(err => $('#aErr').textContent = err.message);
-  await loadCrossLinks(); load();
-});
 async function loadAdmin() {
   loadBookRequests().catch(() => {}); loadReports().catch(() => {}); loadCrossLinks().catch(() => {});
   $('#famform').elements.name.value = familyName;

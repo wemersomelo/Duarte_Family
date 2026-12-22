@@ -253,6 +253,8 @@ function openDb(file) {
   // people.minor_ok: alguém declarou ter autorização dos responsáveis para registrar este menor de idade
   if (!cols('people').includes('minor_ok')) db.exec(`ALTER TABLE people ADD COLUMN minor_ok INTEGER NOT NULL DEFAULT 0`);
   if (!cols('notifications').includes('mailed_at')) db.exec(`ALTER TABLE notifications ADD COLUMN mailed_at TEXT`);
+  // users.cookies_ga: resposta ao aviso de cookies ('sim'/'nao'), para a pessoa responder uma vez só em qualquer navegador onde entrou
+  if (!cols('users').includes('cookies_ga')) db.exec(`ALTER TABLE users ADD COLUMN cookies_ga TEXT NOT NULL DEFAULT ''`);
   if (!cols('users').includes('email_updates')) db.exec(`ALTER TABLE users ADD COLUMN email_updates INTEGER NOT NULL DEFAULT 1`);
   if (!cols('people').includes('photo_file_id')) db.exec(`ALTER TABLE people ADD COLUMN photo_file_id TEXT DEFAULT ''`);
   // people.photo_public: a própria pessoa (ou quem cuida da ficha) liberou a foto de perfil para

@@ -694,6 +694,16 @@ app.post('/api/me/delete', needUser, (req, res) => {
   res.setHeader('Set-Cookie', `${CK('sid')}=; HttpOnly; SameSite=Lax; Path=${CPATH}; Max-Age=0${COOKIE_SECURE ? '; Secure' : ''}`);
   res.json({ ok: true });
 });
+// Resposta ao aviso de cookies guardada na conta: quem entrou responde uma vez só, em qualquer navegador ou aparelho.
+// Sem conta, nada é guardado aqui (fica só no aparelho, em public/cookies.js).
+app.get('/api/me/cookies', (req, res) => res.json({ escolha: req.user ? (db.prepare('SELECT cookies_ga c FROM users WHERE id=?').get(req.user.id) || {}).c || '' : '' }));
+app.put('/api/me/cookies', (req, res) => {
+  const e = (req.body || {}).escolha;
+  if (!['sim', 'nao'].includes(e)) return res.status(400).json({ error: 'Escolha inválida.' });
+  if (!req.user) return res.json({ ok: false });
+  db.prepare('UPDATE users SET cookies_ga=? WHERE id=?').run(e, req.user.id);
+  res.json({ ok: true });
+});
 app.post('/api/me/accept-terms', needUser, (req, res) => { acceptTerms(req.user.id); log(req, 'aceitou os termos', null, { versao: TERMS_VERSION }); res.json({ ok: true, version: TERMS_VERSION }); });
 
 // ---------- pedidos de livro: famílias de fora pedem a árvore delas (página /comecar) ----------
