@@ -17,6 +17,7 @@ const port = server.address().port;
 const base = `http://127.0.0.1:${port}`;
 
 // Mapa, fotos, cozinha, conta etc. ficam no menu do topo: abre o menu e toca na opção.
+async function abrirInfo(pg, sempre) { if (!sempre && await pg.locator('#slip [data-xlfam]').isVisible()) return; await pg.locator('#slip [data-drop="acMais"]').click(); await pg.locator('#slip [role=menuitem][data-act="fichainfo"]').click(); await pg.locator('#fichaInfo').waitFor(); }
 async function doMenu(pg, sel) { await pg.locator('#menuBtn').click(); await pg.locator(sel).click(); }
 
 async function setupData() {
@@ -266,6 +267,19 @@ async function setupData() {
   await page.locator('#slip [data-drop="acMais"]').click();
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#acMais').isHidden(), 'Esc fecha o menu da ficha');
+  // Ficha mais limpa (pedido do Leo): "Registrado por" fica em Mais > "Sobre esta ficha"; as permissões, nos três pontinhos.
+  assert.ok(await page.locator('#slip .by').isHidden(), '"Registrado por" não fica à vista');
+  await page.locator('#slip [data-drop="acMais"]').click();
+  await page.locator('#acMais [data-act="fichainfo"]').click();
+  assert.ok(await page.locator('#fichaInfo .by').isVisible(), 'Sobre esta ficha mostra quem registrou');
+  await page.locator('#fichaInfo [data-act="fichainfo"]').click();
+  assert.ok(await page.locator('#fichaInfo').isHidden(), 'Minimizar esconde de novo');
+  if (await page.locator('#slip .perfilbtn').count()) {
+    await page.locator('#slip .perfilbtn').click();
+    assert.ok(await page.locator('#perfilCfg').isVisible() && /Foto de perfil|Pais e avós|veem/.test(await page.locator('#perfilCfg').textContent()), 'três pontinhos mostram as permissões juntas');
+    await page.locator('#perfilCfg [data-act="perfilcfg"]').click();
+    assert.ok(await page.locator('#perfilCfg').isHidden(), 'Fechar esconde as permissões');
+  }
   // No celular, o menu da ficha cabe na tela.
   { const vp0 = page.viewportSize(); await page.setViewportSize({ width: 320, height: vp0.height });
     for (const id of ['acAdd', 'acMais']) { await page.locator(`#slip [data-drop="${id}"]`).click(); const r = await page.locator('#' + id).evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, innerWidth]; }); assert.ok(r[0] >= 0 && r[1] <= r[2], `menu ${id} dentro da tela no celular: ` + r); await page.keyboard.press('Escape'); }
@@ -1217,7 +1231,17 @@ async function setupData() {
     const jc = await browser.newContext(), jp = await jc.newPage();
     await jc.addCookies(HJ.cookie.split('; ').map(c => { const i = c.indexOf('='); return { name: c.slice(0, i), value: c.slice(i + 1), domain: '127.0.0.1', path: '/' + code }; }));
     await jp.goto(`${base}/${code}/#${comum}`);
-    await jp.locator('#slip [data-xlfam]').waitFor();
+    await jp.locator('#slip [data-xlfam]').waitFor({ state: 'attached' });
+    // "Registrado por" e quem vê a ficha ficam em Mais, "Sobre esta ficha" (pedido do Leo).
+    assert.ok(await jp.locator('#slip .by').isHidden(), '"Registrado por" não fica à vista');
+    await abrirInfo(jp, true);
+    assert.ok(await jp.locator('#slip .by').isVisible(), 'Mais > Sobre esta ficha mostra a informação');
+    // Permissões juntas no botão de três pontinhos ao lado do nome.
+    if (await jp.locator('#slip .perfilbtn').count()) {
+      assert.ok(await jp.locator('#perfilCfg').isHidden(), 'permissões começam escondidas');
+      await jp.locator('#slip .perfilbtn').click();
+      assert.ok(await jp.locator('#perfilCfg').isVisible(), 'três pontinhos mostram as permissões');
+    }
     const jt = await jp.locator('#main').textContent();
     assert.ok(/na árvore da família Duarte/.test(jt) && !/família Família/i.test(jt), 'não repete a palavra família');
     await jc.close();
@@ -1228,6 +1252,7 @@ async function setupData() {
     await page.locator('#slip [data-xlopc]').click();
     for (const k of ['linhagem', 'datas', 'historias', 'repetidos']) await page.locator(`#xaform [name=${k}]`).uncheck();
     await page.locator('#xaSim').click();
+    await page.locator('#slip [data-xlfam]').waitFor({ state: 'attached' }); await abrirInfo(page);
     await page.locator('#slip [data-xlfam]').click();
     await page.waitForFunction(() => /Zefa Lopes/.test(document.querySelector('#xfBody').textContent));
     const xf = await page.locator('#xfdlg').textContent();
@@ -1348,6 +1373,15 @@ async function setupData() {
     for (const b of app.locals.books.list()) app.locals.books.stop(b.code);
   }
 
+  // "Esta pessoa é você · não sou eu" fica embaixo, junto de "Denunciar" (pedido do Leo, 22/12/2026).
+  { const pid = ids.pai; await page.goto(base + '/#' + pid); await page.locator('#slip .fichaacoes').waitFor();
+    const eu = body => page.evaluate(b => fetch('/api/me/person', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.status), body);
+    assert.equal(await eu({ personId: pid }), 200);
+    await page.reload(); await page.locator('#slip .eumesmo [data-act="notme"]').waitFor();
+    const ordem = await page.evaluate(() => { const s = document.querySelector('#slip'), a = s.querySelector('.fichaacoes'), m = s.querySelector('.eumesmo'), d = s.querySelector('[data-report="person"]'); return !!(a.compareDocumentPosition(m) & 4) && !!(m.compareDocumentPosition(d) & 4); });
+    assert.ok(ordem, '"não sou eu" fica embaixo, logo antes de Denunciar');
+    assert.equal(await eu({ personId: '' }), 200);
+    await page.reload(); await page.locator('#slip .fichaacoes').waitFor(); }
   // Site sem e-mail configurado: "Esqueci a senha" continua lá e o pedido vai para o administrador
   const nomail = await browser.newContext();
   const np = await nomail.newPage();
