@@ -260,6 +260,7 @@ tr.flash td{background:light-dark(#fff3c4,#5a4a2a);transition:background .3s}
 
 .docb{color:var(--accent);font-weight:600}
 label.check{display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-size:15px}
+label.check small{display:block;color:var(--ink-soft,inherit);font-size:14px}
 label.check input[type=checkbox]{width:20px;height:20px;min-height:0;flex:0 0 20px;margin:2px 0 0;padding:0;accent-color:var(--accent)}
 
 #notifBtn.hot{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -577,9 +578,9 @@ dt{font-size:15px}
 .lugares small{color:var(--mute);font-size:.8em;white-space:nowrap}
 .grid2>.span2{grid-column:1/-1;margin-top:0}
 /* Tela de editar: o botão Salvar fica sempre à vista, preso no fim da janela */
-#dlg .savebar{position:sticky;bottom:0;z-index:3;background:var(--bg);margin:16px -22px -22px;padding:10px 22px 14px;border-top:1px solid var(--line);align-items:center}
-#dlg .savebar .err{flex-basis:100%;min-height:0}
-#dlg .savebar .err:empty{display:none}
+:is(#dlg,#xadlg) .savebar{position:sticky;bottom:0;z-index:3;background:var(--bg);margin:16px -22px -22px;padding:10px 22px 14px;border-top:1px solid var(--line);align-items:center}
+:is(#dlg,#xadlg) .savebar .err{flex-basis:100%;min-height:0}
+:is(#dlg,#xadlg) .savebar .err:empty{display:none}
 .rasc{font-size:13px;color:var(--muted,inherit);opacity:.8;margin-left:auto}
 /* Enviar conversa e Contar falando não têm form/.admin por dentro: a margem vem da própria janela */
 #envdlg,#voicedlg{padding:22px}

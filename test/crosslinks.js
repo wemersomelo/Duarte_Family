@@ -222,6 +222,75 @@ function client() {
   assert.ok((await C('GET', '/api/tree')).data.crossLinks[j2.id], 'o livro conserta a ligação antiga');
   assert.equal((await L('GET', `/api/cross-link/${c2.id}/family`)).data.parents.length, 2);
 
+  // ---- uma autorização só: o pedido do administrador e o sim de lá juntam tudo ----
+  const TUDO = { nomes: true, datas: true, historias: true, repetidos: true };
+  const ligar = async (daC, daL, opcoes, tudo = true) => {
+    assert.equal((await C('POST', '/api/cross-link/request', { personId: daC, toBook: '', guessName: 'x', tudo })).status, 200);
+    const p = (await L('GET', '/api/admin/cross-links')).data.pending[0], r = await L('POST', `/api/admin/cross-links/${p.id}/decide`, { matchPersonId: daL, opcoes });
+    assert.equal(r.status, 200, JSON.stringify(r.data)); return { id: p.hubId, juntos: r.data.juntos };
+  };
+  const doisLados = async (nome, x, y) => {
+    const f = [];
+    for (const [c, d] of [[L, x], [C, y]]) { const av = await nova(c, { name: 'Avó ' + nome, death: '1900', ...d }), pai = await nova(c, { name: 'Pai ' + nome, death: '1930', motherId: av.id }); f.push({ av: av.id, pai: pai.id, eu: (await nova(c, { name: nome, death: '1970', notes: 'História de ' + (c === L ? 'cá' : 'lá'), fatherId: pai.id })).id }); }
+    return f;
+  };
+  const cl = async (c, id) => (await c('GET', '/api/tree')).data.crossLinks[id];
+  const [u1, u2] = await doisLados('Umbelina Só', { birthPlace: 'Poté, MG' }, { birth: '1840' });
+  const g1 = await ligar(u2.eu, u1.eu, TUDO);
+  assert.equal(g1.juntos, 2, 'o pai e a avó repetidos entram sem outro pedido');
+  let k = await cl(L, u1.eu);
+  assert.deepEqual([k.level, k.myFicha, k.otherFicha, k.junto], [2, true, true, true]);
+  assert.equal(k.other.soma.notes, 'História de lá'); assert.equal((await cl(C, u2.eu)).other.soma.notes, 'História de cá');
+  assert.equal((await cl(L, u1.av)).other.birth, '1840'); assert.equal((await cl(C, u2.av)).other.birthPlace, 'Poté, MG', 'soma nos dois livros');
+  for (const c of [L, C]) assert.ok((await c('GET', '/api/notifications')).data.notifications.some(n => /2 pessoas que estão nos dois livros/.test(n.text)), 'os dois administradores são avisados');
+  // Desfazer um repetido: não volta sozinho.
+  assert.equal((await L('DELETE', `/api/admin/cross-links/link/${(await cl(L, u1.av)).requestId}`)).status, 200);
+  assert.equal((await L('GET', '/api/admin/cross-links/repetidos')).data.juntos, 0); await C('GET', '/api/admin/cross-links/repetidos');
+  assert.ok(!(await cl(L, u1.av)), 'quem não é a mesma pessoa não volta');
+  // Parente cadastrado depois entra também.
+  await nova(L, { name: 'Tio Novo', death: '1950', fatherId: '', motherId: u1.av }); await nova(C, { name: 'Tio Novo', death: '1950', motherId: u2.av });
+  const ir1 = await nova(L, { name: 'Irmão Novo', death: '1960', fatherId: u1.pai }); await nova(C, { name: 'Irmão Novo', birth: '1899', death: '1960', fatherId: u2.pai });
+  assert.equal((await L('GET', '/api/admin/cross-links/repetidos')).data.juntos >= 1, true);
+  assert.equal((await cl(L, ir1.id)).other.birth, '1899');
+  // Quem recebe escolhe: só o que marcou passa, para os dois lados.
+  const [v1, v2] = await doisLados('Vitalina Pouco', {}, {});
+  const g2 = await ligar(v2.eu, v1.eu, { ...TUDO, datas: false, historias: false, repetidos: false });
+  k = await cl(L, v1.eu);
+  assert.deepEqual([g2.juntos, k.level, k.myFicha, k.junto, !!k.other.soma], [0, 1, false, false, false]);
+  assert.ok(!(await cl(C, v2.eu)).other.soma && !(await cl(L, v1.pai)));
+  assert.equal((await tio('POST', `/api/admin/cross-links/link/${g2.id}/juntar`, { opcoes: TUDO })).status, 403);
+  assert.equal((await L('POST', `/api/admin/cross-links/link/${g2.id}/juntar`, { opcoes: TUDO })).data.juntos, 2, 'mudou de ideia depois');
+  // Nada marcado: só a pessoa em comum. E os repetidos dependem dos nomes.
+  const [w1, w2] = await doisLados('Zulmira Nada', {}, {});
+  const g3 = await ligar(w2.eu, w1.eu, { repetidos: true, datas: true });
+  assert.deepEqual([g3.juntos, (await cl(L, w1.eu)).level, (await cl(L, w1.eu)).junto], [0, 0, false]);
+  // Pedido de quem não é administrador, mesmo dizendo "tudo", não abre o livro dele.
+  const [m1, m2] = await doisLados('Membro Pediu', {}, {});
+  assert.equal((await tio('POST', '/api/cross-link/request', { personId: m1.eu, toBook: code, guessName: 'x', tudo: true })).status, 200);
+  const pm = (await C('GET', '/api/admin/cross-links')).data.pending[0];
+  assert.equal((await C('POST', `/api/admin/cross-links/${pm.id}/decide`, { matchPersonId: m2.eu, opcoes: TUDO })).data.juntos, 0);
+  assert.deepEqual([(await cl(L, m1.eu)).level, !!(await cl(C, m2.eu)).other.soma], [0, false], 'falta o sim do administrador daqui');
+
+  // ---- pessoa viva: só ela mesma deixa somar as datas dela ----
+  const vc = await nova(C, { name: 'Vivo Comum', nick: 'Vivinho', birth: '1970', birthPlace: 'Ladainha, MG', notes: 'segredo do vivo' }), vl = await nova(L, { name: 'Vivo Comum' });
+  const tk = (await C('POST', '/api/admin/invites', { role: 'viewer' })).data.token, vivo = client();
+  assert.equal((await vivo('POST', `/${code}/api/invites/${tk}`, { name: 'Vivo', email: 'vivo@ex.com', password: 'senha-forte-4', terms: true, adult: true })).status, 200);
+  assert.equal((await vivo('PUT', `/${code}/api/me/soma`, { on: true })).status, 400, 'sem ficha própria não autoriza nada');
+  assert.equal((await vivo('PUT', `/${code}/api/me/person`, { personId: vc.id })).status, 200);
+  await ligar(vc.id, vl.id, TUDO);
+  assert.ok((await vivo('GET', `/${code}/api/notifications`)).data.notifications.some(n => /autorize na sua ficha/.test(n.text)), 'a pessoa é avisada');
+  const vv = async () => (await cl(L, vl.id)).other;
+  assert.ok(!(await vv()).birth && !(await vv()).nick, 'antes do sim dela, só o nome');
+  await C('PUT', '/api/me/soma', { on: true }); assert.ok(!(await vv()).birth, 'o administrador não autoriza por ela');
+  assert.equal((await vivo('PUT', `/${code}/api/me/soma`, { on: true })).status, 200);
+  assert.deepEqual([(await vv()).birth, (await vv()).birthPlace, (await vv()).nick], ['1970', 'Ladainha, MG', 'Vivinho']);
+  assert.ok(!JSON.stringify(await vv()).includes('segredo'), 'histórias de vivo não vão');
+  await vivo('PUT', `/${code}/api/people/${vc.id}/private`, { on: true }); assert.ok(!(await vv()).birth, 'ocultar vale mais');
+  await vivo('PUT', `/${code}/api/people/${vc.id}/private`, { on: false }); assert.ok((await vv()).birth);
+  await vivo('PUT', `/${code}/api/me/soma`, { on: false }); assert.ok(!(await vv()).birth, 'voltou atrás');
+  await vivo('PUT', `/${code}/api/me/soma`, { on: true }); await vivo('PUT', `/${code}/api/me/person`, { personId: '' });
+  assert.ok(!(await vv()).birth, '"não sou eu" tira a autorização');
+
   // ---- parentes repetidos nos dois livros ----
   const gl = await nova(L, { name: 'Ana Dias', death: '1930', birthPlace: 'Minas Novas, MG' }), pl = await nova(L, { name: 'João Dias', birth: '1870', death: '1940', motherId: gl.id });
   const gc = await nova(C, { name: 'Ana Dias', birth: '1850', death: '1930' }), pc = await nova(C, { name: 'Joao  DIAS', death: '1940', deathPlace: 'Caraí, MG', motherId: gc.id });

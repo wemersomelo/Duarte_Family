@@ -253,11 +253,31 @@
 <dialog id="xdlg">
   <form id="xform">
     <h2>Esta pessoa está em outro livro?</h2>
-    <p class="note">Se a família Lopes (por exemplo) descobriu que esta pessoa também está na árvore deles, peça a ligação aqui. O administrador do outro livro confirma antes de qualquer dado aparecer dos dois lados. Depois, as duas famílias podem ver os nomes dos parentes próximos dessa pessoa, também dos vivos, se os dois administradores abrirem.</p>
+    <p class="note">Se a família Lopes (por exemplo) descobriu que esta pessoa também está na árvore deles, peça a ligação aqui. O administrador do outro livro escolhe o que passa e autoriza uma vez só. Nada aparece antes disso.</p>
+    <p class="note" id="xTudo"></p>
     <label class="f">Código do outro livro (deixe em branco se for o livro principal)<input name="toBook" maxlength="5" style="text-transform:uppercase" placeholder="ex.: K7P2Q" autocomplete="off"></label>
     <label class="f">Nome dela, no outro livro<input name="guessName" required maxlength="200" autocomplete="off"></label>
     <div class="err" id="xErr"></div>
     <div class="actions"><button class="primary" type="submit">Enviar pedido</button><button type="button" class="closeDlg">Cancelar</button></div>
+  </form>
+</dialog>
+
+<!-- Autorização: tudo o que pode passar de um livro para o outro -->
+<dialog id="xadlg">
+  <form id="xaform">
+    <h2><span id="xaTitle">Autorizar a ligação?</span> <button type="button" class="say" data-say="dlg:xautoriza" aria-label="Ouvir"></button></h2>
+    <p id="xaQuem"></p>
+    <label class="f" id="xaPessoaL">Quem é, na sua árvore?<select name="pessoa" id="xaPessoa"></select></label>
+    <p><b>O que pode passar entre os dois livros</b></p>
+    <div class="opcoes">
+    <label class="check"><input type="checkbox" name="nomes" checked> <span><b>Nomes dos parentes próximos</b><small>Pais, avós, irmãos, filhos e netos, também dos vivos. Menores não aparecem.</small></span></label>
+    <label class="check"><input type="checkbox" name="datas" checked> <span><b>Datas e lugares dos falecidos</b><small>Nascimento e falecimento desses parentes.</small></span></label>
+    <label class="check"><input type="checkbox" name="historias" checked> <span><b>Histórias, lembranças e fotos</b><small>Só de quem está nos dois livros e já faleceu.</small></span></label>
+    <label class="check"><input type="checkbox" name="repetidos" checked> <span><b>Somar os parentes repetidos</b><small>Falecidos com o mesmo nome e o mesmo lugar na família, nos dois livros. Dá para desfazer um por um.</small></span></label>
+    </div>
+    <p class="note">Nunca passam: documentos, dados de menores, e datas e lugares de quem está vivo (isso só a própria pessoa autoriza, na ficha dela). Nada é copiado, e você pode mudar ou desfazer quando quiser.</p>
+    <div class="err" id="xaErr"></div>
+    <div class="actions savebar"><button class="primary" type="submit" id="xaSim">Autorizar</button><button type="button" class="danger" id="xaNao">Não autorizar</button><button type="button" class="closeDlg">Decidir depois</button></div>
   </form>
 </dialog>
 
