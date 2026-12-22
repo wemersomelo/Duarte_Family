@@ -100,6 +100,45 @@ const base = `http://127.0.0.1:${server.address().port}`;
   await b2.close();
   delete process.env.DOMAIN; delete process.env.BLOG_HOST;
 
+  // Quem entrou responde uma vez só: a resposta fica na conta e vale em outro navegador (outro aparelho, o app do Claude...).
+  const setup = await fetch(base + '/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Leo', email: 'leo@ex.com', password: 'senha-forte-1', terms: true, adult: true }) });
+  const sid = (setup.headers.getSetCookie().find(c => c.startsWith('sid=')) || '').split(';')[0].split('=')[1];
+  assert.ok(sid, 'conta criada');
+  assert.deepEqual(await (await fetch(base + '/api/me/cookies')).json(), { escolha: '' }, 'sem conta, nada guardado no servidor');
+  const navegador = async () => {
+    const c = await browser.newContext();
+    await c.route(/google(tagmanager|-analytics)\.com|analytics\.google\.com/, route => { google.push(route.request().url()); route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }); });
+    await c.addCookies([{ name: 'sid', value: sid, domain: '127.0.0.1', path: '/' }]);
+    const p = await c.newPage(); p.on('pageerror', e => erros.push(e.message));
+    return { c, p };
+  };
+  const n1 = await navegador();
+  await n1.p.goto(base + '/');
+  await n1.p.waitForSelector('#cookiebar');
+  await n1.p.waitForFunction(() => document.querySelector('#ondlg[open]'));
+  await n1.p.waitForTimeout(200);
+  assert.ok(await n1.p.evaluate(() => document.getElementById('cookiebar').matches(':modal')), 'com uma janela aberta (boas-vindas), o aviso fica por cima dela');
+  await n1.p.click('[data-cookiesim]'); // e o botão funciona, mesmo com a janela aberta
+  await n1.p.waitForFunction(() => document.querySelector('script[src*="googletagmanager"]'));
+  const conta = await (await fetch(base + '/api/me/cookies', { headers: { cookie: 'sid=' + sid } })).json();
+  assert.equal(conta.escolha, 'sim', 'resposta guardada na conta');
+  await n1.c.close();
+  const n2 = await navegador(); // navegador novo, sem nada guardado, mas com a mesma conta
+  const antes = google.length;
+  await n2.p.goto(base + '/');
+  await n2.p.waitForFunction(() => document.querySelector('script[src*="googletagmanager"]'));
+  await n2.p.waitForTimeout(300);
+  assert.equal(await n2.p.locator('#cookiebar').count(), 0, 'com a conta, não pergunta de novo em outro navegador');
+  assert.ok(google.length > antes, 'e conta a visita, como a pessoa escolheu');
+  assert.equal(await n2.p.evaluate(() => localStorage.getItem('cookiesGA')), 'sim', 'e este navegador passa a lembrar sozinho');
+  await n2.p.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close())); // fecha as boas-vindas para tocar no rodapé
+  await n2.p.click('[data-cookies]');
+  await n2.p.click('[data-cookienao]');
+  await n2.p.waitForLoadState('load');
+  await n2.p.waitForTimeout(300);
+  assert.equal((await (await fetch(base + '/api/me/cookies', { headers: { cookie: 'sid=' + sid } })).json()).escolha, 'nao', 'mudar de ideia também muda na conta');
+  await n2.c.close();
+
   assert.deepEqual(erros, [], 'sem erros de JavaScript');
   await browser.close();
   server.close();

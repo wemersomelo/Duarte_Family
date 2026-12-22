@@ -16,7 +16,19 @@
   }
   function local() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
   function escolha() { return (junto && doCookie()) || local(); }
-  function guardar(v) { try { localStorage.setItem(KEY, v); } catch (e) {} noCookie(v); }
+  // Na conta: quem entrou responde uma vez só, em qualquer navegador (o do celular, o do computador, o do app).
+  // Dentro de um livro (/K7P2Q) a conta é a daquele livro.
+  var meta = document.querySelector('meta[name="book-base"]'), BASE = meta ? meta.getAttribute('content') || '' : '';
+  var API = /^(\/[A-Za-z0-9]{5})?$/.test(BASE) ? BASE + '/api/me/cookies' : '/api/me/cookies';
+  function naConta(v) {
+    try { fetch(API, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ escolha: v }) }).catch(function () {}); } catch (e) {}
+  }
+  function daConta(cb) {
+    var feito = false, fim = function (v) { if (!feito) { feito = true; cb(v === 'sim' || v === 'nao' ? v : ''); } };
+    setTimeout(function () { fim(''); }, 3000); // servidor demorou: pergunta como antes
+    try { fetch(API, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { fim(j && j.escolha); }, function () { fim(''); }); } catch (e) { fim(''); }
+  }
+  function guardar(v, conta) { try { localStorage.setItem(KEY, v); } catch (e) {} noCookie(v); if (conta !== false) naConta(v); }
 
   // Endereço limpo: sem ?parâmetros, sem #pessoa e sem os códigos secretos (convite, senha, link da família, áudio).
   function enderecoLimpo() {
@@ -62,20 +74,49 @@
     });
   }
 
+  // O aviso é um <dialog>. Se uma janela do site estiver aberta por cima (termos, editar pessoa, boas-vindas...),
+  // o resto da página fica sem resposta ao toque: aí o aviso sobe para cima dessa janela, para os botões funcionarem.
+  var vigia = null;
   function aviso() {
-    var velho = document.getElementById('cookiebar'); if (velho) velho.remove();
-    var box = document.createElement('div');
-    box.id = 'cookiebar'; box.className = 'cookiebar'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Contar visitas');
+    var velho = document.getElementById('cookiebar'); if (velho) fechar(velho);
+    var box = document.createElement('dialog');
+    box.id = 'cookiebar'; box.className = 'cookiebar'; box.setAttribute('aria-label', 'Contar visitas');
     box.innerHTML = '<p><b>Podemos contar as visitas?</b> Usamos o Google Analytics para saber quantas pessoas abrem o site e de que aparelho. ' +
       'Ele guarda cookies e manda ao Google dados do seu aparelho, nunca os nomes da família. Se você não quiser, o site funciona igual. ' +
       '<a href="/termos#cookies">Saiba mais</a></p>' +
       '<div class="cookiebtns"><button type="button" class="primary" data-cookiesim>Pode contar</button> <button type="button" class="primary" data-cookienao>Não, obrigado</button></div>';
     document.body.appendChild(box);
-    box.querySelector('[data-cookiesim]').addEventListener('click', function () { guardar('sim'); box.remove(); carregar(); });
+    box.addEventListener('cancel', function (e) { e.preventDefault(); }); // a tecla Esc não some com a pergunta
+    box.querySelector('[data-cookiesim]').addEventListener('click', function () { guardar('sim'); fechar(box); carregar(); });
     box.querySelector('[data-cookienao]').addEventListener('click', function () {
-      var antes = escolha(); guardar('nao'); box.remove(); apagarCookies();
+      var antes = escolha(); guardar('nao'); fechar(box); apagarCookies();
       if (antes === 'sim' && carregado) location.reload(); // tira o Google desta página também
     });
+    noTopo(box);
+    if (window.MutationObserver) {
+      vigia = new MutationObserver(function () { noTopo(box); });
+      vigia.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+    }
+  }
+  function janelaAberta(box) {
+    var ds = document.querySelectorAll('dialog[open]');
+    for (var i = 0; i < ds.length; i++) if (ds[i] !== box) { try { if (ds[i].matches(':modal')) return true; } catch (e) { return true; } }
+    return false;
+  }
+  function noTopo(box) {
+    if (!box.isConnected) return;
+    var modal = false; try { modal = box.matches(':modal'); } catch (e) {}
+    var precisa = janelaAberta(box);
+    if (box.open && modal === precisa) return;
+    if (vigia) vigia.disconnect();
+    try { if (box.open) box.close(); if (precisa && box.showModal) box.showModal(); else if (box.show) box.show(); else box.setAttribute('open', ''); }
+    catch (e) { box.setAttribute('open', ''); }
+    if (vigia) vigia.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+  }
+  function fechar(box) {
+    if (vigia) { vigia.disconnect(); vigia = null; }
+    try { if (box.open && box.close) box.close(); } catch (e) {}
+    box.remove();
   }
 
   function iniciar() {
@@ -86,8 +127,13 @@
     });
     var c = escolha();
     if (c && junto && !doCookie()) noCookie(c); // quem já tinha respondido antes passa a valer também no blog
-    if (c === 'sim') carregar();
-    else if (c !== 'nao') aviso();
+    if (c === 'sim') { carregar(); return; }
+    if (c === 'nao') return;
+    // Este navegador ainda não sabe: pergunta à conta antes de mostrar o aviso.
+    daConta(function (v) {
+      if (v) { guardar(v, false); if (v === 'sim') carregar(); }
+      else if (!document.getElementById('cookiebar')) aviso();
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
