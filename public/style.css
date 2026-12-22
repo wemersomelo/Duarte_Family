@@ -243,7 +243,7 @@ tr.flash td{background:light-dark(#fff3c4,#5a4a2a);transition:background .3s}
 .mlinks li.muted{opacity:.55}
 
 .asec{border:1px solid var(--line, #ddd);border-radius:8px;margin:8px 0;background:var(--paper)}
-.asec>summary{cursor:pointer;list-style:none;padding:12px 14px;font-weight:700;font-size:1.05em;display:flex;align-items:center;gap:8px}
+.asec>summary{min-height:44px;cursor:pointer;list-style:none;padding:12px 14px;font-weight:700;font-size:1.05em;display:flex;align-items:center;gap:8px}
 .asec>summary::-webkit-details-marker{display:none}
 .asec>summary::before{content:"▸";color:var(--accent);transition:transform .15s;display:inline-block}
 .asec[open]>summary::before{transform:rotate(90deg)}
@@ -261,6 +261,8 @@ tr.flash td{background:light-dark(#fff3c4,#5a4a2a);transition:background .3s}
 .docb{color:var(--accent);font-weight:600}
 label.check{display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-size:15px}
 label.check small{display:block;color:var(--ink-soft,inherit);font-size:14px}
+label.check small.xala{font-weight:600}
+label.check small.xala:empty{display:none}
 label.check input[type=checkbox]{width:20px;height:20px;min-height:0;flex:0 0 20px;margin:2px 0 0;padding:0;accent-color:var(--accent)}
 
 #notifBtn.hot{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -905,6 +907,7 @@ header.head .menupainel .mhead .mfechar{width:auto;min-height:44px;padding:0 16p
 details.feito{border:1px solid var(--line);border-radius:10px;margin:8px 0;background:var(--paper)}
 details.feito>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:8px 14px;cursor:pointer;list-style:none}
 details.feito>summary::-webkit-details-marker{display:none}
-details.feito>summary .fver{flex:none;font-size:14px;color:var(--mute);text-decoration:underline}
-details.feito[open]>summary .fver{visibility:hidden}
+.fver{flex:none;margin-left:auto;font-weight:400;font-size:14px;color:var(--mute);text-decoration:underline}
+details>summary .fecha,details[open]>summary .abre{display:none}
+details[open]>summary .fecha{display:inline}
 details.feito .fcorpo{padding:0 14px 10px}
