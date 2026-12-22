@@ -45,6 +45,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   assert.equal((await leo('POST', `/api/admin/book-requests/${av.bookRequest.id}/approve`)).status, 400, 'não cria duas vezes');
   const lst = (await leo('GET', '/api/admin/book-requests')).data;
   assert.equal(lst.requests[0].bookCode, code); assert.equal(lst.codeBooks[0].code, code);
+  assert.ok(!lst.requests[0].maybeSame.some(m => m.label.includes(code)), 'o livro criado pelo próprio pedido não aparece como "pode ser a mesma família"');
 
   // o livro novo: separado do principal
   const st = (await ana('GET', `/${code}/api/status`)).data;

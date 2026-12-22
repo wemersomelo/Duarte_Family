@@ -92,7 +92,55 @@ async function api(path, opts = {}) {
   const r = await fetch(path, o);
   let data = {}; try { data = await r.json(); } catch {}
   if (!r.ok) { const e = new Error(data.error || 'Algo deu errado.'); e.status = r.status; e.code = data.code; throw e; }
+  const metodo = (o.method || 'GET').toUpperCase();
+  if (metodo !== 'GET' && !opts.quieto) avisoPadrao(metodo, path);
   return data;
+}
+
+/* ---------- aviso rápido (toast) ----------
+   Pedido do Leo (dez/2026): quando alguém ativa uma função, aparece um aviso curto embaixo da tela,
+   para a pessoa ver que deu certo. Toda gravação que dá certo mostra um aviso padrão (avisoPadrao);
+   onde há um texto melhor, o código chama toast() logo depois, e o texto novo toma o lugar. */
+let toastTimer = 0;
+function toast(msg, ms = 3500) {
+  const t = document.getElementById('toast'); if (!t || !msg) return;
+  t.textContent = msg; t.hidden = false; t.classList.remove('sai'); void t.offsetWidth; t.classList.add('entra');
+  // Por cima de uma janela aberta, o aviso vai junto para dentro dela (senão ficaria escondido atrás).
+  const lugar = () => { const d = [...document.querySelectorAll('dialog[open]')].pop(); const alvo = d || document.body; if (t.parentElement !== alvo) alvo.appendChild(t); };
+  lugar(); setTimeout(lugar, 0);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.classList.remove('entra'); t.classList.add('sai'); toastTimer = setTimeout(() => { t.hidden = true; }, 300); }, ms);
+}
+// Pedidos que não são "ativar uma função" (entrar, sair, marcar avisos como lidos...) não mostram aviso.
+// Janela fechou com o aviso dentro: o aviso volta para a página e continua à vista.
+document.addEventListener('close', e => { const t = document.getElementById('toast'); if (t && e.target.contains(t)) document.body.appendChild(t); }, true);
+const SEM_AVISO = /\/api\/(login|logout|setup|forgot|notifications\/read|me\/accept-terms|me\/delete|invite|reset)/;
+function avisoPadrao(metodo, path) {
+  if (SEM_AVISO.test(path)) return;
+  const p = path.replace(BASE, '');
+  const msg =
+    /\/notes$/.test(p) ? 'Pronto! Ficou guardado na ficha.' :
+    /\/links$/.test(p) ? 'Pronto! Vídeo ou link guardado.' :
+    /\/files$/.test(p) ? 'Pronto! Enviado.' :
+    /\/versions$/.test(p) ? 'Pronto! Versão guardada.' :
+    /\/versions\/[^/]+\/use$/.test(p) ? 'Pronto! Esta versão agora está na ficha.' :
+    /\/photo$/.test(p) ? 'Pronto! Foto principal trocada.' :
+    /\/(private|public-settings)$/.test(p) ? 'Pronto! Mudou quem pode ver.' :
+    /^\/api\/people$/.test(p) && metodo === 'POST' ? 'Pronto! Pessoa adicionada.' :
+    /^\/api\/people\/[^/]+$/.test(p) && metodo === 'PUT' ? 'Pronto! Ficha salva.' :
+    /\/me\/person$/.test(p) ? 'Pronto! Feito.' :
+    /\/password$/.test(p) ? 'Pronto! Senha trocada.' :
+    /\/reports$/.test(p) ? 'Denúncia enviada. Obrigado.' :
+    /\/audios$/.test(p) ? 'Pronto! Gravação enviada.' :
+    /\/admin\/merge$/.test(p) ? 'Pronto! Fichas juntadas.' :
+    /\/admin\/audios\/[^/]+\/ficha$/.test(p) ? 'Pronto! Áudio guardado na ficha.' :
+    /\/admin\/relatos\/run$/.test(p) ? 'Pronto! Relato passado para a árvore.' :
+    /\/cozinha$/.test(p) ? 'Pronto! Guardado na Cozinha e ditados.' :
+    /\/fotos-sem-nome$/.test(p) ? 'Pronto! Foto enviada.' :
+    /\/fotos-sem-nome\/[^/]+\/respostas$/.test(p) ? 'Obrigado! Resposta enviada.' :
+    /\/fotos-sem-nome\/[^/]+\/ligar$/.test(p) ? 'Pronto! Foto posta na ficha.' :
+    metodo === 'DELETE' ? 'Pronto! Removido.' :
+    'Pronto! Feito.';
+  toast(msg);
 }
 
 /* ---------- entrar / convite / instalação ---------- */
@@ -1069,7 +1117,7 @@ fform.addEventListener('submit', async e => {
   e.preventDefault();
   const fd = new FormData(fform); fd.set('doc', fform.elements.doc.checked ? '1' : '0');
   $('#fSave').disabled = true; $('#fErr').textContent = 'Enviando…';
-  try { await api(`/api/people/${encodeURIComponent(filePerson)}/files`, { method: 'POST', body: fd }); fdlg.close(); await load(); $('#status').textContent = fd.get('doc') === '1' ? 'Documento enviado ao administrador. Por segurança, só ele tem acesso à imagem; os dados do documento entram na ficha.' : 'Foto enviada.'; }
+  try { await api(`/api/people/${encodeURIComponent(filePerson)}/files`, { method: 'POST', body: fd }); fdlg.close(); await load(); $('#status').textContent = fd.get('doc') === '1' ? 'Documento enviado ao administrador. Por segurança, só ele tem acesso à imagem; os dados do documento entram na ficha.' : 'Foto enviada.'; toast(fd.get('doc') === '1' ? 'Pronto! Documento enviado ao administrador.' : 'Pronto! Foto enviada.'); }
   catch (err) { $('#fErr').textContent = err.message; }
   finally { $('#fSave').disabled = false; }
 });
@@ -1097,7 +1145,7 @@ $('#termsdlg').addEventListener('cancel', e => e.preventDefault()); // não fech
 let repTarget = null;
 $('#repform').addEventListener('submit', async e => {
   e.preventDefault();
-  try { await api('/api/reports', { method: 'POST', body: { ...repTarget, reason: e.target.elements.reason.value } }); $('#repdlg').close(); $('#status').textContent = 'Denúncia enviada ao administrador. Obrigado.'; }
+  try { await api('/api/reports', { method: 'POST', body: { ...repTarget, reason: e.target.elements.reason.value } }); $('#repdlg').close(); $('#status').textContent = 'Denúncia enviada ao administrador. Obrigado.'; toast('Denúncia enviada. Obrigado.'); }
   catch (err) { $('#repErr').textContent = err.message; }
 });
 
@@ -1116,13 +1164,13 @@ $('#notifBtn').addEventListener('click', async () => {
 $('#avList').addEventListener('click', e => { const cu = e.target.closest('[data-copyurl]'); if (cu) copy(cu.dataset.copyurl, cu); const ab = e.target.closest('[data-bookapprove]'); if (ab) approveBook(ab); });
 $('#avMail').addEventListener('change', e => api('/api/me/email-updates', { method: 'PUT', body: { on: e.target.checked } }).catch(err => alertStatus(err)));
 
-document.addEventListener('click', e => { if (e.target.closest('[data-themebtn]')) window.cycleTheme(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-themebtn]'); if (b) { window.cycleTheme(); toast(b.textContent.replace('Tema: auto', 'Tema: automático (como o aparelho)')); } });
 
 /* ---------- senha ---------- */
 $('#pwBtn').addEventListener('click', () => { $('#pform').reset(); $('#pErr').textContent = ''; $('#pdlg').showModal(); });
 $('#pform').addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
-  try { await api('/api/password', { method: 'POST', body: { current: f.elements.current.value, password: f.elements.password.value } }); $('#pdlg').close(); $('#status').textContent = 'Senha alterada.'; }
+  try { await api('/api/password', { method: 'POST', body: { current: f.elements.current.value, password: f.elements.password.value } }); $('#pdlg').close(); $('#status').textContent = 'Senha alterada.'; toast('Pronto! Senha trocada.'); }
   catch (err) { $('#pErr').textContent = err.message; }
 });
 $('#delform').addEventListener('submit', async e => {
@@ -1184,8 +1232,15 @@ async function loadReports() {
   const d = await api('/api/admin/reports'); const open = d.reports.filter(r => r.status === 'open');
   $('#repCount').textContent = open.length ? `(${open.length} abertas)` : '';
   const K = { person: 'a ficha', note: 'uma informação', file: 'uma foto ou documento', media: 'um link' };
-  $('#repList').innerHTML = d.reports.length ? d.reports.map(r => `<div class="alert"><p><b>${esc(r.byName || 'conta removida')}</b> denunciou ${K[r.kind]}${r.personId && P(r.personId) ? ` de <button type="button" class="link" data-go="${esc(r.personId)}">${esc(P(r.personId).name)}</button>` : ''} <span class="note">${esc(fmtDate(r.createdAt))}${r.status === 'closed' ? ' · resolvida' : ''}</span></p><p>"${esc(r.reason)}"</p>${r.status === 'open' ? `<div class="actions small"><button type="button" data-repclose="${r.id}">Marcar como resolvida</button></div>` : ''}</div>`).join('') : '<p class="none">Nenhuma denúncia.</p>';
+  const quem = r => `<b>${esc(r.byName || 'conta removida')}</b> denunciou ${K[r.kind]}${r.personId && P(r.personId) ? ` de ${esc(P(r.personId).name)}` : ''}`;
+  $('#repList').innerHTML = d.reports.length ? d.reports.map(r => r.status === 'open'
+    ? `<div class="alert"><p><b>${esc(r.byName || 'conta removida')}</b> denunciou ${K[r.kind]}${r.personId && P(r.personId) ? ` de <button type="button" class="link" data-go="${esc(r.personId)}">${esc(P(r.personId).name)}</button>` : ''} <span class="note">${esc(fmtDate(r.createdAt))}</span></p><p>"${esc(r.reason)}"</p><div class="actions small"><button type="button" data-repclose="${r.id}">Marcar como resolvida</button></div></div>`
+    : minimizado(`${quem(r)} <span class="note">${esc(fmtDate(r.createdAt))} · resolvida</span>`, `<p>"${esc(r.reason)}"</p>${r.personId && P(r.personId) ? `<p><button type="button" class="link" data-go="${esc(r.personId)}">Abrir a ficha de ${esc(P(r.personId).name)}</button></p>` : ''}`)).join('') : '<p class="none">Nenhuma denúncia.</p>';
 }
+/* Item já resolvido (pedido atendido, denúncia resolvida, gravação já passada): aparece minimizado numa linha só,
+   para não ocupar a janela (pedido do Leo, 22/12/2026). Tocar abre; "Minimizar" fecha de novo. */
+const minimizado = (resumo, corpo) => `<details class="feito"><summary><span class="fres">${resumo}</span><span class="fver">ver</span></summary><div class="fcorpo">${corpo}<div class="actions small"><button type="button" class="link" data-minimizar>Minimizar</button></div></div></details>`;
+document.addEventListener('click', e => { const b = e.target.closest('[data-minimizar]'); if (b) { const d = b.closest('details.feito'); d.open = false; d.querySelector('summary').focus(); } });
 // Aprovar um pedido de livro: o site cria o livro com código e manda o e-mail para a pessoa.
 const approveBox = (id, name) => `<div class="cmdbox"><button type="button" class="primary" data-bookapprove="${id}">Aprovar e criar o livro</button><p class="note">Cria o livro da ${esc(name || 'família')} com um código curto e manda para a pessoa o endereço e a chave de instalação. Nada é misturado com o seu livro.</p></div>`;
 const bookDone = r => `<div class="cmdbox"><p><b>Livro criado:</b> código <b>${esc(r.code)}</b> · <a href="${esc(r.url)}" target="_blank">${esc(r.url)}</a></p>${r.setupUrl ? `<p class="note">${r.mailed ? 'O e-mail com o endereço e a chave de instalação já foi para a pessoa.' : 'O e-mail não está configurado: mande você mesmo este link para a pessoa.'} Link de instalação (só para ela): <code>${esc(r.setupUrl)}</code></p><button type="button" data-copyurl="${esc(r.setupUrl)}">Copiar link de instalação</button>` : ''}</div>`;
@@ -1198,11 +1253,13 @@ async function loadBookRequests() {
   const d = await api('/api/admin/book-requests');
   const pend = d.requests.filter(r => r.status === 'pending');
   $('#bookCount').textContent = pend.length ? `(${pend.length} aguardando)` : '';
-  $('#bookList').innerHTML = d.requests.length ? d.requests.map(r => `<div class="alert"><p><b>${esc(r.family || '')}</b> <span class="note">${esc(fmtDate(r.createdAt))}${r.status === 'done' ? ' · atendido' : ''}</span></p>
-    <p>${esc(r.name)} · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>${r.place ? ' · ' + esc(r.place) : ''}</p>${r.relatives ? `<p class="note">Parentes que já usam: ${esc(r.relatives)}</p>` : ''}${r.message ? `<p class="note">${esc(r.message)}</p>` : ''}
+  const pedido = r => `<p>${esc(r.name)} · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>${r.place ? ' · ' + esc(r.place) : ''}</p>${r.relatives ? `<p class="note">Parentes que já usam: ${esc(r.relatives)}</p>` : ''}${r.message ? `<p class="note">${esc(r.message)}</p>` : ''}
     ${r.maybeSame && r.maybeSame.length ? `<div class="hint"><b>Pode ser a mesma família:</b><ul>${r.maybeSame.map(m => `<li>${esc(m.label)}${m.strong ? ' <span class="tag">mesmo sobrenome e cidade</span>' : ' <span class="note">(mesmo sobrenome, cidade não informada)</span>'}</li>`).join('')}</ul>Antes de criar outro livro, pergunte se a pessoa não quer entrar no que já existe.</div>` : ''}
     ${r.bookCode ? bookDone({ code: r.bookCode, url: r.bookUrl }) : r.status === 'pending' ? approveBox(r.id, r.family) : ''}
-    <div class="actions small">${r.status === 'pending' ? `<button type="button" data-bookreq="${r.id}" data-act2="done">Marcar como atendido</button>` : `<button type="button" class="link" data-bookreq="${r.id}" data-act2="reopen">reabrir</button>`}<button type="button" class="link danger" data-bookreq="${r.id}" data-act2="delete">apagar</button></div></div>`).join('') : '<p class="none">Nenhum pedido ainda. Divulgue o endereço /comecar.</p>';
+    <div class="actions small">${r.status === 'pending' ? `<button type="button" data-bookreq="${r.id}" data-act2="done">Marcar como atendido</button>` : `<button type="button" class="link" data-bookreq="${r.id}" data-act2="reopen">reabrir</button>`}<button type="button" class="link danger" data-bookreq="${r.id}" data-act2="delete">apagar</button></div>`;
+  $('#bookList').innerHTML = d.requests.length ? d.requests.map(r => r.status === 'pending'
+    ? `<div class="alert"><p><b>${esc(r.family || '')}</b> <span class="note">${esc(fmtDate(r.createdAt))}</span></p>${pedido(r)}</div>`
+    : minimizado(`<b>${esc(r.family || '')}</b> <span class="note">${esc(fmtDate(r.createdAt))} · atendido${r.bookCode ? ' · livro ' + esc(r.bookCode) : ''}</span>`, pedido(r))).join('') : '<p class="none">Nenhum pedido ainda. Divulgue o endereço /comecar.</p>';
   $('#codeBooks').innerHTML = d.codeBooks && d.codeBooks.length ? `<p class="note"><b>Livros criados (${d.codeBooks.length}):</b></p><ul class="notes">${d.codeBooks.map(b => `<li><b>${esc(b.code)}</b> · ${esc(b.family)}${b.place ? ' · ' + esc(b.place) : ''} · <a href="${esc(b.url)}" target="_blank">abrir</a><small>${esc(b.email)} · ${esc(fmtDate(b.createdAt))}</small></li>`).join('')}</ul>` : '';
 }
 async function loadCrossLinks() {
@@ -1309,6 +1366,19 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { const t = document.querySelector('[data-drop][aria-expanded="true"]'); if (t) { fecharDrops(); t.focus(); } } });
 
+/* ---------- Fechar sempre à vista nas janelas ----------
+   Pedido do Leo (dez/2026): a pessoa não precisa rolar para achar como fechar. Em cada janela,
+   a linha de cima com "Fechar" fica presa no alto; onde o Fechar/Cancelar fica embaixo, a linha
+   de baixo fica presa no pé da janela. */
+document.querySelectorAll('dialog').forEach(d => {
+  const linhas = [...d.querySelectorAll('.closeDlg')].map(b => b.closest('.actions, .vhead')).filter(Boolean);
+  if (!linhas.length) return;
+  const primeiraLinha = d.querySelector('.actions, .vhead'), campo = d.querySelector('input:not([type=hidden]), select, textarea, ul, .docs');
+  const noAlto = primeiraLinha && linhas.includes(primeiraLinha) && (!campo || (primeiraLinha.compareDocumentPosition(campo) & Node.DOCUMENT_POSITION_FOLLOWING));
+  if (noAlto) primeiraLinha.classList.add('dlghead');
+  else { const baixo = linhas.pop(); if (!baixo.closest('.savebar')) baixo.classList.add('dlgfoot'); }
+});
+
 /* ---------- menu do topo ----------
    Tudo o que não é procurar ou adicionar fica num menu só, em grupos (A família, Ler e aprender,
    Sua conta). O botão Menu ganha um número quando há avisos novos ou pedidos para o administrador. */
@@ -1320,7 +1390,7 @@ function menuSinal() {
 }
 function abrirMenu(abrir) {
   $('#menuPainel').hidden = !abrir; $('#menuBtn').setAttribute('aria-expanded', String(abrir));
-  if (abrir) $('#menuPainel button:not([hidden])')?.focus();
+  if (abrir) $('#menuPainel .mgrupo:not([hidden]) button:not([hidden])')?.focus();
 }
 $('#menuBtn').addEventListener('click', () => abrirMenu($('#menuPainel').hidden));
 // Tocar numa opção fecha o menu (o Tema fica aberto, para ver a troca e tocar de novo).
@@ -1880,10 +1950,14 @@ async function loadAudios() {
   const { audios } = await api('/api/admin/audios'), fresh = audios.filter(a => !a.done);
   $('#audCount').textContent = fresh.length ? `(${fresh.length} nova${fresh.length > 1 ? 's' : ''})` : '';
   const opts = sel => '<option value="">De quem é a ficha?</option>' + Object.values(people).sort(byName).map(q => `<option value="${esc(q.id)}"${q.id === sel ? ' selected' : ''}>${esc(q.name)}</option>`).join('');
-  $('#audList').innerHTML = audios.length ? `<table class="tbl"><tbody>${audios.map(a => `<tr${a.done ? ' class="muted"' : ''}><td><b>${esc(a.byName)}</b> · ${esc(fmtDate(a.createdAt))}${a.seconds ? ' · ' + esc(mmss(a.seconds)) : ''}${P(a.personId) ? `<br><span class="note">sobre</span> <button type="button" class="link" data-go="${esc(a.personId)}">${esc(P(a.personId).name)}</button>` : ''}<br><audio controls preload="none" src="${BASE}/api/admin/audios/${a.id}"></audio></td>
+  const linha = a => `<tr><td><b>${esc(a.byName)}</b> · ${esc(fmtDate(a.createdAt))}${a.seconds ? ' · ' + esc(mmss(a.seconds)) : ''}${P(a.personId) ? `<br><span class="note">sobre</span> <button type="button" class="link" data-go="${esc(a.personId)}">${esc(P(a.personId).name)}</button>` : ''}<br><audio controls preload="none" src="${BASE}/api/admin/audios/${a.id}"></audio></td>
     <td><a class="btn small" href="${BASE}/api/admin/audios/${a.id}?download=1">Baixar</a>
     ${a.fileId ? '<p class="note">já está na ficha</p>' : `<div class="actions small"><select id="audp-${a.id}" data-audp="${a.id}" aria-label="De quem é a ficha">${opts(a.personId)}</select><button type="button" class="small" data-audficha="${a.id}">Guardar na ficha</button></div>`}
-    <button type="button" class="link" data-auddone="${a.id}" data-to="${a.done ? 0 : 1}">${a.done ? 'voltar para as novas' : 'já passei para a árvore'}</button></td></tr>`).join('')}</tbody></table>` : '<p class="none">Nenhuma gravação ainda.</p>';
+    <button type="button" class="link" data-auddone="${a.id}" data-to="${a.done ? 0 : 1}">${a.done ? 'voltar para as novas' : 'já passei para a árvore'}</button></td></tr>`;
+  // Gravação já passada para a árvore: minimizada numa linha (tocar abre).
+  $('#audList').innerHTML = audios.length ? `<table class="tbl"><tbody>${audios.map(a => a.done
+    ? `<tr><td colspan="2">${minimizado(`<b>${esc(a.byName)}</b> <span class="note">${esc(fmtDate(a.createdAt))}${P(a.personId) ? ' · sobre ' + esc(P(a.personId).name) : ''} · já passada</span>`, `<table class="tbl"><tbody>${linha(a)}</tbody></table>`)}</td></tr>`
+    : linha(a)).join('')}</tbody></table>` : '<p class="none">Nenhuma gravação ainda.</p>';
 }
 $('#audList').addEventListener('click', async e => {
   const d = e.target.closest('[data-auddone]'), f = e.target.closest('[data-audficha]');
@@ -1968,6 +2042,7 @@ pgform.addEventListener('submit', async e => {
     const partes = [r.preenchido.length && 'Entrou na ficha: ' + r.preenchido.join(', ') + '.', r.versao.length && 'Ficou guardado como outra versão: ' + r.versao.join(', ') + '.', r.aprovar.length && 'O administrador vai conferir: ' + r.aprovar.join(' e ') + '.'].filter(Boolean);
     await load(); await loadPergunta();
     $('#status').textContent = 'Obrigado! ' + (partes.join(' ') || 'Sua resposta ficou na ficha.');
+    toast('Obrigado! Sua resposta foi enviada.');
   } catch (err) { $('#pgErr').textContent = err.message || 'Não deu certo. Tente de novo.'; }
 });
 $('#pgVoice').addEventListener('click', () => pergunta && openVoice(pergunta.personId, 'Pergunta da semana: ' + pergunta.pergunta));
