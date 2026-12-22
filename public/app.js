@@ -424,7 +424,9 @@ function crossBadge(p) {
   const somar = me?.role === 'admin' && xl.level >= 1 && quer.length ? `<p class="hint">${faltaEu ? `Para ver também ${oque}, autorize embaixo. O administrador de lá também precisa autorizar.` : `Falta o administrador de lá autorizar ${oque}.`}</p>${faltaEu ? `<div class="actions small"><button type="button" data-xlopc="${xl.baseId || xl.requestId}">Escolher o que passa</button></div>` : ''}` : '';
   const ver = xl.level >= 1 ? `<div class="actions small"><button type="button" data-xlfam="${esc(p.id)}">Ver a família no outro livro</button></div>`
     : me?.role === 'admin' ? `<p class="hint">Para ver os pais, irmãos e outros parentes de ${esc(p.given || p.name.split(' ')[0])} no outro livro, os dois administradores precisam autorizar. ${xl.myLevel >= 1 ? 'Você já autorizou. Falta o administrador de lá.' : `${xl.otherLevel >= 1 ? 'O de lá já autorizou. ' : ''}Falta a sua autorização.`}</p>${xl.myLevel >= 1 ? '' : `<div class="actions small"><button type="button" class="primary" data-xlopc="${xl.requestId}">Ver o que passa e autorizar</button></div>`}` : '';
-  return `<p class="note">Esta pessoa também está na árvore da família <b>${fam}</b>${xl.other.name ? ` (lá: ${esc(xl.other.name)})` : ''}.${xl.other.photoUrl ? ` <img src="${esc(xl.other.photoUrl)}" alt="" style="height:28px;width:28px;border-radius:50%;object-fit:cover;vertical-align:middle">` : ''}${xl.other.ascendPublic ? ` <button type="button" class="link" data-xlascend="${esc(p.id)}">ver também os antepassados dessa família</button>` : ''}</p>${ver}${somar}<div id="xlAscendBox"></div>`;
+  // Quando não falta nada do administrador daqui, o aviso é só informação e vai para "Sobre esta ficha", no Mais (pedido do Leo, 22/12/2026).
+  const precisa = me?.role === 'admin' && ((xl.level >= 1 && quer.length && faltaEu) || (xl.level < 1 && !(xl.myLevel >= 1)));
+  return `<div class="xlbadge" data-precisa="${precisa ? 1 : 0}"><p class="note">Esta pessoa também está na árvore da família <b>${fam}</b>${xl.other.name ? ` (lá: ${esc(xl.other.name)})` : ''}.${xl.other.photoUrl ? ` <img src="${esc(xl.other.photoUrl)}" alt="" style="height:28px;width:28px;border-radius:50%;object-fit:cover;vertical-align:middle">` : ''}${xl.other.ascendPublic ? ` <button type="button" class="link" data-xlascend="${esc(p.id)}">ver também os antepassados dessa família</button>` : ''}</p>${ver}${somar}<div id="xlAscendBox"></div></div>`;
 }
 function ascendHtml(a) {
   if (!a) return '';
@@ -613,19 +615,27 @@ function renderRecord() {
   const avatar = `<div class="avatar${p.photoFileId ? ' has' : ''}">${p.photoFileId ? `<button type="button" class="pphoto" data-view="${esc(p.photoFileId)}" aria-label="Ampliar a foto"><img src="${miniUrl(p.photoFileId)}" alt="Foto de ${esc(p.name)}"></button>` : canPhoto ? `<label class="pphoto empty" aria-label="Pôr foto de perfil"><span>${esc(initials)}</span><input type="file" id="photoinput-empty-${esc(p.id)}" accept="image/*" data-profilephoto hidden></label>` : `<div class="pphoto empty"><span>${esc(initials)}</span></div>`}${canPhoto ? `<label class="pcam" title="${p.photoFileId ? 'Trocar a foto de perfil' : 'Pôr foto de perfil'}" aria-label="${p.photoFileId ? 'Trocar a foto de perfil' : 'Pôr foto de perfil'}">+<input type="file" id="photoinput-cam-${esc(p.id)}" accept="image/*" data-profilephoto hidden></label>` : ''}</div>`;
   const photoToggle = canPhoto && p.photoFileId ? `<p class="note">Foto de perfil: ${p.photoPublic ? '<b>pública</b> (pode aparecer para outra família, se descobrirem parentesco)' : '<b>só para esta família</b>'} · <button type="button" class="link" data-act="photopub" data-to="${p.photoPublic ? 0 : 1}">${p.photoPublic ? 'tornar só desta família' : 'tornar pública'}</button></p>` : '';
   const ascendToggle = ed ? `<p class="note">Pais e avós: ${p.ascendPublic ? '<b>visíveis para quem descer dela em outro livro</b>, se um dia ligarem os livros' : '<b>só para esta família</b>'} · <button type="button" class="link" data-act="ascendpub" data-to="${p.ascendPublic ? 0 : 1}">${p.ascendPublic ? 'tornar só desta família' : 'liberar para descendentes de outro livro'}</button></p>` : '';
-  slip.innerHTML = `<div class="phead">${avatar}<div><h3 class="person">${esc(dn(p, nickOf(p) || p.name))} ${sayBtn('person')}</h3><p class="nick">${nickOf(p) ? esc(p.name) : '&nbsp;'}</p></div></div>
-  ${photoToggle}${ascendToggle}
+  // Quem vê, quem registrou e o outro livro: informação que não precisa ficar à vista; fica em Mais, "Sobre esta ficha" (pedido do Leo, 22/12/2026).
+  // O que pede uma ação do administrador (autorizar, pedir a ligação) continua à vista.
+  const xlHtml = crossBadge(p), xlInfo = /^<div class="xlbadge" data-precisa="0"/.test(xlHtml);
+  const xlVisivel = xlInfo ? '' : xlHtml;
+  // Permissões do perfil (foto, pais e avós, ocultar os dados): juntas no botão de três pontinhos ao lado do nome (pedido do Leo, 22/12/2026).
+  const perfilCfg = [photoToggle, ascendToggle, me && !isGuest() && (isSelfP(p) || me.role === 'admin') && !isDead(p) ? `<p class="note">${p.private ? '<b>Dados ocultos:</b> os outros membros veem só o nome e as ligações.' : 'Os membros da família veem os dados desta ficha.'} <button type="button" class="link" data-act="private" data-to="${p.private ? 0 : 1}">${p.private ? 'mostrar de novo' : (isSelfP(p) ? 'ocultar meus dados' : 'ocultar os dados')}</button></p>` : ''].join('').trim();
+  const infoFicha = [
+    isGuest() ? '' : `<p class="by">Registrado por ${esc(who(p.createdBy))}${p.managedBy ? ` · ficha administrada pela própria pessoa${p.managedBy === me.id ? ' (você)' : ''}` : ''}</p>`,
+    xlInfo ? xlHtml : ''].join('').trim();
+  slip.innerHTML = `<div class="phead">${avatar}<div><h3 class="person">${esc(dn(p, nickOf(p) || p.name))} ${sayBtn('person')}</h3><p class="nick">${nickOf(p) ? esc(p.name) : '&nbsp;'}</p></div>${perfilCfg ? '<button type="button" class="perfilbtn" data-act="perfilcfg" aria-expanded="false" aria-controls="perfilCfg" aria-label="Configurações do perfil: quem vê" title="Configurações do perfil">⋮</button>' : ''}</div>
+  ${perfilCfg ? `<div class="fichainfo" id="perfilCfg" hidden><h4>Configurações do perfil</h4>${perfilCfg}<div class="actions small"><button type="button" class="link" data-act="perfilcfg">Fechar</button></div></div>` : ''}
   <dl>${row('Outros apelidos', outrosApelidos(p).join(', '))}${sm?.nicks.length ? `<dt>Também chamado</dt><dd>${esc(sm.nicks.join(', '))}${smDe}</dd>` : ''}${rowS('Nascimento', 'birth')}${rowS('Local', 'birthPlace')}${row(marrLbl, marr)}${p.relation === 'solteiro' && !sps0(p).length ? row('Estado civil', p.sex === 'f' ? 'Solteira' : p.sex === 'm' ? 'Solteiro' : 'Solteiro(a)') : ''}${rowS('Falecimento', 'death')}${rowS('Local', 'deathPlace')}${row('Descendentes', DESC[p.descendants])}${row('Cor/raça', COLOR[p.color])}${row('Origem/etnia', p.origin)}${row('Histórias', p.notes, 1)}${sm?.notes ? `<dt>Histórias</dt><dd class="plain">${esc(sm.notes)}${smDe}</dd>` : ''}${row('Fontes', p.sources, 1)}</dl>
   ${p.restricted ? '' : versoesHtml(p, vers.list, ed)}
   ${me && !isGuest() ? (myPerson() === p.id ? '<p class="mine">Esta pessoa é você. Para corrigir as suas datas, toque em <b>Editar meus dados</b>. <button type="button" class="link" data-act="notme">não sou eu</button></p>' : !myPerson() ? '<div class="actions small"><button type="button" class="primary" data-act="isme">Esta pessoa sou eu</button></div>' : '') : ''}
   ${p.restricted ? `<p class="hint">${p.private ? 'Esta pessoa pediu para ocultar os dados dela.' : 'Esta pessoa é menor de idade.'} Você vê só o nome e as ligações de família.</p>` : ''}
-  ${me && !isGuest() && (isSelfP(p) || me.role === 'admin') && !isDead(p) ? `<p class="note">${p.private ? '<b>Dados ocultos:</b> os outros membros veem só o nome e as ligações.' : 'Os membros da família veem os dados desta ficha.'} <button type="button" class="link" data-act="private" data-to="${p.private ? 0 : 1}">${p.private ? 'mostrar de novo' : (isSelfP(p) ? 'ocultar meus dados' : 'ocultar os dados')}</button></p>` : ''}
   ${somaViva(p)}
   ${!p.restricted && !p.birth && !p.birthPlace && !p.notes && !(sm && (sm.o.birth || sm.o.birthPlace || sm.notes)) ? '<p class="none">Ainda faltam informações sobre esta pessoa. Se você sabe algo, acrescente.</p>' : ''}
-  ${isGuest() ? '' : `<p class="by">Registrado por ${esc(who(p.createdBy))}${p.managedBy ? ` · ficha administrada pela própria pessoa${p.managedBy === me.id ? ' (você)' : ''}` : ''}</p>`}
-  ${crossBadge(p)}
+  ${xlVisivel}
   ${p.living ? '<p class="none">Dados de pessoas vivas (datas, lugares, fotos e lembranças) ficam visíveis só para quem tem convite.</p>' : ''}
-  ${fichaAcoes(p, ed)}
+  ${fichaAcoes(p, ed, !!infoFicha)}
+  ${infoFicha ? `<div class="fichainfo" id="fichaInfo" hidden><h4>Sobre esta ficha</h4>${infoFicha}<div class="actions small"><button type="button" class="link" data-act="fichainfo">Minimizar</button></div></div>` : ''}
   ${p.living ? '' : `${sm?.photos.length ? `<h4>Fotos do ${esc(sm.de)} (${sm.photos.length})</h4><div class="docs somafotos">${sm.photos.map(f => { const u = `${BASE}/api/cross-link/${encodeURIComponent(p.id)}/photo/${encodeURIComponent(f.id)}`; return `<div class="doc"><a class="thumb" href="${u}" target="_blank" rel="noopener" style="background-image:url('${u}?mini=1')" aria-label="Abrir a foto${f.caption ? ': ' + esc(f.caption) : ''}"></a><small>${esc(f.caption || '')}</small></div>`; }).join('')}</div>` : ''}<h4>Fotos e documentos (${pf.length}) ${sayBtn('sec:fotos')}</h4>
   ${pf.length ? `<div class="docs">${pf.map(f => `<div class="doc${f.id === p.photoFileId ? ' main' : ''}"><button type="button" class="thumb${f.mime === 'application/pdf' ? ' pdf' : ''}" data-view="${esc(f.id)}" ${isImg(f) ? `style="background-image:url('${miniUrl(f.id)}')"` : ''} aria-label="Abrir ${esc(f.name)}">${f.mime === 'application/pdf' ? 'PDF' : /hei[cf]/.test(f.mime) ? 'HEIC' : ''}</button><small title="${esc(f.caption || f.name)}">${esc(f.caption || f.name)}</small>${f.doc ? '<small class="docb" title="Só o administrador vê">documento · só você vê</small>' : ''}${f.id === p.photoFileId ? '<small class="star">foto principal</small>' : ed && isImg(f) && !f.doc ? `<button type="button" class="link" data-mainphoto="${esc(f.id)}">usar como foto principal</button>` : ''}${me.role === 'admin' && f.mime !== 'application/pdf' ? `<button type="button" class="link" data-docflag="${esc(f.id)}" data-to="${f.doc ? 0 : 1}">${f.doc ? 'liberar como foto' : 'marcar como documento'}</button>` : ''}${mine(f) ? `<button type="button" class="link" data-rmfile="${esc(f.id)}">remover</button>` : ''}${f.createdBy !== me?.id && me && !isGuest() ? `<button type="button" class="link" data-report="file" data-target="${esc(f.id)}">denunciar</button>` : ''}</div>`).join('')}</div>` : '<p class="none">Nenhum ainda.</p>'}
   <h4>Vídeos e links (${pm.length}) ${sayBtn('sec:videos')}</h4>
@@ -770,6 +780,8 @@ document.addEventListener('click', async e => {
   if (a.dataset.act === 'edit') openForm(p.id);
   if (a.dataset.act === 'child') openForm(null, { childOf: p.id });
   if (a.dataset.act === 'sibling') openForm(null, { siblingOf: p.id });
+  if (a.dataset.act === 'perfilcfg') { const bx = $('#perfilCfg'); if (bx) { bx.hidden = !bx.hidden; $('#slip .perfilbtn')?.setAttribute('aria-expanded', String(!bx.hidden)); } return; }
+  if (a.dataset.act === 'fichainfo') { const bx = $('#fichaInfo'); if (bx) { bx.hidden = !bx.hidden; if (!bx.hidden) bx.scrollIntoView({ block: 'nearest' }); } return; }
   if (a.dataset.act === 'dupshow') { const bx = $('#dupBox'); if (bx) { bx.hidden = false; bx.scrollIntoView({ block: 'center' }); bx.querySelector('select')?.focus(); } return; }
   if (a.dataset.act === 'merge') {
     const other = a.parentElement.querySelector('[data-mergesel]').value;
@@ -1420,7 +1432,7 @@ $('#blogBtn').addEventListener('click', () => { location.href = '/blog'; });
 // Botões da ficha, em menus curtos (pedido do Leo, dez/2026): à vista só "+ Acrescentar",
 // "Contar falando" e "Editar"; o resto fica dentro de "+ Acrescentar" (em grupos) e de "Mais".
 // Cada opção continua com o seu data-act, então o clique segue o mesmo caminho de antes.
-function fichaAcoes(p, ed) {
+function fichaAcoes(p, ed, temInfo) {
   const b = (act, txt, cls) => `<button type="button" role="menuitem"${cls ? ` class="${cls}"` : ''} data-act="${act}">${txt}</button>`;
   const grupo = (tit, itens) => itens.length ? `<div class="mgrupo"><p class="mtit">${tit}</p>${itens.join('')}</div>` : '';
   const drop = (id, rotulo, cls, corpo) => `<div class="drop"><button type="button"${cls ? ` class="${cls}"` : ''} data-drop="${id}" aria-expanded="false" aria-controls="${id}">${rotulo}<span class="dropseta" aria-hidden="true"></span></button><div class="droppainel" id="${id}" role="menu" hidden>${corpo}</div></div>`;
@@ -1437,6 +1449,7 @@ function fichaAcoes(p, ed) {
   }
   // Juntar fichas repetidas: só o administrador; a opção fica no Mais, logo abaixo de "outro livro" (pedido do Leo).
   if (me && me.role === 'admin') mais.push(b('dupshow', 'Esta pessoa está duplicada?'));
+  if (temInfo) mais.push(b('fichainfo', 'Sobre esta ficha'));
   if (ownsP(p)) mais.push(b('del', 'Excluir', 'danger'));
   const vis = [];
   if (sobre.length || parentes.length) vis.push(drop('acAdd', '+ Acrescentar', 'primary', grupo('Sobre esta pessoa', sobre) + grupo('Parentes', parentes)));
