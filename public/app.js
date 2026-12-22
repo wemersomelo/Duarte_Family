@@ -75,7 +75,7 @@ function familyOf(root) {
   for (const id of [...fam]) for (const sp of spousesOf(id)) fam.add(sp);
   return fam;
 }
-let showAll = false;
+let showAll = false, listaAberta = false; // a lista de pessoas chega fechada; abre quem quiser (pedido do Leo, 22/12/2026)
 const siblingsOf = id => { const p = P(id); if (!p) return []; return Object.values(people).filter(q => q.id !== id && ((p.fatherId && q.fatherId === p.fatherId) || (p.motherId && q.motherId === p.motherId))); };
 const who = id => id == null ? 'Registro inicial' : (userNames[id] || 'alguém da família');
 const fmtDate = s => { try { return new Date(s).toLocaleDateString('pt-BR'); } catch { return ''; } };
@@ -840,7 +840,10 @@ function renderIndex() {
   const first = root ? callName(P(root)) : '';
   $('#indexTitle').textContent = fam && !showAll ? (root === myPerson() ? 'Sua família' : 'Família de ' + first) : 'Todas as pessoas';
   $('#count').textContent = list.length ? `(${list.length})` : '';
-  $('#allBtn').hidden = !fam || fam.size >= all.length;
+  $('#allBtn').hidden = !listaAberta || !fam || fam.size >= all.length;
+  $('#index').hidden = !listaAberta;
+  $('#listaBtn').textContent = listaAberta ? 'Esconder a lista' : 'Ver a lista';
+  $('#listaBtn').setAttribute('aria-expanded', String(listaAberta));
   $('#allBtn').textContent = showAll ? (root === myPerson() ? 'Ver só a sua família' : 'Ver só a família de ' + first) : `Ver todas as pessoas (${all.length})`;
   $('#index').innerHTML = list.length ? list.map(p => `<li><button type="button" data-go="${esc(p.id)}"${p.id === root ? ' class="me"' : ''}>${esc(dn(p))} <span>${esc(yr(p))}</span></button></li>`).join('') : '<li class="none">A árvore ainda está vazia. Comece adicionando alguém.</li>';
   $('#backBtn').hidden = !trail.some(id => P(id) && id !== focus);
@@ -850,6 +853,7 @@ function renderIndex() {
   $('#whoHint').hidden = !(me && !isGuest() && !myPerson());
 }
 $('#allBtn').addEventListener('click', () => { showAll = !showAll; renderIndex(); });
+$('#listaBtn').addEventListener('click', () => { listaAberta = !listaAberta; renderIndex(); });
 $('#backBtn').addEventListener('click', () => { if (goBack()) scrollTo({ top: $('#chartTitle').offsetTop - 10, behavior: 'smooth' }); });
 $('#homeBtn').addEventListener('click', () => { const r = rootPerson(); if (r) { setFocus(r); scrollTo({ top: $('#chartTitle').offsetTop - 10, behavior: 'smooth' }); } });
 const q = $('#q'), res = $('#results');
@@ -1921,7 +1925,7 @@ function sayText(key, btn) {
         ...(la => la.length ? [[`No ${laDe(crossLinks[p.id])}, os pais são: ${la.map(xfNome).join(' e ')}.`, document.querySelector('#fig .card.la')]] : [])(novosDeLa(p, 'parents')),
         ['Toque numa pessoa para ver a ficha dela.', null]];
     },
-    index: () => `Aqui está a lista das pessoas da árvore. São ${$('#index').children.length} pessoas. Toque num nome para ver a ficha.`,
+    index: () => `Aqui está a lista das pessoas da árvore. São ${$('#index').children.length} pessoas. ${listaAberta ? 'Toque num nome para ver a ficha.' : 'Para ver os nomes, toque em Ver a lista.'}`,
     person: () => {
       const p = comSoma(P(focus)); // com o que veio do outro livro
       if (!p) return 'Escolha uma pessoa para ver a ficha dela.';
