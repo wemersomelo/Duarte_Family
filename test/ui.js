@@ -1214,7 +1214,7 @@ async function setupData() {
     await page.goto(base + '/#' + ids.avo); await page.reload();
     await page.locator('#xadlg[open]').waitFor();
     assert.equal(await page.locator('#xaPessoa').inputValue(), ids.avo, 'a pessoa de mesmo nome já vem escolhida');
-    assert.equal(await page.locator('#xaform .opcoes input:checked').count(), 5);
+    assert.equal(await page.locator('#xaform .opcoes input:checked').count(), 4);
     await page.locator('#xaform [name=nomes]').uncheck();
     assert.ok(await page.locator('#xaform [name=repetidos]').isDisabled(), 'sem os nomes, não há repetidos');
     await page.locator('#xaform [name=nomes]').check(); await page.locator('#xaform [name=historias]').uncheck();
@@ -1259,7 +1259,7 @@ async function setupData() {
     const lk = (await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo].requestId;
     await J('PUT', `/api/admin/cross-links/link/${lk}/level`, { level: 0 }); await page.reload();
     await page.locator('#slip [data-xlopc]').click();
-    for (const k of ['linhagem', 'datas', 'historias', 'repetidos']) await page.locator(`#xaform [name=${k}]`).uncheck();
+    for (const k of ['datas', 'historias', 'repetidos']) await page.locator(`#xaform [name=${k}]`).uncheck();
     await page.locator('#xaSim').click();
     await page.locator('#slip [data-xlfam]').waitFor({ state: 'attached' }); await abrirInfo(page);
     await page.locator('#slip [data-xlfam]').click();
@@ -1280,10 +1280,10 @@ async function setupData() {
     await doMenu(page, '#adminBtn');
     await page.locator('details[data-sec="ligacoes"]').evaluate(d => { d.open = true; });
     // Em Administrar só o resumo; as escolhas ficam na janela, com o que a outra família já autorizou.
-    await page.waitForFunction(() => /Passa agora: nomes dos parentes próximos\./.test(document.querySelector('#xlLinks').textContent));
+    await page.waitForFunction(() => /Passa agora: nomes dos parentes próximos e da linhagem\./.test(document.querySelector('#xlLinks').textContent));
     assert.equal(await page.locator('#xlLinks select, #xlLinks input').count(), 0, 'nenhuma escolha solta fora da janela');
     await page.locator('#xlLinks [data-xlopc]').click();
-    assert.deepEqual(await page.locator('#xaform .opcoes input').evaluateAll(l => l.map(i => i.checked)), [true, false, false, false, false], 'a janela mostra como está hoje');
+    assert.deepEqual(await page.locator('#xaform .opcoes input').evaluateAll(l => l.map(i => i.checked)), [true, false, false, false], 'a janela mostra como está hoje');
     assert.match(await page.locator('[data-xala=nomes]').textContent(), /já autorizou/); assert.match(await page.locator('[data-xala=historias]').textContent(), /ainda não/);
     await page.locator('#xaform [name=datas]').check(); await page.locator('#xaSim').click(); await page.locator('#xadlg').waitFor({ state: 'hidden' });
     await page.waitForFunction(() => /Falta a outra família autorizar: datas e lugares/.test(document.querySelector('#xlLinks').textContent));
@@ -1315,6 +1315,20 @@ async function setupData() {
     if (process.env.FOTOS) await page.locator('#xadlg').screenshot({ path: process.env.FOTOS + '/janela-resumo.png' });
     await page.locator('#xaSim').click();
     await page.waitForFunction(() => /Era tropeiro/.test(document.querySelector('#slip').textContent));
+    // Foto de perfil: aqui não tem, lá tem; a bolinha da ficha e a árvore mostram a de lá, dizendo de onde veio.
+    const poeFoto = async (pid, cor) => {
+      const fd = new FormData(); fd.append('files', new Blob([await require('sharp')({ create: { width: 300, height: 300, channels: 3, background: cor } }).jpeg().toBuffer()], { type: 'image/jpeg' }), 'eu.jpg'); fd.append('profile', '1');
+      const { ids: [fid] } = await (await fetch(`${base}/${code}/api/people/${pid}/files`, { method: 'POST', headers: { cookie: HJ.cookie }, body: fd })).json();
+      await J('PUT', `/${code}/api/people/${pid}/photo`, { fileId: fid }, HJ);
+    };
+    const carregou = sel => page.waitForFunction(x => { const i = document.querySelector(x); return i && i.complete && i.naturalWidth > 0; }, sel);
+    assert.equal(await page.locator('#slip .avatar img').count(), 0);
+    await poeFoto(comum, '#486'); await page.reload();
+    await carregou('#slip .avatar img'); await page.locator('#slip .phead').getByText('Foto do livro da família Lopes').waitFor();
+    assert.equal(await page.locator('#slip .somafotos').count(), 0, 'a foto da bolinha não se repete na galeria');
+    assert.equal(await page.locator('#slip .pcam').count(), 1, 'dá para pôr uma foto própria');
+    assert.ok(await page.locator('img.av[src*="/cross-link/"]').count(), 'na árvore também');
+    if (process.env.FOTOS) await page.locator('#slip').screenshot({ path: process.env.FOTOS + '/foto-la.png' });
     // Parente repetido nos dois livros: marca aqui, o João confirma lá, e a ficha ganha o que faltava.
     const nova = async (n, x) => (await (await J('POST', '/api/people', { name: n, ...x })).json()).id;
     const bisaAqui = await nova('Bisa Lopes', { death: '1970', birthPlace: 'Poté, MG' });
@@ -1343,6 +1357,10 @@ async function setupData() {
     assert.equal(await minhaData(), '');
     await page.locator('[data-act=soma][data-to="1"]').click(); await page.locator('[data-act=soma][data-to="0"]').waitFor();
     assert.equal(await minhaData(), '1979', 'só depois do sim da própria pessoa');
+    assert.match(await page.locator('#slip').textContent(), /a sua foto de perfil aparecem também/);
+    await J('PUT', '/api/me/soma', { on: true }); await page.reload(); // quem disse sim antes, só às datas
+    await page.locator('[data-act=soma][data-to=foto]').click(); await page.locator('[data-act=soma][data-to=foto]').waitFor({ state: 'detached' });
+    assert.equal((await (await J('GET', '/api/tree')).json()).me.somaFoto, true);
     await page.locator('[data-act=soma][data-to="0"]').click(); await page.locator('[data-act=soma][data-to="1"]').waitFor();
     assert.equal(await minhaData(), '');
     if (process.env.FOTOS) await page.locator('#slip').screenshot({ path: process.env.FOTOS + '/viva.png' });
@@ -1353,7 +1371,7 @@ async function setupData() {
     await J('POST', `/${code}/api/cross-link/request`, { personId: conjLa, toBook: '', guessName: 'Cônjuge Lopes', tudo: true }, HJ);
     await J('PUT', `/${code}/api/admin/family-name`, { name: 'Família Lopes' }, HJ);
     const pl = (await (await J('GET', '/api/admin/cross-links')).json()).pending[0];
-    await J('POST', `/api/admin/cross-links/${pl.id}/decide`, { matchPersonId: conjCa, opcoes: { nomes: true, linhagem: true, datas: true, historias: true } });
+    await J('POST', `/api/admin/cross-links/${pl.id}/decide`, { matchPersonId: conjCa, opcoes: { nomes: true, datas: true, historias: true } });
     await page.goto(`${base}/#${conjCa}`); await page.reload();
     await page.locator('#fig .card.la', { hasText: 'Bisavô Lopes' }).waitFor();
     await page.locator('#gens').selectOption('5'); await page.locator('#fig .card.la', { hasText: 'Tataravô Lopes' }).waitFor();
