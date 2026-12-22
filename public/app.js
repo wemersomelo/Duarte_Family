@@ -138,6 +138,9 @@ function avisoPadrao(metodo, path) {
     /\/fotos-sem-nome$/.test(p) ? 'Pronto! Foto enviada.' :
     /\/fotos-sem-nome\/[^/]+\/respostas$/.test(p) ? 'Obrigado! Resposta enviada.' :
     /\/fotos-sem-nome\/[^/]+\/ligar$/.test(p) ? 'Pronto! Foto posta na ficha.' :
+    /\/cross-link\/request$/.test(p) ? 'Pronto! Pedido enviado ao outro livro.' :
+    /\/cross-links\/\d+\/decide$/.test(p) ? 'Pronto! Resposta enviada ao outro livro.' :
+    /\/me\/soma$/.test(p) ? 'Pronto! Mudou o que aparece no outro livro.' :
     metodo === 'DELETE' ? 'Pronto! Removido.' :
     'Pronto! Feito.';
   toast(msg);
