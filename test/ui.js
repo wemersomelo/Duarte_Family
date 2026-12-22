@@ -1173,6 +1173,8 @@ async function setupData() {
   await page.mouse.move(cb.x + cb.width * 1.5, cb.y + cb.height / 2, { steps: 5 }); await page.mouse.up();
   await page.locator('#cropOk').click();
   await page.waitForFunction(() => !document.querySelector('#cropdlg').open && document.querySelector('#slip .avatar img'));
+  // Espaço entre a foto e a linha de baixo do cabeçalho (pedido do Leo, 22/12/2026).
+  assert.ok(await page.evaluate(() => { const a = document.querySelector('#slip .avatar').getBoundingClientRect(), d = document.querySelector('#slip .phead + *:not([hidden]), #slip .phead ~ dl'); return d.getBoundingClientRect().top - a.bottom >= 12; }), 'a foto não fica colada na linha de baixo');
   const pessoa = async () => (await (await page.request.get(base + '/api/tree')).json()).people.find(p => p.id === ids.wilsa);
   const fotoId = (await pessoa()).photoFileId;
   const orig = await page.request.get(base + '/api/files/' + fotoId);
