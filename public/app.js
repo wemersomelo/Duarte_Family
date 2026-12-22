@@ -348,14 +348,15 @@ function drawChart(cresce) {
   let html = '', lines = ''; const vtSeen = new Set();
   if (!mob) for (let g = 1; g < G; g++) html += `<div class="gen" style="left:${M}px;top:${rowY(g) - 20}px">${labels[g]}</div>`;
   // Antepassado que só está no livro ligado: cartão tracejado, que abre a família de lá.
-  const placeLa = (x, g, i, dono, cx0, cy0) => {
+  const placeLa = (x, g, i, dono, cx0, cy0, caminho) => {
     const h = hOf(g), cx = (i + .5) * (W - 2 * M) / 2 ** g + M, y = rowY(g), mid = cy0 + (y - cy0) / 2, dead = !!x.death;
     lines += `<path d="M${cx0} ${cy0}V${mid}H${cx}V${y}" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="4 4"/>`;
-    html += `<button type="button" class="card td la" data-xlfam="${esc(dono)}" data-g="${g}" style="left:${cx - CW / 2}px;top:${y}px;width:${CW}px;height:${h}px" title="${esc(xfNome(x))}, no ${esc(laDe(crossLinks[dono]))}"><span class="tx"><span class="nm">${esc(x.name ? (mob ? shortName(x) : x.name) : 'Pessoa viva')}${dead ? '<span class="x">\u00a0✝\uFE0E</span>' : ''}</span>${yr(x) !== '—' ? `<span class="meta">${esc(yr(x))}</span>` : ''}<span class="meta">outro livro</span></span></button>`;
+    html += `<button type="button" class="card td la" data-xlfam="${esc(dono)}"${laCache[dono].linha ? ` data-caminho="${caminho}"` : ''} data-g="${g}" style="left:${cx - CW / 2}px;top:${y}px;width:${CW}px;height:${h}px" title="${esc(xfNome(x))}, no ${esc(laDe(crossLinks[dono]))}"><span class="tx"><span class="nm">${esc(x.name ? (mob ? shortName(x) : x.name) : 'Pessoa viva')}${dead ? '<span class="x">\u00a0✝\uFE0E</span>' : ''}</span>${yr(x) !== '—' ? `<span class="meta">${esc(yr(x))}</span>` : ''}<span class="meta">outro livro</span></span></button>`;
     if (g >= G - 1 || !x.name) return;
-    const c = casalDeLa(laCache[dono].grandparents.filter(a => String(a.of).split(' e ').includes(x.name)));
-    if (c.father) placeLa(c.father, g + 1, i * 2, dono, cx, y + h);
-    if (c.mother) placeLa(c.mother, g + 1, i * 2 + 1, dono, cx, y + h);
+    // Com a linhagem aberta, cada antepassado já traz os pais dele; sem ela, só dá para chegar aos avós.
+    const c = x.father || x.mother ? x : casalDeLa(laCache[dono].grandparents.filter(a => String(a.of).split(' e ').includes(x.name)));
+    if (c.father) placeLa(c.father, g + 1, i * 2, dono, cx, y + h, caminho + 'f');
+    if (c.mother) placeLa(c.mother, g + 1, i * 2 + 1, dono, cx, y + h, caminho + 'm');
   };
   const place = (id, g, i, childId, role, cx0, cy0) => {
     const n = 2 ** g, w = g === 0 ? PW : CW, h = hOf(g);
@@ -374,7 +375,7 @@ function drawChart(cresce) {
       html += `<button type="button" class="card td${g === 0 ? ' focus main' : ''}${av ? ' comfoto' : ''}" data-id="${esc(q.id)}" data-g="${g}" style="${vt}left:${x}px;top:${y}px;width:${w}px;height:${h}px" title="${esc(q.name)}">${av}<span class="tx"><span class="nm">${esc(nm)}${isDead(q) ? '<span class="x">\u00a0✝\uFE0E</span>' : ''}</span>${sub ? `<span class="fn">${esc(sub)}</span>` : ''}${mt ? `<span class="meta">${esc(mt)}</span>` : ''}</span></button>`;
       if (g < G - 1) {
         const la = P(q.fatherId) && P(q.motherId) ? {} : casalDeLa(novosDeLa(q, 'parents'));
-        for (const [k, role, n] of [['fatherId', 'father', 0], ['motherId', 'mother', 1]]) if (!P(q[k]) && la[role]) placeLa(la[role], g + 1, i * 2 + n, q.id, cx, y + h); else place(q[k], g + 1, i * 2 + n, q.id, role, cx, y + h);
+        for (const [k, role, n] of [['fatherId', 'father', 0], ['motherId', 'mother', 1]]) if (!P(q[k]) && la[role]) placeLa(la[role], g + 1, i * 2 + n, q.id, cx, y + h, casalDeLa(laCache[q.id].parents).father === la[role] ? 'f' : 'm'); else place(q[k], g + 1, i * 2 + n, q.id, role, cx, y + h);
       }
     } else {
       html += `<button type="button" class="card td empty" data-add="${role}" data-child="${esc(childId)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">+ ${role === 'father' ? 'Pai' : 'Mãe'}</button>`;
@@ -417,7 +418,10 @@ function crossBadge(p) {
   }
   const fam = esc((xl.other.family || xl.other.book || '').replace(/^fam[ií]lia\s+/i, '') || 'do outro livro'); // "Família Lopes" já vem escrito assim em alguns livros
   if (xl.status === 'pending') return `<p class="hint">Pedido de ligação enviado para o livro da família ${fam}: aguardando confirmação do administrador de lá.</p>`;
-  const somar = me?.role === 'admin' && isDead(p) && !(xl.myFicha && xl.otherFicha) ? `<p class="hint">${xl.myFicha ? 'Falta o administrador de lá ligar a soma das histórias, lembranças e fotos.' : 'Para somar também as histórias, lembranças e fotos dos dois livros, autorize embaixo.'}</p>${xl.myFicha ? '' : `<div class="actions small"><button type="button" data-xlopc="${xl.baseId || xl.requestId}">Escolher o que passa</button></div>`}` : '';
+  // O que ainda falta abrir: a linhagem e, de quem já faleceu, as histórias e fotos.
+  const quer = [!(xl.myLinha && xl.otherLinha) && 'linha', isDead(p) && !(xl.myFicha && xl.otherFicha) && 'ficha'].filter(Boolean), oque = quer.map(q => q === 'linha' ? 'a linhagem completa' : 'as histórias, lembranças e fotos').join(' e ');
+  const faltaEu = quer.some(q => !(q === 'linha' ? xl.myLinha : xl.myFicha));
+  const somar = me?.role === 'admin' && xl.level >= 1 && quer.length ? `<p class="hint">${faltaEu ? `Para ver também ${oque}, autorize embaixo. O administrador de lá também precisa autorizar.` : `Falta o administrador de lá autorizar ${oque}.`}</p>${faltaEu ? `<div class="actions small"><button type="button" data-xlopc="${xl.baseId || xl.requestId}">Escolher o que passa</button></div>` : ''}` : '';
   const ver = xl.level >= 1 ? `<div class="actions small"><button type="button" data-xlfam="${esc(p.id)}">Ver a família no outro livro</button></div>`
     : me?.role === 'admin' ? `<p class="hint">Para ver os pais, irmãos e outros parentes de ${esc(p.given || p.name.split(' ')[0])} no outro livro, os dois administradores precisam autorizar. ${xl.myLevel >= 1 ? 'Você já autorizou. Falta o administrador de lá.' : `${xl.otherLevel >= 1 ? 'O de lá já autorizou. ' : ''}Falta a sua autorização.`}</p>${xl.myLevel >= 1 ? '' : `<div class="actions small"><button type="button" class="primary" data-xlopc="${xl.requestId}">Ver o que passa e autorizar</button></div>`}` : '';
   return `<p class="note">Esta pessoa também está na árvore da família <b>${fam}</b>${xl.other.name ? ` (lá: ${esc(xl.other.name)})` : ''}.${xl.other.photoUrl ? ` <img src="${esc(xl.other.photoUrl)}" alt="" style="height:28px;width:28px;border-radius:50%;object-fit:cover;vertical-align:middle">` : ''}${xl.other.ascendPublic ? ` <button type="button" class="link" data-xlascend="${esc(p.id)}">ver também os antepassados dessa família</button>` : ''}</p>${ver}${somar}<div id="xlAscendBox"></div>`;
@@ -437,7 +441,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-xlpedir]'), p = b && P(focus); if (!p) return;
   const f = $('#xform'); f.reset(); f.elements.toBook.value = b.dataset.xlpedir; f.elements.guessName.value = p.name; $('#xErr').textContent = ''; textoPedido(); f.closest('dialog').showModal();
 });
-function textoPedido() { $('#xTudo').textContent = me?.role === 'admin' ? 'O seu pedido já vale como a sua autorização. Depois do sim de lá, passam de um livro para o outro: os nomes dos parentes próximos (também dos vivos), e dos falecidos as datas, os lugares, as histórias e as fotos. Você pode mudar isso em Administrar.' : 'Depois, o administrador do seu livro também autoriza.'; }
+function textoPedido() { $('#xTudo').textContent = me?.role === 'admin' ? 'O seu pedido já vale como a sua autorização. Depois do sim de lá, passam de um livro para o outro: os nomes dos parentes próximos (também dos vivos), a linhagem, e dos falecidos as datas, os lugares, as histórias e as fotos. Você pode mudar isso em Administrar.' : 'Depois, o administrador do seu livro também autoriza.'; }
 // Ficha somada: a pessoa que está nos dois livros junta, na tela, o que cada família sabe. Nada é gravado
 // de um livro no outro: o que veio de lá aparece com o nome da família, e some se a ligação for desfeita.
 const SOMA_CAMPOS = ['birth', 'birthPlace', 'death', 'deathPlace'];
@@ -453,28 +457,67 @@ function somaDe(p) {
 }
 // Cópia da ficha com os campos vazios preenchidos pelo outro livro (para ler em voz alta).
 function comSoma(p) { const s = somaDe(p); if (!s) return p; const q = { ...p }; for (const k of SOMA_CAMPOS) if (!q[k]) q[k] = s.o[k] || ''; if (!q.notes) q.notes = s.notes; return q; }
+// Na própria ficha, a pessoa viva decide sobre as datas dela: quando está ligada, ou quando é antepassada de alguém ligado
+// (aí ela aparece na linhagem que o outro livro vê).
+function somaViva(p) {
+  if (!isSelfP(p) || isDead(p) || p.private) return '';
+  let xl = crossLinks[p.id]?.status === 'confirmed' ? crossLinks[p.id] : null, de = '';
+  for (const [id, l] of xl ? [] : Object.entries(crossLinks)) if (l.status === 'confirmed' && l.level >= 1 && l.myLinha && l.otherLinha) {
+    let ger = [P(id)]; for (let n = 0; ger.length && n < 16 && !xl; n++) { ger = ger.flatMap(q => q ? [P(q.fatherId), P(q.motherId)] : []).filter(Boolean); if (ger.some(q => q.id === p.id)) { xl = l; de = `, na linhagem de ${P(id).name}`; } }
+    if (xl) break;
+  }
+  if (!xl) return '';
+  return `<div class="alert"><p>${me.soma ? `As suas <b>datas, lugares e apelidos</b> aparecem também no ${esc(laDe(xl))}${esc(de)}.` : `Você também aparece no ${esc(laDe(xl))}${esc(de)}. Lá aparece só o seu nome. Quer que apareçam também as suas <b>datas, lugares e apelidos</b>?`}</p><div class="actions small"><button type="button"${me.soma ? '' : ' class="primary"'} data-act="soma" data-to="${me.soma ? 0 : 1}">${me.soma ? 'Parar de mostrar lá' : 'Sim, pode mostrar'}</button></div></div>`;
+}
 // A família da pessoa em comum, como está no outro livro: só para ver, nada se muda por aqui.
 const XF_GRUPOS = [['grandparents', 'Avós'], ['parents', 'Pais'], ['siblings', 'Irmãos'], ['children', 'Filhos'], ['grandchildren', 'Netos']];
 let xfTexto = '';
 const xfNome = x => x.name || 'Pessoa viva (nome não mostrado)';
 const XF_PAR = { grandparents: ['avô', 'avó'], parents: ['pai', 'mãe'], siblings: ['irmão', 'irmã'], children: ['filho', 'filha'], grandchildren: ['neto', 'neta'] };
-const xfPar = (k, x) => /^m/i.test(x.sex) ? XF_PAR[k][0] : /^f/i.test(x.sex) ? XF_PAR[k][1] : '';
+// A linhagem que veio de lá, em gerações (a mais antiga primeiro). O caminho ("fm" = a mãe do pai) serve para abrir a ficha
+// de cada um sem o código dela.
+function linhagemDe(r) {
+  if (!r.linha) return [];
+  const out = []; let n = 1, ger = casalDeLa(r.parents); ger = [['f', ger.father], ['m', ger.mother]].filter(([, x]) => x).map(([c, x]) => ({ ...x, path: c, of: r.person.name }));
+  while (ger.length) {
+    out.unshift([['', 'Pais', 'Avós', 'Bisavós', 'Tataravós'][n] || `Antepassados, ${n} gerações acima`, ger]);
+    ger = ger.flatMap(x => [['f', x.father], ['m', x.mother]].filter(([, a]) => a).map(([c, a]) => ({ ...a, path: x.path + c, of: xfNome(x) }))); n++;
+  }
+  return out;
+}
+const xfPar = (k, x) => k === 'linhagem' ? '' : /^m/i.test(x.sex) ? XF_PAR[k][0] : /^f/i.test(x.sex) ? XF_PAR[k][1] : '';
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-xlfam]'); if (!b) return;
   const box = $('#xfBody'); $('#xfTitle').textContent = 'A família no outro livro'; box.innerHTML = '<p class="note">Buscando…</p>'; xfTexto = ''; $('#xfdlg').showModal();
   try {
-    const r = await api(`/api/cross-link/${encodeURIComponent(b.dataset.xlfam)}/family`), g = XF_GRUPOS.filter(([k]) => r[k].length);
+    const r = await api(`/api/cross-link/${encodeURIComponent(b.dataset.xlfam)}/family`), g = XF_GRUPOS.filter(([k]) => r[k].length && !(r.linha && /parents$/.test(k)));
     $('#xfTitle').textContent = r.family;
-    const linha = (k, x) => {
-      const de = x.of ? (k === 'grandparents' ? 'pai ou mãe de ' : 'filho ou filha de ') + x.of : '';
+    const antigas = linhagemDe(r), linha = (k, x) => {
+      const de = x.of ? (k === 'linhagem' ? (/^f/i.test(x.sex) ? 'mãe de ' : /^m/i.test(x.sex) ? 'pai de ' : 'pai ou mãe de ') : k === 'grandparents' ? 'pai ou mãe de ' : 'filho ou filha de ') + x.of : '';
       const v = [x.birth || x.birthPlace ? 'Nasceu: ' + [x.birth, x.birthPlace].filter(Boolean).join(', ') : '', x.death || x.deathPlace ? 'Faleceu: ' + [x.death, x.deathPlace].filter(Boolean).join(', ') : ''].filter(Boolean).join(' · ');
       const s = [xfPar(k, x), de, v].filter(Boolean).join(' · ');
-      return `<li>${esc(xfNome(x))}${s ? `<small>${esc(s)}</small>` : ''}</li>`;
+      return `<li>${esc(xfNome(x))}${s ? `<small>${esc(s)}</small>` : ''}${x.path && x.name ? `<div class="actions small"><button type="button" data-xlant="${x.path}" data-dono="${esc(b.dataset.xlfam)}" aria-expanded="false">Ver a ficha</button></div><div hidden></div>` : ''}</li>`;
     };
-    box.innerHTML = `<p>Parentes de <b>${esc(r.person.name)}</b> no outro livro:</p>` + (g.length ? g.map(([k, t]) => `<h4>${t} (${r[k].length})</h4><ul class="notes">${r[k].map(x => linha(k, x)).join('')}</ul>`).join('') : '<p class="none">Nenhum parente para mostrar.</p>')
+    box.innerHTML = `<p>Parentes de <b>${esc(r.person.name)}</b> no outro livro:</p>` + antigas.map(([t, l]) => `<h4>${t} (${l.length})</h4><ul class="notes">${l.map(x => linha('linhagem', x)).join('')}</ul>`).join('') + (g.length ? g.map(([k, t]) => `<h4>${t} (${r[k].length})</h4><ul class="notes">${r[k].map(x => linha(k, x)).join('')}</ul>`).join('') : antigas.length ? '' : '<p class="none">Nenhum parente para mostrar.</p>')
       + '<p class="note">Aqui dá para ver, mas não para mudar. Menores de idade não aparecem.</p>';
-    xfTexto = `${r.family}. Parentes de ${r.person.name} no outro livro. ` + g.map(([k, t]) => `${t}: ${r[k].map(xfNome).join(', ')}.`).join(' ');
+    xfTexto = `${r.family}. Parentes de ${r.person.name} no outro livro. ` + [...antigas].reverse().map(([t, l]) => `${t}: ${l.map(xfNome).join(', ')}.`).join(' ') + ' ' + g.map(([k, t]) => `${t}: ${r[k].map(xfNome).join(', ')}.`).join(' ');
+    // Veio de um cartão da árvore: já abre a ficha daquele antepassado.
+    const alvo = b.dataset.caminho && box.querySelector(`[data-xlant="${b.dataset.caminho}"]`); if (alvo) { alvo.click(); alvo.closest('li').scrollIntoView({ block: 'start' }); }
   } catch (err) { box.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+});
+// A ficha de um antepassado de lá: do falecido, tudo o que os dois livros abriram; do vivo, só o que ele mesmo autorizou.
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-xlant]'); if (!b) return;
+  const cx = b.closest('li').lastElementChild, abrir = cx.hidden;
+  cx.hidden = !abrir; b.setAttribute('aria-expanded', abrir); b.textContent = abrir ? 'Fechar a ficha' : 'Ver a ficha'; if (!abrir) return;
+  cx.innerHTML = '<p class="note">Buscando…</p>';
+  try {
+    const u = `/api/cross-link/${encodeURIComponent(b.dataset.dono)}/antepassado/${b.dataset.xlant}`, a = await api(u), s = a.soma || {};
+    const l = (t, v) => v ? `<dt>${t}</dt><dd class="plain">${esc(v)}</dd>` : '', junto = (...v) => v.filter(Boolean).join(', '), lista = (t, v) => v?.length ? `<p class="note"><b>${t}</b></p>${v.map(x => `<p class="plain">${esc(x)}</p>`).join('')}` : '';
+    const dl = l('Apelidos', junto(a.nick, ...String(a.nicks || '').split('\n'))) + l('Nascimento', junto(a.birth, a.birthPlace)) + l('Casamento', junto(a.marriage, a.marriagePlace)) + l('Falecimento', junto(a.death, a.deathPlace)) + l('Cor/raça', COLOR[a.color]) + l('Origem/etnia', a.origin) + l('Histórias', s.notes);
+    const mais = lista('Lembranças da família', s.memories) + lista('Informações da família', s.info) + (s.photos?.length ? `<div class="docs somafotos">${s.photos.map(f => { const v = `${BASE}${u}/photo/${encodeURIComponent(f.id)}`; return `<div class="doc"><a class="thumb" href="${v}" target="_blank" rel="noopener" style="background-image:url('${v}?mini=1')" aria-label="Abrir a foto${f.caption ? ': ' + esc(f.caption) : ''}"></a><small>${esc(f.caption || '')}</small></div>`; }).join('')}</div>` : '');
+    cx.innerHTML = (dl ? `<dl>${dl}</dl>` : '') + mais + (a.living ? `<p class="note">${dl ? 'Pessoa viva. Ela mesma autorizou mostrar estas informações.' : 'Pessoa viva. O resto só aparece se ela mesma autorizar.'}</p>` : dl || mais ? '' : '<p class="none">O outro livro não abriu, ou ainda não tem, outras informações.</p>');
+  } catch (err) { cx.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
 });
 // A família do outro livro direto na árvore e na ficha (pedido do Leo, 22/12/2026: não achava o botão). Vem do outro livro
 // na hora, fica só na memória desta página, e aparece tracejada: dá para ver, não para mudar. Quem já está aqui não se repete.
@@ -577,7 +620,7 @@ function renderRecord() {
   ${me && !isGuest() ? (myPerson() === p.id ? '<p class="mine">Esta pessoa é você. Para corrigir as suas datas, toque em <b>Editar meus dados</b>. <button type="button" class="link" data-act="notme">não sou eu</button></p>' : !myPerson() ? '<div class="actions small"><button type="button" class="primary" data-act="isme">Esta pessoa sou eu</button></div>' : '') : ''}
   ${p.restricted ? `<p class="hint">${p.private ? 'Esta pessoa pediu para ocultar os dados dela.' : 'Esta pessoa é menor de idade.'} Você vê só o nome e as ligações de família.</p>` : ''}
   ${me && !isGuest() && (isSelfP(p) || me.role === 'admin') && !isDead(p) ? `<p class="note">${p.private ? '<b>Dados ocultos:</b> os outros membros veem só o nome e as ligações.' : 'Os membros da família veem os dados desta ficha.'} <button type="button" class="link" data-act="private" data-to="${p.private ? 0 : 1}">${p.private ? 'mostrar de novo' : (isSelfP(p) ? 'ocultar meus dados' : 'ocultar os dados')}</button></p>` : ''}
-  ${isSelfP(p) && !isDead(p) && !p.private && crossLinks[p.id]?.status === 'confirmed' ? `<div class="alert"><p>${me.soma ? `As suas <b>datas, lugares e apelidos</b> aparecem também no ${esc(laDe(crossLinks[p.id]))}.` : `Você também está no ${esc(laDe(crossLinks[p.id]))}. Lá aparece só o seu nome. Quer que apareçam também as suas <b>datas, lugares e apelidos</b>?`}</p><div class="actions small"><button type="button"${me.soma ? '' : ' class="primary"'} data-act="soma" data-to="${me.soma ? 0 : 1}">${me.soma ? 'Parar de mostrar lá' : 'Sim, pode mostrar'}</button></div></div>` : ''}
+  ${somaViva(p)}
   ${!p.restricted && !p.birth && !p.birthPlace && !p.notes && !(sm && (sm.o.birth || sm.o.birthPlace || sm.notes)) ? '<p class="none">Ainda faltam informações sobre esta pessoa. Se você sabe algo, acrescente.</p>' : ''}
   ${isGuest() ? '' : `<p class="by">Registrado por ${esc(who(p.createdBy))}${p.managedBy ? ` · ficha administrada pela própria pessoa${p.managedBy === me.id ? ' (você)' : ''}` : ''}</p>`}
   ${crossBadge(p)}
@@ -1266,8 +1309,8 @@ async function loadBookRequests() {
 // ---- autorização da ligação: uma janela com tudo o que pode passar, e o administrador autoriza ou não ----
 // Abre sozinha quando chega um pedido (uma vez por visita), pelo botão em Administrar, ou para mudar as escolhas depois.
 let xaPedidos = [], xaLigacoes = [], xaAtual = null;
-const XA_OPC = ['nomes', 'datas', 'historias', 'repetidos'];
-function xaDepende() { const f = $('#xaform').elements; for (const k of ['datas', 'repetidos']) { f[k].disabled = !f.nomes.checked; if (!f.nomes.checked) f[k].checked = false; } }
+const XA_OPC = ['nomes', 'linhagem', 'datas', 'historias', 'repetidos'];
+function xaDepende() { const f = $('#xaform').elements; for (const k of ['linhagem', 'datas', 'repetidos']) { f[k].disabled = !f.nomes.checked; if (!f.nomes.checked) f[k].checked = false; } }
 function abrirAutorizacao(o) {
   const f = $('#xaform'), pedido = !!o.pedido; f.reset(); xaAtual = o; $('#xaErr').textContent = '';
   $('#xaTitle').textContent = pedido ? 'Autorizar a ligação?' : 'O que passa entre os dois livros';
@@ -1281,11 +1324,11 @@ function abrirAutorizacao(o) {
     if (iguais.length === 1) $('#xaPessoa').value = iguais[0].id; // dois com o mesmo nome: quem decide é a pessoa
   } else {
     const l = o.ligacao; $('#xaQuem').textContent = `Ligação com o ${laDe(l)}. Vale sempre a escolha mais fechada das duas famílias.`;
-    if (l.myLevel >= 1 && (l.meuSim || l.myFicha)) { f.elements.datas.checked = l.myLevel >= 2; f.elements.historias.checked = l.myFicha; f.elements.repetidos.checked = l.meuSim; }
+    if (l.myLevel >= 1 && (l.meuSim || l.myFicha || l.myLinha)) { f.elements.linhagem.checked = l.myLinha; f.elements.datas.checked = l.myLevel >= 2; f.elements.historias.checked = l.myFicha; f.elements.repetidos.checked = l.meuSim; }
   }
   xaDepende(); f.closest('dialog').showModal();
 }
-$('#xaform').elements.nomes.addEventListener('change', e => { xaDepende(); if (e.target.checked) for (const k of ['datas', 'repetidos']) $('#xaform').elements[k].checked = true; });
+$('#xaform').elements.nomes.addEventListener('change', e => { xaDepende(); if (e.target.checked) for (const k of ['linhagem', 'datas', 'repetidos']) $('#xaform').elements[k].checked = true; });
 async function xaResponder(url, body, btn) {
   btn.disabled = true; $('#xaErr').textContent = '';
   try { await api(url, { method: 'POST', body }); $('#xadlg').close(); await load(); if ($('#adlg')?.open) loadCrossLinks(); }

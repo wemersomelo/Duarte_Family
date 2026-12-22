@@ -271,6 +271,8 @@ function openDb(file) {
   // cross_links.from_auto/to_auto: 1 = este lado aceitou juntar tudo com uma autorização só: nomes, datas, histórias e
   // também os parentes repetidos já falecidos, sem confirmar um por um. Só vale com os dois lados. Ligações de antes: 0.
   for (const c of ['from_auto', 'to_auto']) if (!cols('cross_links').includes(c)) db.exec(`ALTER TABLE cross_links ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  // cross_links.from_linha/to_linha: 1 = este lado abre a linhagem inteira da pessoa em comum (bisavós e para trás).
+  for (const c of ['from_linha', 'to_linha']) if (!cols('cross_links').includes(c)) db.exec(`ALTER TABLE cross_links ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
   // users.soma_ficha: a própria pessoa, viva, deixou somar a ficha dela nos livros ligados. Guarda o código da ficha:
   // se a conta passar a ser de outra ficha, o sim não vai junto.
   if (!cols('users').includes('soma_ficha')) db.exec(`ALTER TABLE users ADD COLUMN soma_ficha TEXT NOT NULL DEFAULT ''`);
