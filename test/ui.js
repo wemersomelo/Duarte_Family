@@ -267,6 +267,13 @@ async function setupData() {
   await page.locator('#slip [data-drop="acMais"]').click();
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#acMais').isHidden(), 'Esc fecha o menu da ficha');
+  // A lista de pessoas chega fechada; "Ver a lista" abre e "Esconder a lista" fecha (pedido do Leo, 22/12/2026).
+  assert.ok(await page.locator('#index').isHidden() && await page.locator('#allBtn').isHidden(), 'lista de pessoas começa fechada');
+  await page.locator('#listaBtn').click();
+  assert.ok(await page.locator('#index [data-go]').first().isVisible(), '"Ver a lista" mostra os nomes');
+  assert.equal(await page.locator('#listaBtn').getAttribute('aria-expanded'), 'true');
+  await page.locator('#listaBtn').click();
+  assert.ok(await page.locator('#index').isHidden(), '"Esconder a lista" fecha de novo');
   // Ficha mais limpa (pedido do Leo): "Registrado por" fica em Mais > "Sobre esta ficha"; as permissões, nos três pontinhos.
   assert.ok(await page.locator('#slip .by').isHidden(), '"Registrado por" não fica à vista');
   await page.locator('#slip [data-drop="acMais"]').click();
