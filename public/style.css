@@ -873,3 +873,6 @@ html.nosay .searchwrap>#q{padding-right:12px}
 /* Ficha somada com o outro livro: de onde veio cada informação */
 .somade{display:block;color:var(--mute);font-size:13px}
 .doc a.thumb{display:block;aspect-ratio:1;background:var(--soft) center/cover no-repeat}
+/* Parente que só está no livro ligado: tracejado, só para ver */
+.card.td.la,.chip.la{background:transparent;border:1.5px dashed var(--line);box-shadow:none}
+.card.td.la .meta{white-space:normal}

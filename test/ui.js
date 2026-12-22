@@ -1168,7 +1168,7 @@ async function setupData() {
     const jc = await browser.newContext(), jp = await jc.newPage();
     await jc.addCookies(HJ.cookie.split('; ').map(c => { const i = c.indexOf('='); return { name: c.slice(0, i), value: c.slice(i + 1), domain: '127.0.0.1', path: '/' + code }; }));
     await jp.goto(`${base}/${code}/#${comum}`);
-    await jp.locator('[data-xlfam]').waitFor();
+    await jp.locator('#slip [data-xlfam]').waitFor();
     const jt = await jp.locator('#main').textContent();
     assert.ok(/na árvore da família Duarte/.test(jt) && !/família Família/i.test(jt), 'não repete a palavra família');
     await jc.close();
@@ -1177,10 +1177,17 @@ async function setupData() {
     const lk = (await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo].requestId;
     await J('PUT', `/api/admin/cross-links/link/${lk}/level`, { level: 0 }); await page.reload();
     await page.locator('[data-xlabrir]').click();
-    await page.locator('[data-xlfam]').click();
+    await page.locator('#slip [data-xlfam]').click();
     await page.waitForFunction(() => /Zefa Lopes/.test(document.querySelector('#xfBody').textContent));
     const xf = await page.locator('#xfdlg').textContent();
     assert.ok(/Família Lopes/.test(xf) && /Bisa Lopes/.test(xf) && !/1890|1950/.test(xf), 'mostra os nomes da outra família, sem datas');
+    await page.locator('#xfdlg .closeDlg').click();
+    // A família de lá já aparece na árvore e na ficha, tracejada e só para ver, sem tocar em botão nenhum.
+    await page.locator('#fig .card.la', { hasText: 'Bisa Lopes' }).waitFor();
+    assert.ok(/No livro da família Lopes, só para ver\s*Bisa Lopes/.test(await page.locator('#kin').textContent()), 'a mãe de lá está em Pais');
+    assert.ok(await page.locator('#kin .chip.la', { hasText: 'Zefa Lopes' }).isVisible(), 'a filha de lá está em Filhos');
+    await page.locator('#fig .card.la').first().click();
+    await page.waitForFunction(() => /Bisa Lopes/.test(document.querySelector('#xfBody').textContent));
     await page.locator('#xfdlg .closeDlg').click();
     // Ficha somada: o que falta aqui vem do livro do João, dizendo de onde.
     const dl = await page.locator('#slip dl').first().textContent();
