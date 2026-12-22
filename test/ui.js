@@ -1261,6 +1261,15 @@ async function setupData() {
     await page.reload(); await doMenu(page, '#adminBtn'); await page.locator('details[data-sec="ligacoes"]').evaluate(d => { d.open = true; });
     await page.waitForFunction(() => /Falta você autorizar: histórias/.test(document.querySelector('#xlLinks').textContent));
     if (process.env.FOTOS) await page.locator('details[data-sec="ligacoes"]').screenshot({ path: process.env.FOTOS + '/resumo.png' });
+    // Cada ligação minimiza numa linha, e o aparelho lembra.
+    await page.locator('#xlLinks [data-minimizar]').click();
+    assert.ok(await page.locator('#xlLinks [data-xlopc]').isHidden(), 'Minimizar fecha a ligação');
+    assert.match(await page.locator('#xlLinks summary').textContent(), /falta você autorizar/, 'minimizada, ainda avisa o que falta');
+    if (process.env.FOTOS) await page.locator('details[data-sec="ligacoes"]').screenshot({ path: process.env.FOTOS + '/minimizada.png' });
+    await page.reload(); await doMenu(page, '#adminBtn'); await page.locator('details[data-sec="ligacoes"]').evaluate(d => { d.open = true; });
+    await page.locator('#xlLinks summary').waitFor();
+    assert.ok(await page.locator('#xlLinks [data-xlopc]').isHidden(), 'continua minimizada depois de abrir a página de novo');
+    await page.locator('#xlLinks summary').click();
     await page.locator('#xlLinks [data-xlopc]').click(); await page.locator('#xaform [name=historias]').check();
     if (process.env.FOTOS) await page.locator('#xadlg').screenshot({ path: process.env.FOTOS + '/janela-resumo.png' });
     await page.locator('#xaSim').click();

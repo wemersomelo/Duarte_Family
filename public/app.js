@@ -1283,7 +1283,7 @@ async function loadReports() {
 }
 /* Item já resolvido (pedido atendido, denúncia resolvida, gravação já passada): aparece minimizado numa linha só,
    para não ocupar a janela (pedido do Leo, 22/12/2026). Tocar abre; "Minimizar" fecha de novo. */
-const minimizado = (resumo, corpo) => `<details class="feito"><summary><span class="fres">${resumo}</span><span class="fver">ver</span></summary><div class="fcorpo">${corpo}<div class="actions small"><button type="button" class="link" data-minimizar>Minimizar</button></div></div></details>`;
+const minimizado = (resumo, corpo, attrs = '') => `<details class="feito"${attrs}><summary><span class="fres">${resumo}</span><span class="fver">ver</span></summary><div class="fcorpo">${corpo}<div class="actions small"><button type="button" class="link" data-minimizar>Minimizar</button></div></div></details>`;
 document.addEventListener('click', e => { const b = e.target.closest('[data-minimizar]'); if (b) { const d = b.closest('details.feito'); d.open = false; d.querySelector('summary').focus(); } });
 // Aprovar um pedido de livro: o site cria o livro com código e manda o e-mail para a pessoa.
 const approveBox = (id, name) => `<div class="cmdbox"><button type="button" class="primary" data-bookapprove="${id}">Aprovar e criar o livro</button><p class="note">Cria o livro da ${esc(name || 'família')} com um código curto e manda para a pessoa o endereço e a chave de instalação. Nada é misturado com o seu livro.</p></div>`;
@@ -1313,11 +1313,18 @@ const XA_OPC = ['nomes', 'linhagem', 'datas', 'historias', 'repetidos'];
 // Cada opção, de cada lado. Só passa o que os dois abriram.
 const XA_NOME = { nomes: 'nomes dos parentes próximos', linhagem: 'linhagem completa', datas: 'datas e lugares dos falecidos', historias: 'histórias, lembranças e fotos', repetidos: 'soma dos parentes repetidos' };
 const ladoAbriu = (l, k, meu) => k === 'historias' ? !!(meu ? l.myFicha : l.otherFicha) : (meu ? l.myLevel : l.otherLevel) >= (k === 'datas' ? 2 : 1) && (k === 'linhagem' ? !!(meu ? l.myLinha : l.otherLinha) : k === 'repetidos' ? !!(meu ? l.meuSim : l.simDeLa) : true);
+const faltaEu = l => XA_OPC.some(k => ladoAbriu(l, k, false) && !ladoAbriu(l, k, true));
+// Cada ligação abre e minimiza (pedido do Leo, 22/12/2026); o aparelho lembra a que ficou fechada.
+const ligFechada = id => { try { return localStorage.getItem('xlFechada' + BASE + ':' + id) === '1'; } catch { return false; } };
+document.addEventListener('toggle', e => {
+  const id = e.target.dataset?.xllig; if (!id) return;
+  try { if (e.target.open) localStorage.removeItem('xlFechada' + BASE + ':' + id); else localStorage.setItem('xlFechada' + BASE + ':' + id, '1'); } catch {}
+}, true);
 // Em Administrar, só um resumo; as escolhas ficam todas na janela (pedido do Leo, 22/12/2026).
 function resumoLigacao(l) {
   const quais = (eu, la) => XA_OPC.filter(k => ladoAbriu(l, k, true) === eu && ladoAbriu(l, k, false) === la).map(k => XA_NOME[k]).join('; ');
-  const passa = quais(true, true), faltaEu = quais(false, true), faltaLa = quais(true, false);
-  return `<p class="note"><b>Passa agora:</b> ${passa || 'só a pessoa em comum'}.</p>${faltaEu ? `<p class="note"><b>Falta você autorizar:</b> ${faltaEu}.</p>` : ''}${faltaLa ? `<p class="note"><b>Falta a outra família autorizar:</b> ${faltaLa}.</p>` : ''}`;
+  const passa = quais(true, true), faltaMeu = quais(false, true), faltaLa = quais(true, false);
+  return `<p class="note"><b>Passa agora:</b> ${passa || 'só a pessoa em comum'}.</p>${faltaMeu ? `<p class="note"><b>Falta você autorizar:</b> ${faltaMeu}.</p>` : ''}${faltaLa ? `<p class="note"><b>Falta a outra família autorizar:</b> ${faltaLa}.</p>` : ''}`;
 }
 function xaDepende() { const f = $('#xaform').elements; for (const k of ['linhagem', 'datas', 'repetidos']) { f[k].disabled = !f.nomes.checked; if (!f.nomes.checked) f[k].checked = false; } }
 function abrirAutorizacao(o) {
@@ -1376,11 +1383,10 @@ async function loadCrossLinks() {
   $('#xlList').insertAdjacentHTML('afterbegin', (d.pairs || []).map(r => `<div class="alert" data-xlpairs="${r.id}"><p>${esc(r.title)}</p><p class="note">Deixe marcadas só as que são mesmo a mesma pessoa. As fichas delas passam a se somar nos dois livros, com as mesmas escolhas da ligação que já existe entre vocês.</p>
     ${r.pairs.map(x => par(x, x.hubId, false)).join('')}<div class="actions small"><button type="button" class="primary" data-xlpairsok>Confirmar as marcadas</button><button type="button" class="link danger" data-xlpairsno>Nenhuma é a mesma pessoa</button></div></div>`).join(''));
   if (d.pairs?.length) { $('#xlCount').textContent = `(${d.pending.length + d.pairs.length} aguardando)`; if (!d.pending.length) $('#xlList > .none')?.remove(); }
-  $('#xlLinks').innerHTML = (d.links || []).filter(l => l.status === 'confirmed' && !l.baseId).map(l => `<div class="alert"><p><b>${esc(/^fam[ií]lia\b/i.test(l.other.family) ? l.other.family : 'Família ' + (l.other.family || l.other.book))}</b>: ${esc(P(l.person)?.name || 'pessoa em comum')}${l.other.name ? ` (lá: ${esc(l.other.name)})` : ''}</p>
-    ${resumoLigacao(l)}
-    <div class="actions small"><button type="button"${XA_OPC.some(k => ladoAbriu(l, k, false) && !ladoAbriu(l, k, true)) ? ' class="primary"' : ''} data-xlopc="${l.requestId}">Escolher o que passa</button><button type="button" class="link danger" data-xlundo="${l.requestId}">Desfazer a ligação</button></div>
+  $('#xlLinks').innerHTML = (d.links || []).filter(l => l.status === 'confirmed' && !l.baseId).map(l => minimizado(`<b>${esc(/^fam[ií]lia\b/i.test(l.other.family) ? l.other.family : 'Família ' + (l.other.family || l.other.book))}</b>: ${esc(P(l.person)?.name || 'pessoa em comum')}${l.other.name ? ` (lá: ${esc(l.other.name)})` : ''}${faltaEu(l) ? ' <span class="note">· falta você autorizar</span>' : ''}`, `    ${resumoLigacao(l)}
+    <div class="actions small"><button type="button"${faltaEu(l) ? ' class="primary"' : ''} data-xlopc="${l.requestId}">Escolher o que passa</button><button type="button" class="link danger" data-xlundo="${l.requestId}">Desfazer a ligação</button></div>
     ${(f => f.length ? `<p class="note"><b>Parentes repetidos já confirmados (${f.length})</b></p><ul class="notes">${f.map(x => `<li>${esc(P(x.person)?.name || '')} <button type="button" class="link danger" data-xlundo="${x.requestId}">não é a mesma pessoa</button></li>`).join('')}</ul>` : '')((d.links || []).filter(x => x.baseId === l.requestId && x.status === 'confirmed'))}
-    <div data-xlrep="${l.requestId}"></div></div>`).join('');
+    <div data-xlrep="${l.requestId}"></div>`, ` data-xllig="${l.requestId}"${ligFechada(l.requestId) ? '' : ' open'}`)).join('');
   // Parentes com o mesmo nome e no mesmo lugar da família, nos dois livros: o administrador marca e o de lá confirma.
   const rep = await api('/api/admin/cross-links/repetidos').catch(() => ({ pairs: [] }));
   if (rep.juntos) { load(); return loadCrossLinks(); } // entraram agora: mostra a lista já com eles
