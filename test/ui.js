@@ -1245,14 +1245,25 @@ async function setupData() {
     assert.ok(/1910\s*do livro da família Lopes/.test(dl) && /1980\s*do livro da família Lopes/.test(dl), 'datas do outro livro entram na ficha: ' + dl);
     await doMenu(page, '#adminBtn');
     await page.locator('details[data-sec="ligacoes"]').evaluate(d => { d.open = true; });
-    await page.locator('[data-xllevel]').selectOption('2');
-    await page.waitForFunction(() => document.querySelector('[data-xllevel]').value === '2');
-    await page.waitForTimeout(500);
+    // Em Administrar só o resumo; as escolhas ficam na janela, com o que a outra família já autorizou.
+    const resumo = () => page.locator('#xlLinks').textContent();
+    assert.ok(/Passa agora: nomes dos parentes próximos\./.test(await resumo()), await resumo());
+    assert.equal(await page.locator('#xlLinks select, #xlLinks input').count(), 0, 'nenhuma escolha solta fora da janela');
+    await page.locator('#xlLinks [data-xlopc]').click();
+    assert.deepEqual(await page.locator('#xaform .opcoes input').evaluateAll(l => l.map(i => i.checked)), [true, false, false, false, false], 'a janela mostra como está hoje');
+    assert.match(await page.locator('[data-xala=nomes]').textContent(), /já autorizou/); assert.match(await page.locator('[data-xala=historias]').textContent(), /ainda não/);
+    await page.locator('#xaform [name=datas]').check(); await page.locator('#xaSim').click(); await page.locator('#xadlg').waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => /Falta a outra família autorizar: datas e lugares/.test(document.querySelector('#xlLinks').textContent));
     assert.equal((await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo].myLevel, 2, 'a escolha ficou guardada');
     await J('PUT', `/${code}/api/people/${comum}`, { notes: 'Era tropeiro.' }, HJ);
     const lid = (await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo].requestId;
     await J('PUT', `/${code}/api/admin/cross-links/link/${lid}/ficha`, { on: true }, HJ);
-    await page.locator('[data-xlficha]').check();
+    await page.reload(); await doMenu(page, '#adminBtn'); await page.locator('details[data-sec="ligacoes"]').evaluate(d => { d.open = true; });
+    await page.waitForFunction(() => /Falta você autorizar: histórias/.test(document.querySelector('#xlLinks').textContent));
+    if (process.env.FOTOS) await page.locator('details[data-sec="ligacoes"]').screenshot({ path: process.env.FOTOS + '/resumo.png' });
+    await page.locator('#xlLinks [data-xlopc]').click(); await page.locator('#xaform [name=historias]').check();
+    if (process.env.FOTOS) await page.locator('#xadlg').screenshot({ path: process.env.FOTOS + '/janela-resumo.png' });
+    await page.locator('#xaSim').click();
     await page.waitForFunction(() => /Era tropeiro/.test(document.querySelector('#slip').textContent));
     // Parente repetido nos dois livros: marca aqui, o João confirma lá, e a ficha ganha o que faltava.
     const nova = async (n, x) => (await (await J('POST', '/api/people', { name: n, ...x })).json()).id;
