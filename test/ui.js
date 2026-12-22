@@ -1191,7 +1191,7 @@ async function setupData() {
     await page.goto(base + '/#' + ids.avo); await page.reload();
     await page.locator('#xadlg[open]').waitFor();
     assert.equal(await page.locator('#xaPessoa').inputValue(), ids.avo, 'a pessoa de mesmo nome já vem escolhida');
-    assert.equal(await page.locator('#xaform .opcoes input:checked').count(), 4);
+    assert.equal(await page.locator('#xaform .opcoes input:checked').count(), 5);
     await page.locator('#xaform [name=nomes]').uncheck();
     assert.ok(await page.locator('#xaform [name=repetidos]').isDisabled(), 'sem os nomes, não há repetidos');
     await page.locator('#xaform [name=nomes]').check(); await page.locator('#xaform [name=historias]').uncheck();
@@ -1226,7 +1226,7 @@ async function setupData() {
     const lk = (await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo].requestId;
     await J('PUT', `/api/admin/cross-links/link/${lk}/level`, { level: 0 }); await page.reload();
     await page.locator('#slip [data-xlopc]').click();
-    for (const k of ['datas', 'historias', 'repetidos']) await page.locator(`#xaform [name=${k}]`).uncheck();
+    for (const k of ['linhagem', 'datas', 'historias', 'repetidos']) await page.locator(`#xaform [name=${k}]`).uncheck();
     await page.locator('#xaSim').click();
     await page.locator('#slip [data-xlfam]').click();
     await page.waitForFunction(() => /Zefa Lopes/.test(document.querySelector('#xfBody').textContent));
@@ -1286,6 +1286,24 @@ async function setupData() {
     assert.equal(await minhaData(), '');
     if (process.env.FOTOS) await page.locator('#slip').screenshot({ path: process.env.FOTOS + '/viva.png' });
     await J('DELETE', `/api/admin/cross-links/link/${pv.hubId}`); await page.goto(`${base}/#${ids.avo}`); await page.reload();
+    // Linhagem: na árvore da pessoa ligada sobem os bisavós e tataravós de lá, tracejados, e a janela lista as gerações.
+    let acima = ''; for (const [n, y] of [['Quinto Lopes', '1780'], ['Tataravô Lopes', '1810'], ['Bisavô Lopes', '1840'], ['Avô de Lá', '1870'], ['Pai de Lá', '1900']]) acima = await nj({ name: n, sex: 'm', birth: y, death: String(+y + 60), fatherId: acima });
+    const conjLa = await nj({ name: 'Cônjuge Lopes', birth: '1960', fatherId: acima }), conjCa = await nova('Cônjuge Lopes', { birth: '1960' });
+    await J('POST', `/${code}/api/cross-link/request`, { personId: conjLa, toBook: '', guessName: 'Cônjuge Lopes', tudo: true }, HJ);
+    await J('PUT', `/${code}/api/admin/family-name`, { name: 'Família Lopes' }, HJ);
+    const pl = (await (await J('GET', '/api/admin/cross-links')).json()).pending[0];
+    await J('POST', `/api/admin/cross-links/${pl.id}/decide`, { matchPersonId: conjCa, opcoes: { nomes: true, linhagem: true, datas: true, historias: true } });
+    await page.goto(`${base}/#${conjCa}`); await page.reload();
+    await page.locator('#fig .card.la', { hasText: 'Bisavô Lopes' }).waitFor();
+    await page.locator('#gens').selectOption('5'); await page.locator('#fig .card.la', { hasText: 'Tataravô Lopes' }).waitFor();
+    if (process.env.FOTOS) await page.locator('.scroll:has(#fig)').screenshot({ path: process.env.FOTOS + '/linhagem.png' });
+    await J('PUT', `/${code}/api/people/${(await (await J('GET', `/${code}/api/tree`, undefined, HJ)).json()).people.find(p => p.name === 'Bisavô Lopes').id}`, { birthPlace: 'Braga, Portugal', notes: 'Veio de navio com dois irmãos.' }, HJ);
+    await page.locator('#fig .card.la', { hasText: 'Bisavô Lopes' }).evaluate(b => b.click()); await page.locator('#xfBody h4', { hasText: '5 gerações acima' }).waitFor();
+    await page.locator('#xfBody li', { hasText: 'Bisavô Lopes' }).getByText('Veio de navio com dois irmãos.').waitFor(); // tocar no cartão já abre a ficha dele
+    assert.ok(/Tataravós \(1\)[\s\S]*Bisavós \(1\)[\s\S]*Avós \(1\)[\s\S]*Pais \(1\)/.test(await page.locator('#xfBody').textContent()));
+    if (process.env.FOTOS) await page.locator('#xfdlg').screenshot({ path: process.env.FOTOS + '/linhagem-janela.png' });
+    await page.locator('#xfdlg .closeDlg').click(); await page.locator('#gens').selectOption('4');
+    await J('DELETE', `/api/admin/cross-links/link/${pl.hubId}`); await page.goto(`${base}/#${ids.avo}`); await page.reload();
     // O cônjuge de quem está ligado, mas sem ligação própria: a ficha explica e já abre o pedido preenchido.
     const conj = await nova('Cônjuge Sem Ligação', { birth: '1912', death: '1990', spouseId: ids.avo });
     await page.reload(); await page.goto(`${base}/#${conj}`);

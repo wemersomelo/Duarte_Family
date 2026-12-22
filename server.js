@@ -617,7 +617,7 @@ app.post('/api/invites/:token', (req, res) => {
 
 // ---------- termos de uso e política de privacidade ----------
 // Mudou o texto de forma importante? Suba a versão: todo mundo terá de aceitar de novo.
-const TERMS_VERSION = '2026-12-22.2';
+const TERMS_VERSION = '2026-12-22.3';
 // Responsável pelos dados. O e-mail de contato é próprio para isso: nunca cai no e-mail que envia os avisos (SMTP_USER).
 const LEGAL_EMAIL_DEFAULT = 'arvorefamiliaduarte@gmail.com';
 const legal = () => ({ name: process.env.LEGAL_NAME || 'Wemerson Duarte Melo', email: process.env.LEGAL_EMAIL || LEGAL_EMAIL_DEFAULT, address: process.env.LEGAL_ADDRESS || 'Copenhague, Dinamarca' });
@@ -2285,15 +2285,32 @@ function fichaParaOutroLivro(p, tudo) {
   } };
 }
 // Foto da pessoa em comum para o outro livro: cópia sem os dados escondidos da foto (lugar, aparelho).
-app.get('/api/_internal/person/:id/photo/:file', needHubSecret, async (req, res) => {
-  const p = db.prepare('SELECT * FROM people WHERE id=?').get(req.params.id);
-  const f = db.prepare('SELECT * FROM files WHERE id=? AND person_id=? AND doc=0').get(req.params.file, req.params.id);
+app.get('/api/_internal/person/:id/photo/:file', needHubSecret, (req, res) => fotoLigada(req, res, req.params.id));
+async function fotoLigada(req, res, id) {
+  const p = id && db.prepare('SELECT * FROM people WHERE id=?').get(id);
+  const f = db.prepare('SELECT * FROM files WHERE id=? AND person_id=? AND doc=0').get(req.params.file, id || '');
   if (!p || !f || !sharp || !isDeceased(personOut(p)) || !FOTO_LIGADA.test(f.mime)) return res.status(404).end();
   try {
     const lado = req.query.mini ? 480 : 1600;
     res.type('image/jpeg').send(await sharp(path.join(UPLOAD_DIR, path.basename(f.stored_name))).rotate().resize(lado, lado, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer());
   } catch { res.status(404).end(); }
+}
+// Um antepassado da linhagem, pelo caminho a partir da pessoa em comum ("f" pai, "m" mãe: "fm" é a mãe do pai). O código da
+// ficha nunca sai daqui. Falecido: tudo o que o livro sabe, menos documentos (Leo, 22/12/2026), conforme o que os dois
+// administradores abriram (datas, histórias). Vivo: o nome, e o resto só se ele mesmo autorizou.
+function peloCaminho(id, caminho) {
+  if (!/^[fm]{1,16}$/.test(caminho)) return null;
+  const ep = effectiveParents(); for (const c of caminho) { id = (ep[id] || {})[c]; if (!id) return null; }
+  const p = db.prepare('SELECT * FROM people WHERE id=?').get(id); return p && !isMinor(personOut(p)) ? p : null;
+}
+app.get('/api/_internal/person/:id/antepassado/:caminho', needHubSecret, (req, res) => {
+  const p = peloCaminho(req.params.id, req.params.caminho); if (!p) return res.status(404).json({ error: 'Esta pessoa não está mais no outro livro.' });
+  if (!isDeceased(personOut(p))) return res.json({ living: true, name: p.private ? '' : p.name, ...(vivaDeixou(p) ? { birth: p.birth || '', birthPlace: p.birth_place || '', nick: p.nick || '', nicks: p.nicks || '' } : {}) });
+  const datas = req.query.datas === '1', tudo = req.query.ficha === '1', outro = p.spouse_id && db.prepare('SELECT * FROM people WHERE id=?').get(p.spouse_id);
+  const casamento = datas && (!outro || isDeceased(personOut(outro))) ? { marriage: p.marriage || '', marriagePlace: p.marriage_place || '' } : {}; // com cônjuge vivo, a data é dele também
+  res.json({ name: p.name, ...(datas ? { birth: p.birth || '', birthPlace: p.birth_place || '', death: p.death || '', deathPlace: p.death_place || '' } : {}), ...casamento, ...fichaParaOutroLivro(p, tudo), ...(tudo ? { color: p.color || '', origin: p.origin || '' } : {}) });
 });
+app.get('/api/_internal/person/:id/antepassado/:caminho/photo/:file', needHubSecret, (req, res) => fotoLigada(req, res, (peloCaminho(req.params.id, req.params.caminho) || {}).id));
 // Sobe pai e mãe (e os pais deles...) a partir de uma pessoa, até onde o livro tiver cadastrado.
 function buildAscendancy(id, depth) {
   if (!id || depth > 12) return null;
@@ -2314,7 +2331,8 @@ app.get('/api/_internal/person/:id/ascendancy', needHubSecret, (req, res) => {
 // Nível 1: só nomes e quem é filho de quem. Nível 2: também datas e lugares dos falecidos.
 // Menor de idade não sai. Pessoa viva que pediu para ocultar os dados, ou que pode ser menor (sem ano de
 // nascimento, sem filhos e sem cônjuge), sai sem o nome. Nenhum código interno da ficha vai junto.
-function familiaParaOutroLivro(id, level, ids) {
+// Com "linha", cada pai e mãe leva também os pais dele, e assim para trás (a linhagem), com as mesmas regras.
+function familiaParaOutroLivro(id, level, ids, linha) {
   const ep = effectiveParents(), rows = Object.fromEntries(db.prepare('SELECT * FROM people').all().map(r => [r.id, r]));
   const kids = pid => Object.keys(ep).filter(k => ep[k].f === pid || ep[k].m === pid);
   const casados = new Set(Object.values(rows).flatMap(r => r.spouse_id ? [r.id, r.spouse_id] : []));
@@ -2332,8 +2350,15 @@ function familiaParaOutroLivro(id, level, ids) {
   const nomeDe = pid => (out(pid) || {}).name || '';
   const lista = (ids, de) => [...new Set(ids)].map(x => out(x, de && de(x))).filter(Boolean);
   const me = ep[id] || { f: '', m: '' }, pais = [me.f, me.m].filter(Boolean), filhos = kids(id);
+  const subir = (pid, n, visto) => {
+    const x = out(pid); if (!x) return x;
+    if (vivaDeixou(rows[pid]) && !isDeceased(personOut(rows[pid]))) Object.assign(x, { birth: rows[pid].birth || '', birthPlace: rows[pid].birth_place || '' }); // viva, e ela mesma autorizou
+    if (n > 15 || visto.includes(pid)) return x;
+    for (const [k, l] of [['father', 'f'], ['mother', 'm']]) { const acima = ep[pid]?.[l] && subir(ep[pid][l], n + 1, [...visto, pid]); if (acima) x[k] = acima; }
+    return x;
+  };
   return {
-    parents: lista(pais),
+    parents: linha ? [...new Set(pais)].map(x => subir(x, 1, [id])).filter(Boolean) : lista(pais),
     grandparents: lista(pais.flatMap(x => [ep[x].f, ep[x].m]).filter(Boolean), x => pais.filter(y => ep[y].f === x || ep[y].m === x).map(nomeDe).filter(Boolean).join(' e ')),
     siblings: lista(pais.flatMap(kids).filter(x => x !== id)),
     children: lista(filhos),
@@ -2344,7 +2369,7 @@ app.get('/api/_internal/person/:id/family', needHubSecret, (req, res) => {
   const p = db.prepare('SELECT * FROM people WHERE id=?').get(req.params.id), level = Number(req.query.level) || 0;
   if (!p) return res.status(404).json({ error: 'Não encontrada.' });
   if (level < 1) return res.status(403).json({ error: 'As famílias ainda não abriram os nomes.' });
-  res.json({ person: { name: p.name }, ...familiaParaOutroLivro(p.id, level, req.query.ids === '1') });
+  res.json({ person: { name: p.name }, ...familiaParaOutroLivro(p.id, level, req.query.ids === '1', req.query.linha === '1') });
 });
 // Aviso do hub sobre uma ligação (o outro lado mudou o que abre, ou desfez): vai para os administradores.
 app.post('/api/_internal/cross-link/notice', needHubSecret, (req, res) => {
@@ -2425,9 +2450,9 @@ app.delete('/api/admin/cross-links/link/:id', needAdmin, async (req, res) => {
 // O que o administrador marcou na janela de autorização. Sem a janela (página antiga), abre só os nomes.
 // Datas dos parentes e parentes repetidos dependem dos nomes.
 const escolhas = o => {
-  if (!o || typeof o !== 'object') return { level: 1, ficha: 0, auto: 0 };
+  if (!o || typeof o !== 'object') return { level: 1, ficha: 0, auto: 0, linha: 0 };
   const nomes = o.nomes === true;
-  return { level: nomes ? (o.datas === true ? 2 : 1) : 0, ficha: o.historias === true ? 1 : 0, auto: nomes && o.repetidos === true ? 1 : 0 };
+  return { level: nomes ? (o.datas === true ? 2 : 1) : 0, ficha: o.historias === true ? 1 : 0, auto: nomes && o.repetidos === true ? 1 : 0, linha: nomes && o.linhagem === true ? 1 : 0 };
 };
 // A pessoa em comum está viva e tem conta: ela é avisada, e só ela decide sobre as próprias datas.
 function avisarVivo(pid, familia) {
@@ -2565,13 +2590,33 @@ app.get('/api/cross-link/:id/photo/:file', needUser, async (req, res) => {
   const r = await callHub('GET', '/_hub/cross-link/for?book=' + encodeURIComponent(BOOK_CODE) + '&person=' + encodeURIComponent(req.params.id)).catch(() => ({ status: 503 }));
   if (r.status !== 200 || !r.body.found || r.body.status !== 'confirmed' || !r.body.ficha || !r.body.other) return res.status(404).end();
   const { book, person } = r.body.other;
-  const pr = http.request({ socketPath: HUB_SOCK, path: `${book ? '/' + book : ''}/api/_internal/person/${encodeURIComponent(person)}/photo/${encodeURIComponent(req.params.file)}${req.query.mini ? '?mini=1' : ''}`, headers: { 'x-hub-secret': process.env.HUB_SECRET || '' } }, resp => {
+  repassarFoto(`${book ? '/' + book : ''}/api/_internal/person/${encodeURIComponent(person)}/photo/${encodeURIComponent(req.params.file)}${req.query.mini ? '?mini=1' : ''}`, res);
+});
+function repassarFoto(caminho, res) {
+  const pr = http.request({ socketPath: HUB_SOCK, path: caminho, headers: { 'x-hub-secret': process.env.HUB_SECRET || '' } }, resp => {
     if (resp.statusCode !== 200) { resp.resume(); return res.status(404).end(); }
     res.set({ 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=600' });
     resp.pipe(res);
   });
   pr.on('error', () => { if (!res.headersSent) res.status(502).end(); else res.destroy(); });
   pr.end();
+}
+// A ficha de um antepassado da linhagem, no outro livro: só para ver, com a linhagem autorizada dos dois lados.
+async function linhagemAberta(req) {
+  if (!/^[fm]{1,16}$/.test(req.params.caminho)) return null;
+  const r = await callHub('GET', '/_hub/cross-link/for?book=' + encodeURIComponent(BOOK_CODE) + '&person=' + encodeURIComponent(req.params.id)).catch(() => ({ status: 503 })), b = r.body || {};
+  if (r.status !== 200 || b.status !== 'confirmed' || !b.linha || !(b.level >= 1) || !b.other) return null;
+  return { ...b, url: `/api/_internal/person/${encodeURIComponent(b.other.person)}/antepassado/${req.params.caminho}` };
+}
+app.get('/api/cross-link/:id/antepassado/:caminho', needUser, async (req, res) => {
+  const l = await linhagemAberta(req); if (!l) return res.status(404).json({ error: 'A linhagem desta pessoa não está aberta.' });
+  const r = await callBook(l.other.book, 'GET', `${l.url}?datas=${l.level >= 2 ? 1 : 0}&ficha=${l.ficha ? 1 : 0}`).catch(() => ({ status: 503 }));
+  if (r.status !== 200) return res.status(r.status === 404 ? 404 : 502).json({ error: r.body?.error || 'O outro livro não respondeu agora. Tente de novo em alguns segundos.' });
+  res.json(r.body);
+});
+app.get('/api/cross-link/:id/antepassado/:caminho/photo/:file', needUser, async (req, res) => {
+  const l = await linhagemAberta(req); if (!l || !l.ficha) return res.status(404).end();
+  repassarFoto(`${l.other.book ? '/' + l.other.book : ''}${l.url}/photo/${encodeURIComponent(req.params.file)}${req.query.mini ? '?mini=1' : ''}`, res);
 });
 // Ver a subida de pais e avós da pessoa ligada, no outro livro: só quem desce dela, ou o administrador.
 app.get('/api/cross-link/:id/ascendancy', needUser, async (req, res) => {
@@ -2593,21 +2638,21 @@ if (!BOOK_CODE) {
     if (!fromPerson || typeof toBook !== 'string') return res.status(400).json({ error: 'Dados incompletos.' });
     if (toBook && !db.prepare("SELECT 1 FROM books WHERE code=? AND status='active'").get(toBook)) return res.status(404).json({ error: 'Livro não encontrado.' });
     const data = JSON.stringify({ guessName: guessName || '', requestedBy: requestedBy || '', fromPerson });
-    const info = db.prepare('INSERT INTO cross_links(from_book,from_person,to_book,status,data,created_at,from_level,from_ficha,from_auto) VALUES(?,?,?,?,?,?,?,?,?)').run(String(fromBook || ''), String(fromPerson.id), String(toBook), 'pending', data, new Date().toISOString(), level, tudo, tudo);
+    const info = db.prepare('INSERT INTO cross_links(from_book,from_person,to_book,status,data,created_at,from_level,from_ficha,from_auto,from_linha) VALUES(?,?,?,?,?,?,?,?,?,?)').run(String(fromBook || ''), String(fromPerson.id), String(toBook), 'pending', data, new Date().toISOString(), level, tudo, tudo, tudo);
     const id = info.lastInsertRowid;
     const fwd = await callBook(toBook, 'POST', '/api/_internal/cross-link/incoming', { hubId: id, fromBook: fromBook || '', fromFamily: fromFamily || bookFamilyName(fromBook || ''), fromPerson, guessName, requestedBy }).catch(() => ({ status: 503 }));
     if (fwd.status !== 200) { db.prepare('DELETE FROM cross_links WHERE id=?').run(id); return res.status(503).json({ error: 'O outro livro não respondeu agora. Tente de novo em alguns segundos.' }); }
     res.json({ ok: true, id });
   });
-  const escolhido = b => ({ level: [1, 2].includes(b.level) ? b.level : 0, ficha: b.ficha === 1 ? 1 : 0, auto: b.auto === 1 ? 1 : 0 });
+  const escolhido = b => ({ level: [1, 2].includes(b.level) ? b.level : 0, ficha: b.ficha === 1 ? 1 : 0, auto: b.auto === 1 ? 1 : 0, linha: b.linha === 1 ? 1 : 0 });
   app.post('/_hub/cross-link/:id/decide', needHubSecret, async (req, res) => {
     const row = db.prepare('SELECT * FROM cross_links WHERE id=?').get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Não encontrado.' });
     const status = req.body.status === 'confirmed' ? 'confirmed' : 'rejected', toPerson = status === 'confirmed' ? String(req.body.toPerson || '') : '';
     if (row.status !== 'pending') return res.status(404).json({ error: 'Este pedido já foi resolvido.' });
     // Quem confirma escolhe, na janela de autorização, o que passa. Como vale a escolha mais fechada, ela serve para os dois lados.
-    const sim = status === 'confirmed' ? 1 : 0, { level, ficha, auto } = escolhido(req.body);
-    db.prepare('UPDATE cross_links SET status=?, to_person=?, to_level=?, to_ficha=?, to_auto=?, decided_at=? WHERE id=?').run(status, toPerson, sim * level, sim * ficha, sim * auto, new Date().toISOString(), row.id);
+    const sim = status === 'confirmed' ? 1 : 0, { level, ficha, auto, linha } = escolhido(req.body);
+    db.prepare('UPDATE cross_links SET status=?, to_person=?, to_level=?, to_ficha=?, to_auto=?, to_linha=?, decided_at=? WHERE id=?').run(status, toPerson, sim * level, sim * ficha, sim * auto, sim * linha, new Date().toISOString(), row.id);
     await callBook(row.from_book, 'POST', '/api/_internal/cross-link/decided', { hubId: row.id, status, person: row.from_person, junto: !!(sim && row.from_level), family: bookFamilyName(row.to_book) }).catch(() => {});
     res.json({ ok: true });
   });
@@ -2629,7 +2674,7 @@ if (!BOOK_CODE) {
         other.name = mine ? (d.guessName || '') : (d.fromPerson?.name || '');
       }
       const myLevel = mine ? row.from_level : row.to_level, otherLevel = mine ? row.to_level : row.from_level;
-      const l = { requestId: row.id, status: row.status, myLevel, otherLevel, level: Math.min(myLevel, otherLevel), myFicha: !!(mine ? row.from_ficha : row.to_ficha), otherFicha: !!(mine ? row.to_ficha : row.from_ficha), meuSim: !!(mine ? row.from_auto : row.to_auto), simDeLa: !!(mine ? row.to_auto : row.from_auto), junto: !!(row.from_auto && row.to_auto), baseId: row.base_id || null, other };
+      const l = { requestId: row.id, status: row.status, myLevel, otherLevel, level: Math.min(myLevel, otherLevel), myFicha: !!(mine ? row.from_ficha : row.to_ficha), otherFicha: !!(mine ? row.to_ficha : row.from_ficha), myLinha: !!(mine ? row.from_linha : row.to_linha), otherLinha: !!(mine ? row.to_linha : row.from_linha), meuSim: !!(mine ? row.from_auto : row.to_auto), simDeLa: !!(mine ? row.to_auto : row.from_auto), junto: !!(row.from_auto && row.to_auto), baseId: row.base_id || null, other };
       list.push({ ...l, person: myPerson });
       if (!(out[myPerson] && out[myPerson].status === 'confirmed' && row.status === 'pending')) out[myPerson] = l;
     }
@@ -2646,8 +2691,8 @@ if (!BOOK_CODE) {
     const book = String(req.body.book || ''), base = minhaLigacao(req.body.base, book), pairs = req.body.pairs || [];
     if (!base || base.base_id || Math.min(base.from_level, base.to_level) < 1) return res.status(404).json({ error: 'Ligação não encontrada.' });
     const daqui = base.from_book === book, outro = daqui ? base.to_book : base.from_book;
-    const meu = [daqui ? base.from_level : base.to_level, daqui ? base.from_ficha : base.to_ficha], dele = [daqui ? base.to_level : base.from_level, daqui ? base.to_ficha : base.from_ficha];
-    const ins = db.prepare("INSERT INTO cross_links(from_book,from_person,to_book,status,data,created_at,from_level,from_ficha,to_level,to_ficha,base_id) VALUES(?,?,?,'pending',?,?,?,?,?,?,?)");
+    const meu = [daqui ? base.from_level : base.to_level, daqui ? base.from_ficha : base.to_ficha, daqui ? base.from_linha : base.to_linha], dele = [daqui ? base.to_level : base.from_level, daqui ? base.to_ficha : base.from_ficha, daqui ? base.to_linha : base.from_linha];
+    const ins = db.prepare("INSERT INTO cross_links(from_book,from_person,to_book,status,data,created_at,from_level,from_ficha,from_linha,to_level,to_ficha,to_linha,base_id) VALUES(?,?,?,'pending',?,?,?,?,?,?,?,?,?)");
     const rows = pairs.map(x => ({ ...x, hubId: Number(ins.run(book, String(x.fromPerson.id), outro, JSON.stringify({ guessName: x.fromPerson.name, requestedBy: req.body.requestedBy || '', fromPerson: x.fromPerson, toPerson: x.toPerson }), new Date().toISOString(), ...meu, ...dele, base.id).lastInsertRowid) }));
     const r = await callBook(outro, 'POST', '/api/_internal/cross-link/incoming-pairs', { fromBook: book, fromFamily: bookFamilyName(book), requestedBy: req.body.requestedBy, pairs: rows }).catch(() => ({ status: 503 }));
     const aceitos = r.status === 200 ? r.body.accepted : [];
@@ -2662,10 +2707,10 @@ if (!BOOK_CODE) {
     const outro = base.from_book === book ? base.to_book : base.from_book, [eu, la] = base.from_book === book ? ['from', 'to'] : ['to', 'from'], hoje = new Date().toISOString();
     // Os dois livros podem procurar ao mesmo tempo: quem já tem ligação entre estes livros não entra de novo.
     const tem = db.prepare("SELECT 1 FROM cross_links WHERE status IN ('pending','confirmed') AND ((from_book=@a AND to_book=@b AND (from_person=@p OR to_person=@q)) OR (from_book=@b AND to_book=@a AND (from_person=@q OR to_person=@p)))");
-    const ins = db.prepare("INSERT INTO cross_links(from_book,from_person,to_book,to_person,status,data,created_at,decided_at,from_level,from_ficha,from_auto,to_level,to_ficha,to_auto,base_id) VALUES(?,?,?,?,'confirmed',?,?,?,?,?,1,?,?,1,?)");
+    const ins = db.prepare("INSERT INTO cross_links(from_book,from_person,to_book,to_person,status,data,created_at,decided_at,from_level,from_ficha,from_linha,from_auto,to_level,to_ficha,to_linha,to_auto,base_id) VALUES(?,?,?,?,'confirmed',?,?,?,?,?,?,1,?,?,?,1,?)");
     for (const x of req.body.pairs || []) {
       const p = String(x.person), q = String(x.toPerson); if (tem.get({ a: book, b: outro, p, q })) continue;
-      ins.run(book, p, outro, q, JSON.stringify({ guessName: x.name }), hoje, hoje, base[eu + '_level'], base[eu + '_ficha'], base[la + '_level'], base[la + '_ficha'], base.id);
+      ins.run(book, p, outro, q, JSON.stringify({ guessName: x.name }), hoje, hoje, base[eu + '_level'], base[eu + '_ficha'], base[eu + '_linha'], base[la + '_level'], base[la + '_ficha'], base[la + '_linha'], base.id);
       names.push(String(x.name));
     }
     if (names.length) await avisarOutro(base, book, textoJuntos(names));
@@ -2676,7 +2721,7 @@ if (!BOOK_CODE) {
     if (!row || row.base_id) return res.status(404).json({ error: 'Ligação não encontrada.' });
     const daqui = row.from_book === book, la = daqui ? 'to' : 'from', novo = escolhido(req.body);
     for (const [o, v] of Object.entries(novo)) mudarLado(row, book, o, v);
-    const falta = ['level', 'ficha', 'auto'].some(o => novo[o] > row[la + '_' + o]);
+    const falta = ['level', 'ficha', 'auto', 'linha'].some(o => novo[o] > row[la + '_' + o]);
     await avisarOutro(row, book, `${comFamilia(bookFamilyName(book))} escolheu de novo o que passa entre os dois livros ligados. Vale sempre a escolha mais fechada.${falta ? ' Falta só a sua autorização para passar tudo o que foi aberto: em Administrar, Ligações entre livros, toque em Escolher o que passa.' : ''}`);
     res.json({ ok: true, junto: !!(novo.auto && row[la + '_auto']) });
   });
@@ -2701,7 +2746,7 @@ if (!BOOK_CODE) {
     if (!row || ![0, 1, 2].includes(level)) return res.status(404).json({ error: 'Ligação não encontrada.' });
     const col = row.from_book === book ? 'from_level' : 'to_level';
     mudarLado(row, book, 'level', level);
-    if (level < 1) mudarLado(row, book, 'auto', 0);
+    if (level < 1) for (const o of ['auto', 'linha']) mudarLado(row, book, o, 0); // sem os nomes, nem repetidos nem linhagem
     if (row[col] !== level) await avisarOutro(row, book, `${comFamilia(bookFamilyName(book))} mudou o que os dois livros ligados podem ver: ${['só a pessoa em comum', 'os nomes da família', 'os nomes, e as datas e lugares dos falecidos'][level]}. Vale a escolha mais fechada das duas famílias. A sua está em Administrar, Ligações entre livros.`);
     res.json({ ok: true });
   });
@@ -2732,7 +2777,7 @@ if (!BOOK_CODE) {
     const level = Math.min(row.from_level, row.to_level), mine = row.from_book === book && row.from_person === person;
     if (level < 1) return res.status(403).json({ error: 'Os administradores das duas famílias ainda não abriram os nomes.' });
     const otherBook = mine ? row.to_book : row.from_book, otherPerson = mine ? row.to_person : row.from_person;
-    const r = await callBook(otherBook, 'GET', `/api/_internal/person/${encodeURIComponent(otherPerson)}/family?level=${level}${req.query.ids === '1' ? '&ids=1' : ''}`).catch(() => ({ status: 503 }));
+    const r = await callBook(otherBook, 'GET', `/api/_internal/person/${encodeURIComponent(otherPerson)}/family?level=${level}${req.query.ids === '1' ? '&ids=1' : row.from_linha && row.to_linha ? '&linha=1' : ''}`).catch(() => ({ status: 503 }));
     if (r.status !== 200) return res.status(r.status === 404 ? 404 : 503).json({ error: r.status === 404 ? 'Esta pessoa não está mais no outro livro.' : 'O outro livro não respondeu agora. Tente de novo em alguns segundos.' });
     const extra = {};
     if (req.query.ids === '1') { // para achar os repetidos: quem do outro livro já tem ligação com este, e os pares já recusados
@@ -2741,7 +2786,7 @@ if (!BOOK_CODE) {
       extra.usados = entre.filter(l => ['pending', 'confirmed'].includes(l.status)).map(l => par(l)[1]).filter(Boolean);
       extra.recusados = entre.filter(l => l.status === 'rejected').map(par);
     }
-    res.json({ family: comFamilia(bookFamilyName(otherBook)), level, ...r.body, ...extra });
+    res.json({ family: comFamilia(bookFamilyName(otherBook)), level, linha: !!(row.from_linha && row.to_linha), ...r.body, ...extra });
   });
   // Ligação confirmada de uma pessoa específica (usado para buscar a ascendência dela).
   app.get('/_hub/cross-link/for', needHubSecret, (req, res) => {
@@ -2750,7 +2795,7 @@ if (!BOOK_CODE) {
     if (!row) return res.json({ found: false });
     const mine = row.from_book === book && row.from_person === person;
     const otherBook = mine ? row.to_book : row.from_book, otherPerson = mine ? row.to_person : row.from_person;
-    res.json({ found: true, status: row.status, ficha: !!(row.from_ficha && row.to_ficha), other: otherPerson ? { book: otherBook, person: otherPerson, family: bookFamilyName(otherBook) } : null });
+    res.json({ found: true, status: row.status, ficha: !!(row.from_ficha && row.to_ficha), level: Math.min(row.from_level, row.to_level), linha: !!(row.from_linha && row.to_linha), other: otherPerson ? { book: otherBook, person: otherPerson, family: bookFamilyName(otherBook) } : null });
   });
 }
 
