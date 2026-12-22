@@ -91,7 +91,8 @@ function versaoDe(nome) {
   }
   return versaoCache.get(nome);
 }
-const comVersao = html => html.replace(/(<script src="|<link rel="stylesheet" href=")\/([a-z0-9-]+\.(?:js|css))"/g, (m, ini, nome) => { const v = versaoDe(nome); return v ? `${ini}/${nome}?v=${v}"` : m; });
+// Os ícones (aba, celular, aplicativo) também: sem isso o navegador guarda o desenho antigo por muito tempo.
+const comVersao = html => html.replace(/(<script src="|<link rel="stylesheet" href="|<link rel="(?:icon|apple-touch-icon)" href=")\/([a-z0-9-]+\.(?:js|css)|brand\/icon-[a-z0-9-]+\.png)"/g, (m, ini, nome) => { const v = versaoDe(nome); return v ? `${ini}/${nome}?v=${v}"` : m; });
 app.use((req, res, next) => {
   const send = res.send;
   res.send = function (body) {
@@ -2841,13 +2842,14 @@ function sendHome(req, res) {
 if (!BOOK_CODE) ({ passe: blogPasse, sair: blogSair } = require('./src/blog').montar({ app, db, dataDir: DATA_DIR, sharp, needAdmin, siteUrl: baseUrl, maxMb: MAX_UPLOAD_MB, log, dominioComum: dominioDaEscolha, contato: () => legal().email }));
 app.get(['/', '/index.html'], sendHome);
 app.get(['/entrar', '/entrar/'], sendIndex);
+const icone = nome => `/brand/${nome}?v=${versaoDe('brand/' + nome)}`;
 app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').set('Cache-Control', 'no-cache').send(JSON.stringify({
   name: `${BRAND.name} · ${BRAND.line}`, short_name: BRAND.name, start_url: BASE + '/', scope: BASE + '/', display: 'standalone',
   background_color: '#F8EFE6', theme_color: '#F8EFE6', lang: 'pt-BR',
   icons: [
-    { src: '/brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-    { src: '/brand/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-    { src: '/brand/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+    { src: icone('icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: icone('icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: icone('icon-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' }
   ]
 }, null, 2)));
 // Aviso de cookies e Google Analytics, com o código da conta (GA_ID). Sem GA_ID o arquivo não faz nada.

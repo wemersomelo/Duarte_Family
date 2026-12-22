@@ -403,6 +403,19 @@ function client() {
   assert.equal((await anon('GET', '/api/status')).data.familyName, 'Família Teste Silva');
   assert.match((await fetch(base + '/entrar')).headers.get('content-type'), /html/);
   assert.match(await (await fetch(base + '/entrar')).text(), /Família Teste Silva/);
+  // Ícone do site com as cores do logo (pedido do Leo, 22/12/2026), também com versão no endereço.
+  { const h = await (await fetch(base + '/entrar')).text();
+    const enderecos = [...h.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g)].map(m => m[1])
+      .concat((await (await fetch(base + '/manifest.webmanifest')).json()).icons.map(i => i.src));
+    assert.equal(enderecos.length, 6, 'três ícones na página e três no aplicativo');
+    for (const u of enderecos) {
+      assert.match(u, /^\/brand\/icon-[a-z0-9-]+\.png\?v=[0-9a-f]{10}$/, 'ícone com versão: ' + u);
+      const r = await fetch(base + u); assert.equal(r.status, 200, u);
+      const { data, info } = await require('sharp')(Buffer.from(await r.arrayBuffer())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      let verde = 0, laranja = 0;
+      for (let i = 0; i < data.length; i += info.channels) { const [r, g, b] = [data[i], data[i + 1], data[i + 2]]; if (g > r && g > b + 25) verde++; if (r > 150 && r > b + 80) laranja++; }
+      assert.ok(verde > 5 && laranja > 5, 'ícone com o verde e o laranja do logo: ' + u);
+    } }
   // Arquivos do site com versão no endereço (/app.js?v=...): página nova nunca usa cópia velha guardada.
   { const h = await (await fetch(base + '/entrar')).text();
     assert.match(h, /<script src="\/app\.js\?v=[0-9a-f]{10}">/, 'app.js com versão');
