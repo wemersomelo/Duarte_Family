@@ -2469,10 +2469,10 @@ async function efDesenhar() {
 function efEscolhas(querMapa) {
   const linhas = querMapa && efLinha(), foco = document.activeElement?.closest?.('#efSide [data-linha]')?.dataset.linha;
   $('#efMapaBox').hidden = !querMapa || !P(focus);
-  $('#efEv').hidden = $('#efSide').hidden = !linhas; $('#efGrade').classList.toggle('so-mapa', !linhas);
+  $('#efEvBox').hidden = $('#efSideBox').hidden = !linhas;
   document.querySelector(`#efTab input[value="${efTab}"]`).checked = true;
   document.querySelector(`#efEv input[value="${$('#mapEv input:checked').value}"]`).checked = true;
-  $('#efSide').innerHTML = linhas ? escolhaDaLinha('Toque no pai ou na mãe para escolher quem aparece no mapa da foto.') : '';
+  $('#efSide').innerHTML = linhas ? escolhaDaLinha('Toque no pai ou na mãe para pôr na foto.') : '';
   if (foco) [...document.querySelectorAll('#efSide [data-linha]')].find(b => b.dataset.linha === foco)?.focus();
 }
 // Mudou a escolha do mapa na janela da foto: o mapa aberto atrás acompanha, e a foto volta a enquadrar tudo.

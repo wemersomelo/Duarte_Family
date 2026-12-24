@@ -748,6 +748,13 @@ async function setupData() {
   escrito = await pronta();
   assert.match(escrito, /De onde veio a família de Pai/); assert.match(escrito, /Avô Teste, nasceu em Itaipé, MG/, 'o parente escolhido entra no mapa da foto');
   assert.equal(await page.locator(`#mapSide [data-linha="1:${ids.avo}"]`).getAttribute('aria-pressed'), 'true', 'o mapa aberto atrás acompanha');
+  // O menu da janela em partes: nenhum nome cortado, nem num celular estreito, e a foto ao lado das escolhas no computador.
+  const aoLado = () => page.evaluate(() => { const a = document.querySelector('.efmenu').getBoundingClientRect(), b = document.querySelector('.effoto').getBoundingClientRect(); return b.left >= a.right; });
+  assert.ok(await aoLado(), 'no computador, a foto fica ao lado');
+  const telaCheia = page.viewportSize(); await page.setViewportSize({ width: 360, height: 740 });
+  assert.equal(await aoLado(), false, 'no celular, a foto fica embaixo');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#efdlg .efseg span')].filter(e => e.offsetWidth && e.scrollWidth > e.clientWidth).map(e => e.textContent)), [], 'os nomes cabem nos botões');
+  await page.setViewportSize(telaCheia);
   await page.locator('#efEv label:has-text("Casamento")').click();
   await page.waitForFunction(() => /Nesta linha ainda não há lugar de casamento/.test(document.querySelector('#efPrevia').textContent));
   await page.locator('#efEv label:has-text("Nascimento")').click(); await pronta();
