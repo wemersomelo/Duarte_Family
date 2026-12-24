@@ -256,7 +256,7 @@ async function start() {
   $('#howBtn').hidden = isGuest();
   $('#addBtn').hidden = !canWrite();
   $('#mFamilia').hidden = isGuest();
-  $('#efArvoreBox').hidden = $('#efMapa').hidden = isGuest();
+  $('#efArvore').hidden = $('#efMapa').hidden = isGuest();
   $('#livroLink').href = BASE + '/livro';
   $('.asec[data-sec="blog"]').hidden = isBook; // o blog é só do site principal
   // A pergunta da semana e o número de fotos sem nome entram antes de a página aparecer: assim nada pula.

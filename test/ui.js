@@ -686,6 +686,11 @@ async function setupData() {
   // Guarda tudo o que foi escrito na foto, para conferir o que sai (e o que não pode sair) do site.
   await page.evaluate(() => { window.__txt = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { window.__txt.push(t); return f.call(this, t, ...a); }; });
   const pronta = async (n = 1) => { await page.waitForFunction(n => { const l = [...document.querySelectorAll('#efPrevia img')]; return l.length === n && l.every(i => i.naturalWidth > 1000); }, n, { timeout: 10000 }); return page.evaluate(() => window.__txt.splice(0).join(' ')); };
+  // Só o símbolo; o nome aparece ao passar o mouse e é lido por quem usa leitor de tela.
+  const dica = () => page.locator('#efMapa').evaluate(e => getComputedStyle(e, '::after').visibility);
+  await page.mouse.move(0, 0); assert.equal(await dica(), 'hidden');
+  await page.locator('#efMapa').hover(); assert.equal(await dica(), 'visible', 'o nome aparece com o mouse em cima');
+  assert.equal(await page.locator('#efMapa').getAttribute('aria-label'), 'Enviar como foto');
   await page.locator('#efMapa').click();
   let escrito = await pronta();
   assert.match(escrito, /Os lugares da família/); assert.match(escrito, /OpenStreetMap/, 'o crédito do mapa vai na foto');
