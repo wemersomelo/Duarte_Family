@@ -1408,13 +1408,18 @@ async function setupData() {
     for (const b of app.locals.books.list()) app.locals.books.stop(b.code);
   }
 
-  // "Esta pessoa é você · não sou eu" fica embaixo, junto de "Denunciar" (pedido do Leo, 22/12/2026).
+  // "Não sou eu" e "Denunciar" ficam dentro de Mais, nada solto embaixo da ficha (pedido do Leo, 24/12/2026).
   { const pid = ids.pai; await page.goto(base + '/#' + pid); await page.locator('#slip .fichaacoes').waitFor();
     const eu = body => page.evaluate(b => fetch('/api/me/person', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.status), body);
     assert.equal(await eu({ personId: pid }), 200);
-    await page.reload(); await page.locator('#slip .eumesmo [data-act="notme"]').waitFor();
-    const ordem = await page.evaluate(() => { const s = document.querySelector('#slip'), a = s.querySelector('.fichaacoes'), m = s.querySelector('.eumesmo'), d = s.querySelector('[data-report="person"]'); return !!(a.compareDocumentPosition(m) & 4) && !!(m.compareDocumentPosition(d) & 4); });
-    assert.ok(ordem, '"não sou eu" fica embaixo, logo antes de Denunciar');
+    await page.reload(); await page.locator('#slip .fichaacoes').waitFor();
+    assert.equal(await page.locator('#slip .eumesmo').count(), 0, 'sem a linha solta "Esta pessoa é você"');
+    assert.equal(await page.locator('#slip [data-report="person"]:visible').count(), 0, 'Denunciar escondido até abrir o Mais');
+    await page.locator('#slip [data-drop="acMais"]').click();
+    await page.locator('#acMais [role=menuitem][data-act="notme"]').waitFor();
+    await page.locator('#acMais [role=menuitem][data-report="person"]').click();
+    await page.waitForSelector('#repdlg[open]'); await page.locator('#repdlg .closeDlg').first().click();
+    await page.waitForFunction(() => !document.querySelector('#repdlg').open);
     assert.equal(await eu({ personId: '' }), 200);
     await page.reload(); await page.locator('#slip .fichaacoes').waitFor(); }
   // Site sem e-mail configurado: "Esqueci a senha" continua lá e o pedido vai para o administrador
