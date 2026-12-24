@@ -50,7 +50,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
   assert.ok(/const fotoMini = p => p\.photoFileId \? miniUrl\(p\.photoFileId\) : fotoLa\(p\)\?\.mini/.test(js));
   assert.equal((js.match(/class="av" src="\$\{esc\(fotoMini\(/g) || []).length, 3, 'árvore, busca e linhas do mapa usam a cópia pequena');
   assert.equal((js.match(/class="av" src="/g) || []).length, 3, 'nenhuma bolinha usa a original');
-  assert.equal((js.match(/miniUrl\(/g) || []).length, 3, 'ficha e miniaturas usam a cópia pequena');
+  assert.equal((js.match(/miniUrl\(/g) || []).length, 4, 'ficha, miniaturas e a árvore enviada como foto usam a cópia pequena');
 
   server.close();
   console.log('OK: fotos leves (cópia pequena para bolinhas e miniaturas; original guardada inteira)');

@@ -125,6 +125,7 @@
   </div>
   <p class="hint" id="whoHint" hidden>Você ainda não está ligado a ninguém na árvore. Procure o seu nome acima, abra a sua ficha e toque em <b>Esta pessoa sou eu</b>. Depois disso, a árvore sempre começa por você.</p>
   <div class="scroll"><div class="fig" id="fig"></div></div>
+  <div class="actions small" id="efArvoreBox" hidden><button type="button" class="btn small" id="efArvore">Enviar como foto</button></div>
   <div id="perguntaCel"></div>
 </section>
 
@@ -614,11 +615,26 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
       <div id="mapEv" class="mapev" role="radiogroup" aria-label="O que mostrar"><label><input type="radio" name="mapEv" value="birth" checked><span>Nascimento</span></label><label><input type="radio" name="mapEv" value="marriage"><span>Casamento</span></label><label><input type="radio" name="mapEv" value="death"><span>Falecimento</span></label></div>
       <div id="mapa" class="mapa" role="region" aria-label="Mapa"></div>
       <p class="note" id="mapLonge"></p>
+      <div class="actions small"><button type="button" class="btn small" id="efMapa" hidden>Enviar como foto</button></div>
     </div>
   </div>
   <div id="mapRouteText"></div>
   <div id="mapFix"></div>
   <p class="note">Mapa: © colaboradores do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</p>
+  </div>
+</dialog>
+
+<!-- Enviar a árvore ou o mapa como foto -->
+<dialog id="efdlg" class="wide">
+  <div class="admin">
+  <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Enviar como foto <button type="button" class="say" data-say="dlg:foto" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Fechar</button></div>
+  <div class="mapev" id="efOque" role="radiogroup" aria-label="O que enviar"><label><input type="radio" name="efOque" value="arvore"><span>A árvore</span></label><label><input type="radio" name="efOque" value="mapa"><span>O mapa</span></label><label><input type="radio" name="efOque" value="os2"><span>Os dois</span></label></div>
+  <p class="efger" id="efGerBox"><label>Gerações na árvore <select id="efGer"><option>3</option><option>4</option><option>5</option></select></label></p>
+  <label class="check" id="efVivosBox"><input type="checkbox" id="efVivos"> <span>Mostrar o nome completo, a foto e o lugar de quem está vivo. Peça licença à pessoa antes.</span></label>
+  <p class="note" id="efNota"></p>
+  <div id="efPrevia" class="efprevia" aria-live="polite"></div>
+  <div class="actions"><button type="button" class="primary" id="efEnviar" hidden disabled>Enviar</button><button type="button" id="efBaixar" disabled>Baixar a foto</button></div>
+  <p class="note" id="efComo"></p>
   </div>
 </dialog>
 
@@ -734,6 +750,7 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
 
 <script src="/cookies.js"></script>
 <script src="/som.js"></script>
+<script src="/enviar-foto.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

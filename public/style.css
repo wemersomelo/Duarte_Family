@@ -921,3 +921,10 @@ details.feito .fcorpo{padding:0 14px 10px}
 /* ---------- Administrar em grupos (pedido do Leo, 24/12/2026) ---------- */
 #adlg .agrupo{font:700 13px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:22px 0 6px}
 #adlg .agrupo:first-of-type{margin-top:10px}
+/* Enviar a árvore ou o mapa como foto */
+.efger label{display:inline-flex;gap:8px;align-items:center;font-size:15px}.efger select{width:auto;min-height:44px}
+#efdlg [hidden]{display:none}
+.efprevia{display:grid;gap:12px;margin:10px 0;min-height:120px}
+.efprevia img{display:block;max-width:100%;max-height:52vh;width:auto;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:10px}
+@media(max-width:699px){#efdlg h2{font-size:19px}#efdlg h2+.closeDlg{padding:0 12px}}
+#efArvoreBox{margin:10px 0 0;justify-content:center}

@@ -679,6 +679,57 @@ async function setupData() {
   await page.waitForSelector('#mapa img.leaflet-tile', { state: 'attached' });
   assert.equal(await page.getAttribute('#mapa img.leaflet-tile', 'referrerpolicy'), 'strict-origin-when-cross-origin', 'imagens do mapa mandam o endereço do site');
   assert.match(await page.locator('#mapInfo').textContent(), /2 lugares da família no mapa/);
+
+  // Enviar como foto: a árvore, o mapa ou os dois. As imagens do mapa são de mentira (o teste não depende da internet).
+  const peca = await require('sharp')({ create: { width: 256, height: 256, channels: 3, background: '#cfe3d6' } }).png().toBuffer();
+  await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: peca }));
+  // Guarda tudo o que foi escrito na foto, para conferir o que sai (e o que não pode sair) do site.
+  await page.evaluate(() => { window.__txt = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { window.__txt.push(t); return f.call(this, t, ...a); }; });
+  const pronta = async (n = 1) => { await page.waitForFunction(n => { const l = [...document.querySelectorAll('#efPrevia img')]; return l.length === n && l.every(i => i.naturalWidth > 1000); }, n, { timeout: 10000 }); return page.evaluate(() => window.__txt.splice(0).join(' ')); };
+  await page.locator('#efMapa').click();
+  let escrito = await pronta();
+  assert.match(escrito, /Os lugares da família/); assert.match(escrito, /OpenStreetMap/, 'o crédito do mapa vai na foto');
+  assert.doesNotMatch(escrito, /Teste/, 'o mapa das cidades não leva nome de ninguém');
+  assert.ok(await page.locator('#efVivosBox').isHidden(), 'sem nomes, não há o que escolher sobre os vivos');
+  await page.locator('#efOque label:has-text("Os dois")').click();
+  escrito = await pronta(2);
+  assert.match(escrito, /Antepassados de Pai/); assert.doesNotMatch(escrito, /Pai Teste|1940/, 'de quem está vivo, só o primeiro nome');
+  await page.locator('#efVivos').check();
+  escrito = await pronta(2);
+  assert.match(escrito, /Pai Teste/, 'com a licença, o nome completo'); assert.doesNotMatch(escrito, /1940/, 'a data de quem está vivo nunca sai');
+  const baixou = page.waitForEvent('download');
+  await page.locator('#efOque label:has-text("A árvore")').click(); await pronta();
+  await page.locator('#efBaixar').click();
+  assert.equal((await baixou).suggestedFilename(), 'arvore-de-pai-teste.png');
+  await page.locator('#efdlg .closeDlg').click();
+  // A linha escolhida no mapa: quem está vivo aparece sem o lugar, a não ser com a licença.
+  await page.locator('[data-maptab="linhas"]').click();
+  await page.locator(`#mapSide [data-linha="1:${ids.avo}"]`).click();
+  await page.evaluate(() => { navigator.canShare = () => true; navigator.share = async d => { window.__enviou = d.files.map(f => f.type + ' ' + f.name); }; });
+  await page.locator('#efMapa').click();
+  await page.waitForFunction(() => /Nesta linha não há lugar/.test(document.querySelector('#efPrevia').textContent));
+  await page.evaluate(() => window.__txt.splice(0)); await page.locator('#efVivos').check();
+  escrito = await pronta();
+  assert.match(escrito, /Avô, Avô Teste|Pai, Avô Teste, nasceu em Itaipé, MG/); assert.match(escrito, /Pai Teste, nasceu em Cataguases, MG/);
+  await page.locator('#efEnviar').click();
+  await page.waitForFunction(() => window.__enviou);
+  assert.match((await page.evaluate(() => window.__enviou))[0], /^image\/png mapa-/, 'o celular recebe a foto pronta para mandar');
+  await page.locator('#efdlg .closeDlg').click();
+  // Quem pediu para ocultar os dados não aparece nem com a caixa marcada.
+  await page.evaluate(() => document.querySelector('#mapdlg').close());
+  const oculto = v => page.evaluate(([id, v]) => fetch('/api/people/' + id + '/private', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: v }) }).then(r => r.status), [ids.avo, v]);
+  assert.equal(await oculto(true), 200);
+  await page.reload(); await page.waitForSelector('#fig button[data-id]');
+  await page.evaluate(() => { window.__txt = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { window.__txt.push(t); return f.call(this, t, ...a); }; });
+  await page.locator('#efArvore').click(); await pronta(); await page.locator('#efVivos').check();
+  escrito = await pronta();
+  assert.match(escrito, /Pessoa viva/); assert.doesNotMatch(escrito, /Avô Teste/, 'quem pediu para ocultar não sai na foto');
+  await page.locator('#efdlg .closeDlg').click();
+  assert.equal(await oculto(false), 200);
+  await page.reload(); await page.waitForSelector('#fig button[data-id]');
+  await doMenu(page, '#mapBtn'); await page.waitForSelector('#mapdlg[open] #mapSide .mcard');
+  await page.locator('[data-maptab="todos"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('#mapa path.leaflet-interactive').length >= 2, null, { timeout: 8000 });
   await page.locator('#mapa path.leaflet-interactive[fill-opacity="0.55"]').first().dispatchEvent('click');
   await page.waitForSelector('#mapa .leaflet-popup [data-go]');
   await page.locator('#mapa .leaflet-popup [data-go]').first().click();
@@ -1438,7 +1489,7 @@ async function setupData() {
 
   assert.deepEqual(errors, [], 'sem erros de JavaScript na página: ' + errors.join(' | '));
 
-  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), pergunta da semana, versões da família, outros apelidos, quem é esse na foto, recortar a foto de perfil, cozinha e ditados, mapa dos lugares, livro para imprimir, blog de dicas (escrever, publicar, ler e ouvir), página de entrada no computador e no celular, sem travar nem erro de JS');
+  console.log('OK: navegador de verdade — clicar num parente, voltar, editar e trocar senha, enviar uma conversa preparada pela IA, ouvir cada parte em voz alta, achar nome parecido pelo som (o mais parecido primeiro), microfone da busca que lê quem achou, contar falando (gravar áudio), pergunta da semana, versões da família, outros apelidos, quem é esse na foto, recortar a foto de perfil, cozinha e ditados, mapa dos lugares, enviar a árvore ou o mapa como foto, livro para imprimir, blog de dicas (escrever, publicar, ler e ouvir), página de entrada no computador e no celular, sem travar nem erro de JS');
   await browser.close();
   server.close(); fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);
