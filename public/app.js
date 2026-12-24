@@ -421,9 +421,7 @@ function crossBadge(p) {
   const somar = me?.role === 'admin' && xl.level >= 1 && quer ? `<p class="hint">${faltaEu ? `Para ver também ${oque}, autorize embaixo. O administrador de lá também precisa autorizar.` : `Falta o administrador de lá autorizar ${oque}.`}</p>${faltaEu ? `<div class="actions small"><button type="button" data-xlopc="${xl.baseId || xl.requestId}">Escolher o que passa</button></div>` : ''}` : '';
   const ver = xl.level >= 1 ? `<div class="actions small"><button type="button" data-xlfam="${esc(p.id)}">Ver a família no outro livro</button></div>`
     : me?.role === 'admin' ? `<p class="hint">Para ver os pais, irmãos e outros parentes de ${esc(p.given || p.name.split(' ')[0])} no outro livro, os dois administradores precisam autorizar. ${xl.myLevel >= 1 ? 'Você já autorizou. Falta o administrador de lá.' : `${xl.otherLevel >= 1 ? 'O de lá já autorizou. ' : ''}Falta a sua autorização.`}</p>${xl.myLevel >= 1 ? '' : `<div class="actions small"><button type="button" class="primary" data-xlopc="${xl.requestId}">Ver o que passa e autorizar</button></div>`}` : '';
-  // Quando não falta nada do administrador daqui, o aviso é só informação e vai para "Sobre esta ficha", no Mais (pedido do Leo, 22/12/2026).
-  const precisa = me?.role === 'admin' && ((xl.level >= 1 && faltaEu) || (xl.level < 1 && !(xl.myLevel >= 1)));
-  return `<div class="xlbadge" data-precisa="${precisa ? 1 : 0}"><p class="note">Esta pessoa também está na árvore da família <b>${fam}</b>${xl.other.name ? ` (lá: ${esc(xl.other.name)})` : ''}.${xl.other.photoUrl ? ` <img src="${esc(xl.other.photoUrl)}" alt="" style="height:28px;width:28px;border-radius:50%;object-fit:cover;vertical-align:middle">` : ''}${xl.other.ascendPublic ? ` <button type="button" class="link" data-xlascend="${esc(p.id)}">ver também os antepassados dessa família</button>` : ''}</p>${ver}${somar}<div id="xlAscendBox"></div></div>`;
+  return `<div class="xlbadge"><p class="note">Esta pessoa também está na árvore da família <b>${fam}</b>${xl.other.name ? ` (lá: ${esc(xl.other.name)})` : ''}.${xl.other.photoUrl ? ` <img src="${esc(xl.other.photoUrl)}" alt="" style="height:28px;width:28px;border-radius:50%;object-fit:cover;vertical-align:middle">` : ''}${xl.other.ascendPublic ? ` <button type="button" class="link" data-xlascend="${esc(p.id)}">ver também os antepassados dessa família</button>` : ''}</p>${ver}${somar}<div id="xlAscendBox"></div></div>`;
 }
 function ascendHtml(a) {
   if (!a) return '';
@@ -464,7 +462,7 @@ const fotoMini = p => p.photoFileId ? miniUrl(p.photoFileId) : fotoLa(p)?.mini |
 // Cópia da ficha com os campos vazios preenchidos pelo outro livro (para ler em voz alta).
 function comSoma(p) { const s = somaDe(p); if (!s) return p; const q = { ...p }; for (const k of SOMA_CAMPOS) if (!q[k]) q[k] = s.o[k] || ''; if (!q.notes) q.notes = s.notes; return q; }
 // Na própria ficha, a pessoa viva decide sobre as datas dela: quando está ligada, ou quando é antepassada de alguém ligado
-// (aí ela aparece na linhagem que o outro livro vê).
+// (aí ela aparece na linhagem que o outro livro vê). Fica nos três pontinhos, com as outras permissões (pedido do Leo, 24/12/2026).
 function somaViva(p) {
   if (!isSelfP(p) || isDead(p) || p.private) return '';
   let xl = crossLinks[p.id]?.status === 'confirmed' ? crossLinks[p.id] : null, de = '';
@@ -473,7 +471,7 @@ function somaViva(p) {
     if (xl) break;
   }
   if (!xl) return '';
-  return `<div class="alert"><p>${me.soma ? `As suas <b>datas, lugares e apelidos</b>${me.somaFoto ? ' e a sua <b>foto de perfil</b>' : ''} aparecem também no ${esc(laDe(xl))}${esc(de)}.` : `Você também aparece no ${esc(laDe(xl))}${esc(de)}. Lá aparece só o seu nome. Quer que apareçam também as suas <b>datas, lugares, apelidos e a foto de perfil</b>?`}</p><div class="actions small">${me.soma && !me.somaFoto ? '<button type="button" class="primary" data-act="soma" data-to="foto">Mostrar também a minha foto</button>' : ''}<button type="button"${me.soma ? '' : ' class="primary"'} data-act="soma" data-to="${me.soma ? 0 : 1}">${me.soma ? 'Parar de mostrar lá' : 'Sim, pode mostrar'}</button></div></div>`;
+  return `<div class="somaviva"><p class="note">${me.soma ? `As suas <b>datas, lugares e apelidos</b>${me.somaFoto ? ' e a sua <b>foto de perfil</b>' : ''} aparecem também no ${esc(laDe(xl))}${esc(de)}.` : `Você também aparece no ${esc(laDe(xl))}${esc(de)}. Lá aparece só o seu nome. Quer que apareçam também as suas <b>datas, lugares, apelidos e a foto de perfil</b>?`}</p><div class="actions small">${me.soma && !me.somaFoto ? '<button type="button" class="primary" data-act="soma" data-to="foto">Mostrar também a minha foto</button>' : ''}<button type="button"${me.soma ? '' : ' class="primary"'} data-act="soma" data-to="${me.soma ? 0 : 1}">${me.soma ? 'Parar de mostrar lá' : 'Sim, pode mostrar'}</button></div></div>`;
 }
 // A família da pessoa em comum, como está no outro livro: só para ver, nada se muda por aqui.
 const XF_GRUPOS = [['grandparents', 'Avós'], ['parents', 'Pais'], ['siblings', 'Irmãos'], ['children', 'Filhos'], ['grandchildren', 'Netos']];
@@ -621,23 +619,19 @@ function renderRecord() {
   const photoToggle = canPhoto && p.photoFileId ? `<p class="note">Foto de perfil: ${p.photoPublic ? '<b>pública</b> (pode aparecer para outra família, se descobrirem parentesco)' : '<b>só para esta família</b>'} · <button type="button" class="link" data-act="photopub" data-to="${p.photoPublic ? 0 : 1}">${p.photoPublic ? 'tornar só desta família' : 'tornar pública'}</button></p>` : '';
   const ascendToggle = ed ? `<p class="note">Pais e avós: ${p.ascendPublic ? '<b>visíveis para quem descer dela em outro livro</b>, se um dia ligarem os livros' : '<b>só para esta família</b>'} · <button type="button" class="link" data-act="ascendpub" data-to="${p.ascendPublic ? 0 : 1}">${p.ascendPublic ? 'tornar só desta família' : 'liberar para descendentes de outro livro'}</button></p>` : '';
   // Quem vê, quem registrou e o outro livro: informação que não precisa ficar à vista; fica em Mais, "Sobre esta ficha" (pedido do Leo, 22/12/2026).
-  // O que pede uma ação do administrador (autorizar, pedir a ligação) continua à vista.
-  const xlHtml = crossBadge(p), xlInfo = /^<div class="xlbadge" data-precisa="0"/.test(xlHtml);
-  const xlVisivel = xlInfo ? '' : xlHtml;
+  // Nada do outro livro fica solto na ficha, nem o que pede autorização (pedido do Leo, 24/12/2026): isso já aparece em Administrar.
   // Permissões do perfil (foto, pais e avós, ocultar os dados): juntas no botão de três pontinhos ao lado do nome (pedido do Leo, 22/12/2026).
-  const perfilCfg = [photoToggle, ascendToggle, me && !isGuest() && (isSelfP(p) || me.role === 'admin') && !isDead(p) ? `<p class="note">${p.private ? '<b>Dados ocultos:</b> os outros membros veem só o nome e as ligações.' : 'Os membros da família veem os dados desta ficha.'} <button type="button" class="link" data-act="private" data-to="${p.private ? 0 : 1}">${p.private ? 'mostrar de novo' : (isSelfP(p) ? 'ocultar meus dados' : 'ocultar os dados')}</button></p>` : ''].join('').trim();
+  const perfilCfg = [somaViva(p), photoToggle, ascendToggle, me && !isGuest() && (isSelfP(p) || me.role === 'admin') && !isDead(p) ? `<p class="note">${p.private ? '<b>Dados ocultos:</b> os outros membros veem só o nome e as ligações.' : 'Os membros da família veem os dados desta ficha.'} <button type="button" class="link" data-act="private" data-to="${p.private ? 0 : 1}">${p.private ? 'mostrar de novo' : (isSelfP(p) ? 'ocultar meus dados' : 'ocultar os dados')}</button></p>` : ''].join('').trim();
   const infoFicha = [
     isGuest() ? '' : `<p class="by">Registrado por ${esc(who(p.createdBy))}${p.managedBy ? ` · ficha administrada pela própria pessoa${p.managedBy === me.id ? ' (você)' : ''}` : ''}</p>`,
-    xlInfo ? xlHtml : ''].join('').trim();
+    crossBadge(p)].join('').trim();
   slip.innerHTML = `<div class="phead">${avatar}<div><h3 class="person">${esc(dn(p, nickOf(p) || p.name))} ${sayBtn('person')}</h3><p class="nick">${nickOf(p) ? esc(p.name) : '&nbsp;'}</p>${deLa ? `<small class="somade">Foto do ${esc(laDe(crossLinks[p.id]))}</small>` : ''}</div>${perfilCfg ? '<button type="button" class="perfilbtn" data-act="perfilcfg" aria-expanded="false" aria-controls="perfilCfg" aria-label="Configurações do perfil: quem vê" title="Configurações do perfil">⋮</button>' : ''}</div>
   ${perfilCfg ? `<div class="fichainfo" id="perfilCfg" hidden><h4>Configurações do perfil</h4>${perfilCfg}<div class="actions small"><button type="button" class="link" data-act="perfilcfg">Fechar</button></div></div>` : ''}
   <dl>${row('Outros apelidos', outrosApelidos(p).join(', '))}${sm?.nicks.length ? `<dt>Também chamado</dt><dd>${esc(sm.nicks.join(', '))}${smDe}</dd>` : ''}${rowS('Nascimento', 'birth')}${rowS('Local', 'birthPlace')}${row(marrLbl, marr)}${p.relation === 'solteiro' && !sps0(p).length ? row('Estado civil', p.sex === 'f' ? 'Solteira' : p.sex === 'm' ? 'Solteiro' : 'Solteiro(a)') : ''}${rowS('Falecimento', 'death')}${rowS('Local', 'deathPlace')}${row('Descendentes', DESC[p.descendants])}${row('Cor/raça', COLOR[p.color])}${row('Origem/etnia', p.origin)}${row('Histórias', p.notes, 1)}${sm?.notes ? `<dt>Histórias</dt><dd class="plain">${esc(sm.notes)}${smDe}</dd>` : ''}${row('Fontes', p.sources, 1)}</dl>
   ${p.restricted ? '' : versoesHtml(p, vers.list, ed)}
   ${me && !isGuest() ? (myPerson() === p.id ? '' : !myPerson() ? '<div class="actions small"><button type="button" class="primary" data-act="isme">Esta pessoa sou eu</button></div>' : '') : ''}
   ${p.restricted ? `<p class="hint">${p.private ? 'Esta pessoa pediu para ocultar os dados dela.' : 'Esta pessoa é menor de idade.'} Você vê só o nome e as ligações de família.</p>` : ''}
-  ${somaViva(p)}
   ${!p.restricted && !p.birth && !p.birthPlace && !p.notes && !(sm && (sm.o.birth || sm.o.birthPlace || sm.notes)) ? '<p class="none">Ainda faltam informações sobre esta pessoa. Se você sabe algo, acrescente.</p>' : ''}
-  ${xlVisivel}
   ${p.living ? '<p class="none">Dados de pessoas vivas (datas, lugares, fotos e lembranças) ficam visíveis só para quem tem convite.</p>' : ''}
   ${fichaAcoes(p, ed, !!infoFicha)}
   ${infoFicha ? `<div class="fichainfo" id="fichaInfo" hidden><h4>Sobre esta ficha</h4>${infoFicha}<div class="actions small"><button type="button" class="link" data-act="fichainfo">Minimizar</button></div></div>` : ''}

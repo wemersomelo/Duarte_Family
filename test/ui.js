@@ -1258,7 +1258,10 @@ async function setupData() {
     // Com o lado daqui fechado, o administrador abre os nomes na própria ficha.
     const lk = (await (await J('GET', '/api/tree')).json()).crossLinks[ids.avo].requestId;
     await J('PUT', `/api/admin/cross-links/link/${lk}/level`, { level: 0 }); await page.reload();
-    await page.locator('#slip [data-xlopc]').click();
+    // Nada do outro livro fica solto na ficha, nem o que pede autorização (pedido do Leo): fica em Mais, "Sobre esta ficha".
+    await page.locator('#slip [data-xlopc]').waitFor({ state: 'attached' });
+    assert.ok(await page.locator('#slip .xlbadge').isHidden(), 'o aviso do outro livro não fica à vista');
+    await abrirInfo(page, true); await page.locator('#fichaInfo [data-xlopc]').click();
     for (const k of ['datas', 'historias', 'repetidos']) await page.locator(`#xaform [name=${k}]`).uncheck();
     await page.locator('#xaSim').click();
     await page.locator('#slip [data-xlfam]').waitFor({ state: 'attached' }); await abrirInfo(page);
@@ -1355,15 +1358,17 @@ async function setupData() {
     const minhaData = async () => (await (await J('GET', `/${code}/api/tree`, undefined, HJ)).json()).crossLinks[euLa].other.birth;
     await page.goto(`${base}/#${euV}`); await page.reload();
     assert.equal(await minhaData(), '');
-    await page.locator('[data-act=soma][data-to="1"]').click(); await page.locator('[data-act=soma][data-to="0"]').waitFor();
+    // A escolha fica nos três pontinhos, com as outras permissões, e não solta na ficha (pedido do Leo).
+    const soma = async (de, para, estado = 'attached') => { const b = page.locator(`#perfilCfg [data-act=soma][data-to="${de}"]`); await b.waitFor({ state: 'attached' }); assert.ok(await b.isHidden(), 'não fica solta na ficha'); await page.locator('#slip .perfilbtn').click(); await b.click(); await page.locator(`[data-act=soma][data-to="${para}"]`).waitFor({ state: estado }); };
+    await soma('1', '0');
     assert.equal(await minhaData(), '1979', 'só depois do sim da própria pessoa');
     assert.match(await page.locator('#slip').textContent(), /a sua foto de perfil aparecem também/);
     await J('PUT', '/api/me/soma', { on: true }); await page.reload(); // quem disse sim antes, só às datas
-    await page.locator('[data-act=soma][data-to=foto]').click(); await page.locator('[data-act=soma][data-to=foto]').waitFor({ state: 'detached' });
+    await soma('foto', 'foto', 'detached');
+    if (process.env.FOTOS) { await page.locator('#slip').screenshot({ path: process.env.FOTOS + '/ficha-limpa.png' }); await page.locator('#slip .perfilbtn').click(); await page.locator('#slip').screenshot({ path: process.env.FOTOS + '/tres-pontinhos.png' }); await page.locator('#slip .perfilbtn').click(); }
     assert.equal((await (await J('GET', '/api/tree')).json()).me.somaFoto, true);
-    await page.locator('[data-act=soma][data-to="0"]').click(); await page.locator('[data-act=soma][data-to="1"]').waitFor();
+    await soma('0', '1');
     assert.equal(await minhaData(), '');
-    if (process.env.FOTOS) await page.locator('#slip').screenshot({ path: process.env.FOTOS + '/viva.png' });
     await J('DELETE', `/api/admin/cross-links/link/${pv.hubId}`); await page.goto(`${base}/#${ids.avo}`); await page.reload();
     // Linhagem: na árvore da pessoa ligada sobem os bisavós e tataravós de lá, tracejados, e a janela lista as gerações.
     let acima = ''; for (const [n, y] of [['Quinto Lopes', '1780'], ['Tataravô Lopes', '1810'], ['Bisavô Lopes', '1840'], ['Avô de Lá', '1870'], ['Pai de Lá', '1900']]) acima = await nj({ name: n, sex: 'm', birth: y, death: String(+y + 60), fatherId: acima });
@@ -1386,7 +1391,8 @@ async function setupData() {
     // O cônjuge de quem está ligado, mas sem ligação própria: a ficha explica e já abre o pedido preenchido.
     const conj = await nova('Cônjuge Sem Ligação', { birth: '1912', death: '1990', spouseId: ids.avo });
     await page.reload(); await page.goto(`${base}/#${conj}`);
-    await page.locator('[data-xlpedir]').click();
+    await page.locator('#slip [data-xlpedir]').waitFor({ state: 'attached' }); await abrirInfo(page, true);
+    await page.locator('#fichaInfo [data-xlpedir]').click();
     assert.deepEqual([await page.locator('#xform [name=toBook]').inputValue(), await page.locator('#xform [name=guessName]').inputValue()], [code, 'Cônjuge Sem Ligação']);
     await page.locator('#xdlg .closeDlg').click();
     await page.reload(); await page.goto(`${base}/#${bisaAqui}`);
