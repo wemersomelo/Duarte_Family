@@ -159,6 +159,7 @@ function client() {
   const up = path.join(dir, 'livros-codigo', code, 'uploads'); fs.mkdirSync(up, { recursive: true });
   await require('sharp')({ create: { width: 900, height: 600, channels: 3, background: '#a33' } }).withExif({ IFD0: { Copyright: 'SEGREDO-NA-FOTO' } }).jpeg().toFile(path.join(up, 'foto-soma.jpg'));
   for (const [id, doc] of [['foto1', 0], ['certidao1', 1]]) cp.prepare('INSERT INTO files(id,person_id,original_name,stored_name,mime,size,caption,doc,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,1,?)').run(id, dc.id, id + '.jpg', 'foto-soma.jpg', 'image/jpeg', 10, id, doc, new Date().toISOString());
+  cp.prepare('UPDATE people SET photo_file_id=? WHERE id=?').run('foto1', dc.id);
   cp.close();
   assert.equal((await C('POST', '/api/cross-link/request', { personId: dc.id, toBook: '', guessName: 'Zeca Comum' })).status, 200);
   const p3 = (await L('GET', '/api/admin/cross-links')).data.pending[0];
@@ -167,6 +168,7 @@ function client() {
   let s = await doLeo();
   assert.deepEqual([s.other.birth, s.other.birthPlace, s.other.nick], ['1901', 'Caraí, MG', 'Zé da Venda'], 'datas, lugares e apelido do falecido se somam logo');
   assert.ok(!s.other.soma && !JSON.stringify(s).includes('venda na praça'), 'histórias ainda não');
+  assert.ok(!s.other.foto, 'nem a foto de perfil');
   const foto = `/api/cross-link/${dl.id}/photo/`;
   assert.equal((await L('GET', foto + 'foto1')).status, 404, 'foto fechada antes de os dois ligarem');
   assert.equal((await L('PUT', `/api/admin/cross-links/link/${s.requestId}/ficha`, { on: true })).status, 200);
@@ -175,6 +177,7 @@ function client() {
   assert.equal((await C('PUT', `/api/admin/cross-links/link/${s.requestId}/ficha`, { on: true })).status, 200);
   s = await doLeo();
   assert.equal(s.other.soma.notes, 'Tinha uma venda na praça.');
+  assert.equal(s.other.foto, 'foto1', 'a foto de perfil vai junto com as histórias e fotos');
   assert.deepEqual(s.other.soma.memories, ['Dava bala para as crianças.']);
   assert.deepEqual(s.other.soma.photos.map(f => f.id), ['foto1'], 'o documento não vai');
   assert.ok(!/carlos/i.test(JSON.stringify(s.other.soma)), 'sem o nome de quem escreveu');
@@ -188,7 +191,7 @@ function client() {
   // Pessoa viva: nada se soma, mesmo com tudo ligado.
   await C('PUT', `/api/people/${dc.id}`, { birth: '1960', death: '', deathPlace: '' });
   s = await doLeo();
-  assert.ok(!s.other.soma && !s.other.nick && !s.other.birth, 'de pessoa viva só vai o nome');
+  assert.ok(!s.other.soma && !s.other.nick && !s.other.birth && !s.other.foto, 'de pessoa viva só vai o nome');
   assert.equal((await L('GET', foto + 'foto1')).status, 404);
   await C('PUT', `/api/people/${dc.id}`, { birth: '1901', death: '1980' });
   await L('PUT', `/api/admin/cross-links/link/${s.requestId}/ficha`, { on: false });
@@ -223,7 +226,7 @@ function client() {
   assert.equal((await L('GET', `/api/cross-link/${c2.id}/family`)).data.parents.length, 2);
 
   // ---- uma autorização só: o pedido do administrador e o sim de lá juntam tudo ----
-  const TUDO = { nomes: true, linhagem: true, datas: true, historias: true, repetidos: true };
+  const TUDO = { nomes: true, datas: true, historias: true, repetidos: true };
   const ligar = async (daC, daL, opcoes, tudo = true) => {
     assert.equal((await C('POST', '/api/cross-link/request', { personId: daC, toBook: '', guessName: 'x', tudo })).status, 200);
     const p = (await L('GET', '/api/admin/cross-links')).data.pending[0], r = await L('POST', `/api/admin/cross-links/${p.id}/decide`, { matchPersonId: daL, opcoes });
@@ -285,18 +288,30 @@ function client() {
   assert.equal((await vivo('PUT', `/${code}/api/me/soma`, { on: true })).status, 200);
   assert.deepEqual([(await vv()).birth, (await vv()).birthPlace, (await vv()).nick], ['1970', 'Ladainha, MG', 'Vivinho']);
   assert.ok(!JSON.stringify(await vv()).includes('segredo'), 'histórias de vivo não vão');
+  // A foto de perfil do vivo tem o próprio sim: quem autorizou só as datas não mostra a foto.
+  const cv = new (require('better-sqlite3'))(path.join(dir, 'livros-codigo', code, fs.readdirSync(path.join(dir, 'livros-codigo', code)).find(f => /\.(db|sqlite)$/.test(f))));
+  for (const i of ['perfilVivo', 'outraVivo']) cv.prepare('INSERT INTO files(id,person_id,original_name,stored_name,mime,size,caption,doc,created_by,created_at) VALUES(?,?,?,?,?,?,?,0,1,?)').run(i, vc.id, i + '.jpg', 'foto-soma.jpg', 'image/jpeg', 10, i, new Date().toISOString());
+  cv.prepare('UPDATE people SET photo_file_id=? WHERE id=?').run('perfilVivo', vc.id); cv.close();
+  const fv = async f => (await L('GET', `/api/cross-link/${vl.id}/photo/${f}`)).status;
+  assert.deepEqual([(await vv()).foto, await fv('perfilVivo')], [undefined, 404], 'sim só às datas não abre a foto');
+  await vivo('PUT', `/${code}/api/me/soma`, { on: true, foto: true });
+  assert.deepEqual([(await vv()).foto, await fv('perfilVivo'), await fv('outraVivo')], ['perfilVivo', 200, 404], 'só a foto de perfil, com o sim dela');
+  assert.equal((await vivo('GET', `/${code}/api/tree`)).data.me.somaFoto, true);
+  await vivo('PUT', `/${code}/api/me/soma`, { on: false }); assert.deepEqual([(await vv()).foto, await fv('perfilVivo')], [undefined, 404]);
+  await vivo('PUT', `/${code}/api/me/soma`, { on: true, foto: true });
   await vivo('PUT', `/${code}/api/people/${vc.id}/private`, { on: true }); assert.ok(!(await vv()).birth, 'ocultar vale mais');
   await vivo('PUT', `/${code}/api/people/${vc.id}/private`, { on: false }); assert.ok((await vv()).birth);
   await vivo('PUT', `/${code}/api/me/soma`, { on: false }); assert.ok(!(await vv()).birth, 'voltou atrás');
   await vivo('PUT', `/${code}/api/me/soma`, { on: true }); await vivo('PUT', `/${code}/api/me/person`, { personId: '' });
-  assert.ok(!(await vv()).birth, '"não sou eu" tira a autorização');
+  assert.ok(!(await vv()).birth && !(await vv()).foto && await fv('perfilVivo') === 404, '"não sou eu" tira a autorização');
 
   // ---- linhagem do cônjuge: pais, avós, bisavós e para trás ----
   let cima = '', nomesL = ['Trisavô Lopes', 'Bisavó Oculta', 'Avô Lopes', 'Pai Lopes'];
   for (const [i, n] of nomesL.entries()) { const p = await nova(C, { name: n, sex: 'm', birth: n === 'Bisavó Oculta' ? '1945' : String(1850 + i * 30), ...(n === 'Bisavó Oculta' ? {} : { death: String(1910 + i * 30) }), fatherId: cima }); if (n === 'Bisavó Oculta') await C('PUT', `/api/people/${p.id}/private`, { on: true }); cima = p.id; }
   const jl = await nova(C, { name: 'Cônjuge Lá', birth: '1965', fatherId: cima }), jc = await nova(L, { name: 'Cônjuge Cá', birth: '1965' });
-  const g4 = await ligar(jl.id, jc.id, { ...TUDO, linhagem: false }), ff = async () => (await tio('GET', `/api/cross-link/${jc.id}/family`)).data;
-  assert.ok(!(await ff()).parents[0].father && !JSON.stringify(await ff()).includes('Trisavô'), 'sem a linhagem autorizada, só até os avós');
+  const g4 = await ligar(jl.id, jc.id, { nomes: true }), ff = async () => (await tio('GET', `/api/cross-link/${jc.id}/family`)).data;
+  assert.equal((await ff()).parents[0].father.father.father.name, 'Trisavô Lopes', 'a linhagem inteira passa junto com os nomes');
+  assert.ok(!/"(birth|death)"/.test(JSON.stringify(await ff())), 'sem as datas autorizadas, só os nomes');
   await L('POST', `/api/admin/cross-links/link/${g4.id}/juntar`, { opcoes: TUDO });
   const lp = (await ff()).parents[0];
   assert.deepEqual([lp.name, lp.father.name, lp.father.father.name, lp.father.father.father.name], ['Pai Lopes', 'Avô Lopes', '', 'Trisavô Lopes'], 'a linhagem inteira; quem pediu para ocultar vai sem nome');
@@ -321,8 +336,15 @@ function client() {
   assert.deepEqual([(await ant('f')).data.birthPlace, (await ff()).parents[0].birth, JSON.stringify((await ant('f')).data).includes('segredo')], ['Araçuaí', '1945', false], 'ele mesmo autorizou as datas');
   await L('PUT', `/api/admin/cross-links/link/${g4.id}/ficha`, { on: false }); assert.ok(!(await ant('ffff')).data.soma && (await ant('ffff/photo/fotoTri')).status === 404, 'sem as histórias, só as datas');
   cq.close();
+  // Antepassado sem data nenhuma: pela conta das gerações, o pai de quem nasceu em 1850 já faleceu; a mãe de quem nasceu em 1965, não se sabe.
+  await L('PUT', `/api/admin/cross-links/link/${g4.id}/ficha`, { on: true });
+  const semData = await nova(C, { name: 'Tetravô Sem Data', sex: 'm', birthPlace: 'Minho', notes: 'Era ferreiro.' }), maeSemData = await nova(C, { name: 'Mãe Sem Data', sex: 'f', birthPlace: 'Ubá', notes: 'segredo da mãe' });
+  await C('PUT', `/api/people/${triC.id}`, { fatherId: semData.id }); await C('PUT', `/api/people/${jl.id}`, { motherId: maeSemData.id });
+  assert.equal((await ff()).parents[0].father.father.father.father.birthPlace, 'Minho');
+  assert.deepEqual([(await ant('fffff')).data.birthPlace, (await ant('fffff')).data.soma.notes, (await ant('fffff')).data.living], ['Minho', 'Era ferreiro.', undefined], 'antigo sem data: falecido pela conta das gerações');
+  assert.deepEqual([(await ant('m')).data, (await ff()).parents[1].birthPlace], [{ living: true, name: 'Mãe Sem Data' }, undefined], 'na dúvida, conta como viva: só o nome');
   await L('PUT', `/api/admin/cross-links/link/${g4.id}/level`, { level: 1 }); assert.ok(!(await ant('ffff')).data.birth); assert.ok(!(await ff()).parents[0].father.death, 'fechou as datas');
-  await L('PUT', `/api/admin/cross-links/link/${g4.id}/level`, { level: 0 }); assert.equal((await ant('f')).status, 404); assert.equal((await cl(L, jc.id)).myLinha, false, 'sem os nomes, sem linhagem');
+  await L('PUT', `/api/admin/cross-links/link/${g4.id}/level`, { level: 0 }); assert.equal((await ant('f')).status, 404); assert.equal((await ff()).parents, undefined, 'sem os nomes, sem linhagem');
 
   // ---- parentes repetidos nos dois livros ----
   const gl = await nova(L, { name: 'Ana Dias', death: '1930', birthPlace: 'Minas Novas, MG' }), pl = await nova(L, { name: 'João Dias', birth: '1870', death: '1940', motherId: gl.id });

@@ -396,7 +396,19 @@ function client() {
     const t = (await admin('GET', '/api/tree')).data;
     const ff = t.files.find(x => x.id === r.ids[0]);
     assert.ok(ff && ff.profile && !ff.doc, 'marcada como foto de perfil');
-    assert.equal(t.people.find(x => x.id === pp).photoFileId, r.ids[0]); }
+    assert.equal(t.people.find(x => x.id === pp).photoFileId, r.ids[0]);
+    // juntar fichas: sem foto na que fica, vem a da outra; com duas, a outra vai para a galeria
+    const sem = (await admin('POST', '/api/people', { name: 'Sem Foto' })).data.id;
+    await admin('POST', '/api/admin/merge', { keep: sem, remove: pp });
+    let t2 = (await admin('GET', '/api/tree')).data;
+    assert.equal(t2.people.find(x => x.id === sem).photoFileId, r.ids[0], 'a foto de perfil passa para a ficha que fica');
+    const com = (await admin('POST', '/api/people', { name: 'Com Foto' })).data.id, fd4 = new FormData();
+    fd4.append('files', new Blob([png], { type: 'image/png' }), 'dois.png'); fd4.append('profile', '1');
+    const r4 = (await admin('POST', `/api/people/${com}/files`, fd4, true)).data;
+    await admin('PUT', `/api/people/${com}/photo`, { fileId: r4.ids[0] });
+    await admin('POST', '/api/admin/merge', { keep: com, remove: sem });
+    t2 = (await admin('GET', '/api/tree')).data;
+    assert.deepEqual([t2.people.find(x => x.id === com).photoFileId, t2.files.find(x => x.id === r.ids[0]).profile, t2.files.find(x => x.id === r4.ids[0]).profile], [r4.ids[0], false, true], 'com duas fotos, nenhuma some'); }
   // nome da família: cada livro escolhe o seu
   assert.equal((await tia('PUT', '/api/admin/family-name', { name: 'Família X' })).status, 403);
   assert.equal((await admin('PUT', '/api/admin/family-name', { name: 'Família Teste Silva' })).status, 200);
