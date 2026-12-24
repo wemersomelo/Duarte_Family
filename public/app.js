@@ -898,7 +898,7 @@ document.addEventListener('click', e => { if (!e.target.closest('.searchwrap,#qM
    do Brasil, mesmo que o celular esteja em outra língua) e recebe até 5 palpites do que foi dito.
    Junto com a busca pelo som, o sotaque atrapalha menos. Depois lê em voz alta quem achou. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const qMic = $('#qMic'); let ouvindo = null, frasesOk = true;
+const qMic = $('#qMic'); let ouvindo = null, frasesOk = true, umaSemLista = false;
 // Palavras soltas dos nomes e apelidos do livro, para o reconhecimento de voz preferir (escolha do Leo,
 // 24/12/2026): nunca o nome completo, porque o Chrome pode mandar a lista ao Google junto com a voz.
 // Em ordem alfabética, para não dar para remontar quem é quem.
@@ -918,7 +918,8 @@ qMic.addEventListener('click', () => {
   r.lang = 'pt-BR'; r.maxAlternatives = 5; r.interimResults = false; r.continuous = false;
   // Navegador novo (Chrome) aceita uma lista de palavras que podem ser ditas: os nomes e apelidos do livro
   // ganham preferência sobre palavras comuns. Se o navegador recusar, escuta de novo sem a lista.
-  if (frasesOk && !localStorage.getItem('micSemLista') && window.SpeechRecognitionPhrase && 'phrases' in r) {
+  const pular = umaSemLista; umaSemLista = false;
+  if (!pular && frasesOk && !localStorage.getItem('micSemLista') && window.SpeechRecognitionPhrase && 'phrases' in r) {
     try { r.phrases = nomesDoLivro().map(t => new SpeechRecognitionPhrase(t, 5)); } catch { frasesOk = false; }
   }
   qMic.classList.add('ouvindo'); qMic.setAttribute('aria-pressed', 'true'); q.value = ''; q.placeholder = 'Fale o nome agora…'; res.style.display = 'none';
@@ -927,11 +928,12 @@ qMic.addEventListener('click', () => {
   const comLista = !!(r.phrases && r.phrases.length);
   let teve = false;
   const fechar = () => { if (ouvindo === r) ouvindo = null; qMic.classList.remove('ouvindo'); qMic.setAttribute('aria-pressed', 'false'); q.placeholder = ph; };
-  const semLista = () => { frasesOk = false; try { localStorage.setItem('micSemLista', '1'); } catch {} teve = true; r.onend = () => {}; fechar(); setTimeout(() => qMic.click(), 300); };
+  // Erro da própria lista: não usa mais a lista neste aparelho. Fim calado: só esta vez escuta sem a lista.
+  const semLista = sempre => { if (sempre) { frasesOk = false; try { localStorage.setItem('micSemLista', '1'); } catch {} } else umaSemLista = true; teve = true; r.onend = () => {}; fechar(); setTimeout(() => qMic.click(), 300); };
   r.onresult = e => { teve = true; const alts = [...e.results[0]].map(x => x.transcript.trim()).filter(Boolean); if (!alts.length) { avisoBusca('Não entendi. Toque no microfone e fale de novo.'); return; } q.value = alts[0]; search(alts, true); };
   r.onerror = e => {
     if (e.error === 'aborted') { teve = true; return; }
-    if (comLista && e.error !== 'not-allowed' && e.error !== 'service-not-allowed') { semLista(); return; }
+    if (comLista && !['not-allowed', 'service-not-allowed', 'no-speech', 'network', 'audio-capture'].includes(e.error)) { semLista(true); return; }
     teve = true;
     avisoBusca(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'O celular não deixou usar o microfone. Peça a alguém para liberar o microfone para este site.'
       : e.error === 'no-speech' ? 'Não ouvi nada. Toque no microfone e fale o nome.' : e.error === 'network' ? 'Sem internet para entender a fala. Tente de novo daqui a pouco.'
@@ -939,7 +941,7 @@ qMic.addEventListener('click', () => {
       : `Não entendi. Toque no microfone e fale de novo. (código: ${e.error || 'sem código'})`);
   };
   // Terminou sem ouvir nada e sem erro: avisa, nunca fica calado.
-  r.onend = () => { fechar(); if (!teve) { if (comLista) semLista(); else avisoBusca('Não ouvi nada. Toque no microfone e fale o nome.'); } };
+  r.onend = () => { fechar(); if (!teve) { if (comLista) semLista(false); else avisoBusca('Não ouvi nada. Toque no microfone e fale o nome.'); } };
   try { r.start(); } catch (err) { teve = true; fechar(); avisoBusca(`Não consegui ligar o microfone. Toque de novo. (código: ${err && err.name || 'erro'})`); }
 });
 

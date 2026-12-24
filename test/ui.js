@@ -155,8 +155,8 @@ async function setupData() {
   await page.evaluate(() => { window.__falas = ['silencio']; window.__said = []; });
   await page.locator('#qMic').click();
   await page.waitForFunction(() => window.__said.some(t => /Não ouvi nada/.test(t)));
-  // Erro desconhecido mostra o código, para dar para mandar a foto.
-  await page.evaluate(() => { window.__falas = ['bad-grammar']; window.__said = []; });
+  // Erro desconhecido: com a lista, escuta de novo sem ela; sem a lista, mostra o código (para mandar a foto).
+  await page.evaluate(() => { window.__falas = ['bad-grammar', 'bad-grammar']; window.__said = []; });
   await page.locator('#qMic').click();
   await page.waitForFunction(() => window.__said.some(t => /código: bad-grammar/.test(t)));
   // Ninguém parecido: avisa falando.
