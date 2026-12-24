@@ -2,7 +2,7 @@
 // Nomes parecidos pelo som (public/som.js): quem fala no microfone do teclado ou escreve
 // de outro jeito ainda acha a pessoa. "Vilza" acha "Maria Wilsa"; "Maria" não acha "José".
 const assert = require('assert');
-const { parecido, ordenar } = require('../public/som.js');
+const { parecido, ordenar, perto } = require('../public/som.js');
 
 const iguais = [
   ['Vilza', 'Maria Wilsa'], ['maria vilza', 'Maria Wilsa'], ['Wilian', 'William'], ['Helena', 'Elena'],
@@ -37,4 +37,12 @@ assert.equal(nomes('Maria Wilsa Melo')[0], 'Maria Wilsa Duarte', 'parte do nome:
 assert.ok(!nomes('Maria Wilsa').includes('Maria Aparecida Melo'), 'só "Maria" não basta quando a pessoa falou dois nomes');
 // Vários palpites do microfone: vale o melhor de todos.
 assert.equal(ordenar(['maria vil sa', 'Maria Vilza'], gente)[0].p.name, 'Maria Wilsa Duarte');
+// Microfone que troca o nome raro por palavra comum ("Wilsa" vira "valsa", "Beyoncé"):
+// perto() oferece os nomes do livro mais parecidos com algum palpite.
+const pertoN = t => perto(t, gente).map(x => x.p.name);
+assert.equal(pertoN(['Beyoncé', 'valsa'])[0], 'Maria Wilsa Duarte', 'valsa: ' + pertoN(['Beyoncé', 'valsa']));
+assert.equal(pertoN(['maria valsa'])[0], 'Maria Wilsa Duarte', 'maria valsa: ' + pertoN(['maria valsa']));
+assert.equal(pertoN(['vil sa'])[0], 'Maria Wilsa Duarte', 'palavras quebradas');
+assert.deepEqual(pertoN(['xuxa']), [], 'nada parecido: lista vazia');
+assert.ok(pertoN(['maria']).length <= 5, 'no máximo 5');
 console.log('OK: busca pelo som (Vilza = Wilsa, Luiz = Luis, Helena = Elena...) sem confundir nomes diferentes');

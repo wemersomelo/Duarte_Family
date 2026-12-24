@@ -51,7 +51,8 @@ async function setupData() {
     window.SpeechSynthesisUtterance = function (t) { this.text = t; };
     // Reconhecimento de voz de mentira: cada start() usa a próxima "fala" da fila (lista de palpites, ou um erro).
     window.__falas = [];
-    window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { const f = window.__falas.shift(); setTimeout(() => { if (Array.isArray(f)) this.onresult({ results: [f.map(t => ({ transcript: t }))] }); else this.onerror({ error: f || 'no-speech' }); this.onend(); }, 0); } abort() { this.onerror({ error: 'aborted' }); this.onend(); } };
+    window.SpeechRecognitionPhrase = class { constructor(phrase, boost) { this.phrase = phrase; this.boost = boost; } };
+    window.SpeechRecognition = window.webkitSpeechRecognition = class { phrases = []; start() { window.__frases = this.phrases.map(f => f.phrase); const f = window.__falas.shift(); setTimeout(() => { if (Array.isArray(f)) this.onresult({ results: [f.map(t => ({ transcript: t }))] }); else this.onerror({ error: f || 'no-speech' }); this.onend(); }, 0); } abort() { this.onerror({ error: 'aborted' }); this.onend(); } };
     Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => { if (u.onstart) u.onstart(); window.__caps.push([...document.querySelectorAll('.lendo')].map(e => e.textContent.trim()).join(' + ') + ' | ' + u.text); if (u.onend) u.onend(); }, 0); }, cancel() {}, getVoices: () => [{ lang: 'pt-BR', name: 'teste' }] } });
   });
   const page = await context.newPage();
@@ -133,6 +134,16 @@ async function setupData() {
   assert.match(await page.evaluate(() => window.__said.join(' ')), /Toque na pessoa certa/);
   assert.match(await said('#results .hit .say'), /^Maria Wilsa Teste\.$/, 'alto-falante de cada nome');
   assert.equal(await page.locator('#results').isVisible(), true, 'ouvir um nome não fecha a lista');
+  // Os nomes do livro vão para o reconhecimento de voz, que passa a preferir esses nomes.
+  assert.ok((await page.evaluate(() => window.__frases)).includes('Wilsa'), 'nomes do livro na lista de frases');
+  // O reconhecimento trocou o nome por palavras comuns ("valsa", "Beyoncé"): oferece o nome mais parecido.
+  // Se o navegador não aceitar a lista de nomes, escuta de novo sem ela.
+  await page.evaluate(() => { window.__falas = ['phrases-not-supported', ['Beyoncé', 'valsa']]; window.__said = []; });
+  await page.locator('#qMic').click();
+  await page.waitForFunction(() => window.__said.some(t => /Achei/.test(t)));
+  assert.equal(await page.locator('#results [data-hit]').first().getAttribute('data-hit'), ids.wilsa, 'valsa leva a Wilsa');
+  assert.match(await page.locator('#results .simhead').first().textContent(), /Ouvi “Beyoncé”. Será uma destas pessoas/);
+  assert.deepEqual(await page.evaluate(() => window.__frases), [], 'sem lista de nomes depois da recusa');
   // Ninguém parecido: avisa falando.
   await page.evaluate(() => { window.__falas = [['Xuxa Bezerra']]; window.__said = []; });
   await page.locator('#qMic').click();

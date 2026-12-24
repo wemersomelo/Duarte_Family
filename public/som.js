@@ -109,6 +109,34 @@
     }
     return out.sort((a, b) => a.ordem - b.ordem || a.sobra - b.sobra || String(a.p.name).localeCompare(String(b.p.name), 'pt'));
   }
-  const Som = { som, somPalavra, parecido, nota, ordenar };
+  // Microfone: o reconhecimento de voz não conhece nomes raros da família e troca por palavras comuns
+  // ("Wilsa" vira "valsa"). perto() compara, sem exigir que bata certinho, cada palpite com os nomes e
+  // apelidos do livro e devolve os mais parecidos (até 5), para a pessoa ouvir e escolher.
+  // Também junta palavras quebradas ("vil sa" = "vilsa").
+  function perto(termos, pessoas, max) {
+    termos = (Array.isArray(termos) ? termos : [termos]).filter(t => String(t || '').trim());
+    // Cada palpite vira uma lista de palavras; também a versão com as palavras juntas ("vil sa" = "vilsa").
+    const listas = [];
+    for (const t of termos) { const k = som(t); if (k.length) listas.push(k); if (k.length > 1) listas.push([k.join('')]); }
+    const quase = (q, w) => {
+      const n = Math.max(q.length, w.length), d = lev(q, w), tol = n >= 9 ? 3 : n >= 6 ? 2 : n >= 4 ? 1 : 0;
+      return d > tol ? Infinity : d / n + (q[0] === w[0] ? 0 : 0.15);  // primeira letra diferente pesa um pouco
+    };
+    const melhor = new Map();
+    for (const p of pessoas) {
+      const ws = [...som(p.name), ...som(p.nick || '')];
+      let best = Infinity;
+      for (const k of listas) {
+        // Palavra que não parece com nenhuma do nome conta 1; precisa de pelo menos uma parecida.
+        let soma = 0, bateu = 0;
+        for (const q of k) { let v = Infinity; for (const w of ws) v = Math.min(v, quase(q, w)); if (v < Infinity) { soma += v; bateu++; } else soma += 1; }
+        if (bateu) best = Math.min(best, soma / k.length);
+      }
+      const id = p.id || p.name, ja = melhor.get(id);
+      if (best < Infinity && (!ja || best < ja.dist)) melhor.set(id, { p, dist: best });
+    }
+    return [...melhor.values()].sort((a, b) => a.dist - b.dist || String(a.p.name).localeCompare(String(b.p.name), 'pt')).slice(0, max || 5);
+  }
+  const Som = { som, somPalavra, parecido, nota, ordenar, perto };
   if (typeof module !== 'undefined' && module.exports) module.exports = Som; else g.Som = Som;
 })(this);

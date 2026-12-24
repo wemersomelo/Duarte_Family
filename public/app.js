@@ -867,6 +867,13 @@ function search(alts, falar) {
     .filter(x => !seen.has(x.p.id) && seen.add(x.p.id)).slice(0, 30);
   const soa = x => x.nota === 2.5 || (x.nota >= 5 && x.nota < 20);
   const nome = r.filter(x => x.nota < 20), lugar = r.filter(x => x.nota >= 20);
+  // Microfone: o reconhecimento de voz troca nome raro por palavra comum ("Wilsa" vira "valsa").
+  // Com poucos nomes achados, junta os nomes do livro que mais parecem com algum palpite (Som.perto).
+  if (alts && nome.length < 3) {
+    const ja = new Set(nome.map(x => x.p.id));
+    for (const x of Som.perto(terms, Object.values(people).flatMap(p => apelidos(p).map(nick => ({ ...p, nick })))))
+      if (!ja.has(x.p.id) && nome.length < 5) { ja.add(x.p.id); nome.push({ p: x.p, nota: 7 }); }
+  }
   // Cada nome com a foto (ou as iniciais) e um alto-falante que fala o nome: quem não lê ouve e toca no certo.
   const row = x => { const p = people[x.p.id]; return `<div class="hit"><button type="button" data-hit="${esc(p.id)}">${fotoMini(p) ? `<img class="av" src="${esc(fotoMini(p))}" alt="" loading="lazy">` : `<span class="av ini">${esc(iniciais(p))}</span>`}<span class="hn">${esc(dn(p))}<small>${esc([x.nota >= 10 && x.nota < 20 ? 'parte do nome' : soa(x) && 'nome parecido', nickOf(p), yr(p), p.birthPlace].filter(Boolean).join(' · '))}</small></span></button>${canSay ? sayBtn('hit:' + p.id) : ''}</div>`; };
   // Ninguém com o nome escrito assim, mas há nomes que soam igual: avisa em cima.
@@ -876,7 +883,7 @@ function search(alts, falar) {
     || '<p class="none" style="padding:12px 14px;margin:0">Ninguém encontrado. Você pode adicionar essa pessoa.</p>';
   res.style.display = 'block';
   if (falar) {
-    const all = r.slice(0, 8).map(x => people[x.p.id]), rows = [...res.querySelectorAll('.hit')];
+    const all = [...nome, ...lugar].slice(0, 8).map(x => people[x.p.id]), rows = [...res.querySelectorAll('.hit')];
     say(all.length ? [[all.length === 1 ? 'Achei esta pessoa:' : `Achei ${all.length} pessoas:`, null], ...all.map((p, i) => [hitFala(p), rows[i]]), ['Toque na pessoa certa. Se não for nenhuma, toque no microfone e fale de novo, ou fale o apelido.', null]]
       : `Não achei ninguém com o nome ${raw}. Toque no microfone e fale de novo, ou fale o apelido.`);
   }
@@ -891,7 +898,16 @@ document.addEventListener('click', e => { if (!e.target.closest('.searchwrap,#qM
    do Brasil, mesmo que o celular esteja em outra língua) e recebe até 5 palpites do que foi dito.
    Junto com a busca pelo som, o sotaque atrapalha menos. Depois lê em voz alta quem achou. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const qMic = $('#qMic'); let ouvindo = null;
+const qMic = $('#qMic'); let ouvindo = null, frasesOk = true;
+// Palavras dos nomes e apelidos do livro (sem de/da/do), para o reconhecimento de voz preferir.
+function nomesDoLivro() {
+  const out = new Set();
+  for (const p of Object.values(people)) for (const t of [p.name, ...apelidos(p)]) {
+    const s = String(t || '').replace(/\([^)]*\)/g, ' ').trim(); if (!s) continue;
+    out.add(s); for (const w of s.split(/\s+/)) if (w.length > 2 && !/^(das|dos)$/i.test(w)) out.add(w);
+  }
+  return [...out].slice(0, 500);
+}
 qMic.hidden = !SR;
 function avisoBusca(t) { res.innerHTML = `<p class="none" style="padding:12px 14px;margin:0">${esc(t)}</p>`; res.style.display = 'block'; say(t); }
 qMic.addEventListener('click', () => {
@@ -899,10 +915,16 @@ qMic.addEventListener('click', () => {
   stopSay();
   const r = ouvindo = new SR(), ph = q.placeholder;
   r.lang = 'pt-BR'; r.maxAlternatives = 5; r.interimResults = false; r.continuous = false;
+  // Navegador novo (Chrome) aceita uma lista de palavras que podem ser ditas: os nomes e apelidos do livro
+  // ganham preferência sobre palavras comuns. Se o navegador recusar, escuta de novo sem a lista.
+  if (frasesOk && window.SpeechRecognitionPhrase && 'phrases' in r) {
+    try { r.phrases = nomesDoLivro().map(t => new SpeechRecognitionPhrase(t, 5)); } catch { frasesOk = false; }
+  }
   qMic.classList.add('ouvindo'); qMic.setAttribute('aria-pressed', 'true'); q.value = ''; q.placeholder = 'Fale o nome agora…'; res.style.display = 'none';
   r.onresult = e => { const alts = [...e.results[0]].map(x => x.transcript.trim()).filter(Boolean); if (!alts.length) return; q.value = alts[0]; search(alts, true); };
   r.onerror = e => {
     if (e.error === 'aborted') return;
+    if (e.error === 'phrases-not-supported') { frasesOk = false; r.onend = () => {}; ouvindo = null; qMic.setAttribute('aria-pressed', 'false'); qMic.classList.remove('ouvindo'); q.placeholder = ph; qMic.click(); return; }
     avisoBusca(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'O celular não deixou usar o microfone. Peça a alguém para liberar o microfone para este site.'
       : e.error === 'no-speech' ? 'Não ouvi nada. Toque no microfone e fale o nome.' : e.error === 'network' ? 'Sem internet para entender a fala. Tente de novo daqui a pouco.' : 'Não entendi. Toque no microfone e fale de novo.');
   };
