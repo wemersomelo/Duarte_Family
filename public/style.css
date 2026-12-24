@@ -921,6 +921,23 @@ details.feito .fcorpo{padding:0 14px 10px}
 /* ---------- Administrar em grupos (pedido do Leo, 24/12/2026) ---------- */
 #adlg .agrupo{font:700 13px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:22px 0 6px}
 #adlg .agrupo:first-of-type{margin-top:10px}
+/* Enviar a árvore ou o mapa como foto */
+.efger label{display:inline-flex;gap:8px;align-items:center;font-size:15px}.efger select{width:auto;min-height:44px}
+#efdlg [hidden]{display:none}
+.efprevia{display:grid;gap:12px;margin:10px 0;min-height:120px}
+.efprevia img{display:block;max-width:100%;max-height:52vh;width:auto;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:10px}
+@media(max-width:699px){#efdlg h2{font-size:19px}#efdlg h2+.closeDlg{padding:0 12px}}
+/* Símbolo de enviar como foto (escolha do Leo, 24/12/2026): só o desenho, no canto direito; o nome aparece ao passar o mouse */
+#efdlg,.efbtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='18' cy='5' r='2.8'/%3E%3Ccircle cx='6' cy='12' r='2.8'/%3E%3Ccircle cx='18' cy='19' r='2.8'/%3E%3Cpath d='M8.5 10.6 15.5 6.4M8.5 13.4l7 4.2'/%3E%3C/svg%3E")}
+.efbtn::before,#efEnviar::before{content:"";width:20px;height:20px;flex:none;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+#efEnviar::before{margin-right:8px}
+.efbtn{position:relative;width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;flex:none;color:var(--accent)}
+.efbtn[hidden]{display:none}
+.efbtn::after{content:attr(data-tip);position:absolute;right:0;top:calc(100% + 6px);padding:6px 10px;border-radius:8px;background:var(--ink);color:var(--bg);font:600 14px var(--sans);white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none;z-index:5}
+.efbtn:focus-visible::after{opacity:1;visibility:visible}
+@media(hover:hover){.efbtn:hover::after{opacity:1;visibility:visible}}
+.mapbox{position:relative}.mapbox .efbtn{position:absolute;right:10px;top:10px;z-index:1000;box-shadow:0 1px 4px #0004}
+@media(max-width:699px){.chartbar:has(>#efArvore){position:relative;padding-right:52px}.chartbar>#efArvore{position:absolute;right:0;top:0}}
 
 /* ---------- "Como usar o site" em categorias (pedido do Leo, 24/12/2026) ---------- */
 #ajuda .asec[open]>summary{margin-bottom:10px}

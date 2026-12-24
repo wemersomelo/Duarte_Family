@@ -256,6 +256,7 @@ async function start() {
   $('#howBtn').hidden = isGuest();
   $('#addBtn').hidden = !canWrite();
   $('#mFamilia').hidden = isGuest();
+  $('#efArvore').hidden = $('#efMapa').hidden = isGuest();
   $('#livroLink').href = BASE + '/livro';
   $('.asec[data-sec="blog"]').hidden = isBook; // o blog é só do site principal
   // A pergunta da semana e o número de fotos sem nome entram antes de a página aparecer: assim nada pula.
@@ -1995,6 +1996,7 @@ function sayText(key, btn) {
     'dlg:xautoriza': () => `${$('#xaTitle').textContent}. ${$('#xaQuem').textContent} ${xaAtual?.pedido ? 'Escolha quem é essa pessoa na sua árvore. ' : ''}Deixe marcado só o que pode passar entre os dois livros: ${[...document.querySelectorAll('#xaform .opcoes b')].map(b => b.textContent).join('; ')}. Documentos e dados de menores nunca passam. Depois toque em ${$('#xaSim').textContent}${xaAtual?.pedido ? ', ou em Não autorizar' : ''}.`,
     'dlg:xfam': () => xfTexto || 'Aqui aparece a família desta pessoa, como está no outro livro.',
     'dlg:mapa': () => mapTab === 'linhas' && P(focus) ? `Este é o mapa das linhas da família. Toque no pai ou na mãe para seguir aquela linha; cada número no mapa é uma geração. ${$('#mapRouteText').textContent.replace(/\b(\d+) /g, '')}` : 'Este é o mapa dos lugares da família. Cada bolinha é uma cidade onde alguém nasceu, casou ou faleceu. Toque numa bolinha para ver quem.',
+    'dlg:foto': () => `Aqui você envia a árvore ou o mapa como foto, para mandar no WhatsApp, por exemplo. Escolha a árvore, o mapa ou os dois. ${$('#efNota').textContent} A foto aparece embaixo para você conferir. ${$('#efEnviar').hidden ? 'Depois toque em Baixar a foto, e ela fica guardada no aparelho para você enviar.' : 'Depois toque em Enviar e escolha para quem mandar.'}`,
     'dlg:voice': () => 'Aqui você conta falando. Toque no botão Gravar e fale o que você lembra: nomes, apelidos, lugares, datas e histórias. Quando terminar, toque em Parar. Depois toque em Enviar. A gravação vai para o administrador da árvore, que coloca na árvore.'
   };
   // Tios e primos (seções recolhíveis): o nome da seção e quem está nela.
@@ -2369,6 +2371,111 @@ function drawLinha(L, pos, color) {
     : `<div class="mstory"><h4>De onde veio a linha ${lado === 'mãe' ? 'da mãe' : lado === 'pai' ? 'do pai' : 'da família'} de ${esc(callName(root))}</h4><ol>${passos.map(s => `<li><span class="mnum">${s.g + 1}</span> <b>${esc(parente(s.q, s.g, s.filho))}</b>${s.g ? `, <button type="button" class="link" data-go="${esc(s.q.id)}">${esc(s.q.name)}</button>,` : ''} ${frase(s)}</li>`).join('')}</ol></div>`;
   return pts;
 }
+
+/* ---------- enviar a árvore ou o mapa como foto ----------
+   Pedido do Leo (24/12/2026). A foto sai do site, então mostra menos do que a tela: de quem está vivo, só o
+   primeiro nome (o resto só se a pessoa marcar, e datas nunca); menor de idade, sempre só o primeiro nome;
+   quem pediu para ocultar os dados aparece como "Pessoa viva". Quem só está no outro livro não entra.
+   A foto é desenhada no aparelho (public/enviar-foto.js) e nada é guardado no servidor. */
+let efVez = 0, efFotos = [], efDaTela = null;
+// O ano mais tarde em que a pessoa pode ter nascido: o dela ou, sem data, 15 anos antes do filho (a mesma conta do servidor).
+function efTeto(p, vistos = new Set()) {
+  if (vistos.has(p.id)) return Infinity; vistos.add(p.id);
+  return y4(p.birth) ? +y4(p.birth) : Math.min(Infinity, ...childrenOf(p.id).map(f => efTeto(f, vistos) - 15));
+}
+const efMorto = p => isDead(p) || efTeto(p) <= 1915;
+const efMenor = p => !efMorto(p) && (!!y4(p.birth) && +y4(p.birth) > new Date().getFullYear() - 18 || (!!p.restricted && !p.private));
+// O que pode sair da pessoa: 'tudo' (falecida), 'vivo' (com a licença marcada), 'nome' (só o primeiro nome) ou 'nada'.
+const efNivel = p => efMorto(p) ? 'tudo' : p.private ? 'nada' : efMenor(p) || !$('#efVivos').checked ? 'nome' : 'vivo';
+const efNome = p => ({ nada: 'Pessoa viva', nome: firstName(p) })[efNivel(p)] || p.name;
+function efPessoa(p, g, G) {
+  const n = efNivel(p), aberto = n === 'tudo' || n === 'vivo';
+  // Apelido sem o parentesco ("Vó Floripes" vira "Floripes"): quem recebe pode não ser neto.
+  const nk = String(p.nick || '').trim().replace(GRAN, '').replace(UNCLE, '');
+  return { nome: efNome(p) + (isDead(p) ? '\u00a0✝\uFE0E' : ''), apelido: aberto && nk && norm(nk) !== norm(firstName(p)) ? `“${nk}”` : '', datas: n === 'tudo' && yr(p) !== '—' ? yr(p) : '', foto: aberto && p.photoFileId ? miniUrl(p.photoFileId) : '',
+    pais: g < G - 1 ? [P(p.fatherId), P(p.motherId)].filter(Boolean).map(q => efPessoa(q, g + 1, G)) : [] };
+}
+const efBase = () => ({ sub: familyName, marca: document.title.split(' · ')[0] + ' · dequem.com.br', logo: '/brand/logo.png' });
+const efLinha = () => mapTab === 'linhas' && linha.length > 1 && linha[0] === focus;
+// O que o mapa da foto mostra: a linha escolhida no mapa ou, sem linha, todos os lugares (só cidades, sem nomes).
+function efMapaDados() {
+  const pos = {}; for (const pl of mapData.places) if (pl.lat != null) pos[pl.key] = pl;
+  const d = { ...efBase(), pontos: [], linhas: [], lista: [] }, ev = mapEvNow(), usados = new Map();
+  if (efLinha()) {
+    const pessoas = linha.map((id, g) => ({ q: P(id), g, filho: P(linha[g - 1]) })).filter(s => s.q).reverse(), fim = linha.length;
+    let antes = null;
+    d.titulo = `De onde veio a família de ${efNome(P(focus))}`; d.sub = `${familyName} · ${ev[3]}`;
+    for (const s of pessoas) {
+      const n = efNivel(s.q), aberto = n === 'tudo' || n === 'vivo', lugar = aberto ? s.q[ev[0]] : '', pl = lugar && pos[placeKey(lugar)], ano = n === 'tudo' ? y4(s.q[ev[1]]) : '';
+      const quem = s.g && n !== 'nada' ? `${parente(s.q, s.g, s.filho)}, ${efNome(s.q)}` : efNome(s.q);
+      d.lista.push({ num: String(s.g + 1), verde: s.g + 1 === fim, texto: lugar ? `${quem}, ${ev[2]} em ${lugar}${ano ? `, em ${ano}` : ''}` : quem });
+      if (!pl) continue;
+      if (!usados.has(pl)) usados.set(pl, []); usados.get(pl).push(s.g + 1);
+      if (antes && antes !== pl) d.linhas.push({ de: [antes.lat, antes.lon], ate: [pl.lat, pl.lon], tracejada: !noBrasil(antes) || !noBrasil(pl) });
+      antes = pl;
+    }
+    d.pontos = [...usados].map(([pl, ns]) => ({ lat: pl.lat, lon: pl.lon, nome: pl.name, texto: ns.sort((a, b) => a - b).join(' · '), verde: ns.includes(fim) }));
+  } else {
+    for (const p of Object.values(people)) { if (['nada', 'nome'].includes(efNivel(p)) && (p.private || efMenor(p))) continue; for (const l of new Set([p.birthPlace, p.marriagePlace, p.deathPlace].map(placeKey))) if (pos[l]) usados.set(pos[l], (usados.get(pos[l]) || 0) + 1); }
+    d.titulo = 'Os lugares da família'; d.sub = `${familyName} · ${usados.size} ${usados.size === 1 ? 'lugar' : 'lugares'}`;
+    d.pontos = [...usados].sort((a, b) => b[1] - a[1]).map(([pl, n]) => ({ lat: pl.lat, lon: pl.lon, nome: pl.name, texto: String(n), raio: 14 + Math.min(12, Math.sqrt(n) * 1.5) }));
+  }
+  if (!d.pontos.length) throw new Error(efLinha() && !$('#efVivos').checked ? 'Nesta linha não há lugar de quem já faleceu para pôr no mapa.' : 'Ainda não há lugares no mapa para mandar.');
+  // Veio do mapa aberto: a foto sai com o mesmo pedaço que está na tela (na linha, só se os vivos também vão;
+  // sem eles, a tela ficaria com um vazio no lugar deles). Senão, cabe a família (o Brasil, se há dois lugares nele).
+  const br = d.pontos.filter(noBrasil);
+  if (efDaTela && (!efLinha() || $('#efVivos').checked)) { d.ver = efDaTela; d.semFolga = true; } else d.ver = (br.length >= 2 ? br : d.pontos).map(x => [x.lat, x.lon]);
+  return d;
+}
+const efArquivo = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+async function efDesenhar() {
+  const vez = ++efVez, oque = document.querySelector('#efOque input:checked').value, querMapa = oque !== 'arvore', querArv = oque !== 'mapa';
+  efLimpar(); $('#efEnviar').disabled = $('#efBaixar').disabled = true;
+  $('#efPrevia').innerHTML = '<p class="note">Preparando a foto…</p>';
+  $('#efGerBox').hidden = !querArv; $('#efVivosBox').hidden = !querArv && !efLinha();
+  const vivos = $('#efVivos').checked;
+  $('#efNota').textContent = [querArv || efLinha() ? (vivos ? 'As datas de quem está vivo não aparecem. Criança e quem pediu para ocultar os dados continuam protegidos.' : 'De quem está vivo aparece só o primeiro nome.') : '',
+    querMapa && !efLinha() ? 'O mapa mostra só as cidades e quantas pessoas, sem nomes.' : '', querArv && $('#fig .card.la') ? 'Quem está só no outro livro não entra na foto.' : ''].filter(Boolean).join(' ');
+  try {
+    const feitas = [], p = P(focus);
+    if (querArv) feitas.push([efNivel(p) === 'nada' ? 'Árvore da família' : 'Árvore de ' + efNome(p), await EnviarFoto.arvore({ ...efBase(), titulo: efNivel(p) === 'nada' ? 'Antepassados' : 'Antepassados de ' + efNome(p), raiz: efPessoa(p, 0, +$('#efGer').value) })]);
+    if (querMapa) {
+      if (!mapData) mapData = await api('/api/mapa');
+      const d = efMapaDados(); feitas.push(['Mapa: ' + d.titulo, await EnviarFoto.mapa(d)]);
+    }
+    const prontas = await Promise.all(feitas.map(([nome, cv]) => new Promise((ok, erro) => cv.toBlob(b => b ? ok({ nome, arq: new File([b], efArquivo(nome), { type: 'image/png' }) }) : erro(new Error('Não deu para fazer a foto neste aparelho.')), 'image/png'))));
+    if (vez !== efVez || !$('#efdlg').open) return; // a pessoa já mudou a escolha ou fechou
+    efFotos = prontas.map(x => ({ ...x, url: URL.createObjectURL(x.arq) }));
+    $('#efPrevia').innerHTML = efFotos.map(x => `<img src="${x.url}" alt="${esc(x.nome)}">`).join('');
+    let pode = false; try { pode = !!navigator.canShare && navigator.canShare({ files: efFotos.map(x => x.arq) }); } catch {}
+    $('#efEnviar').hidden = !pode; $('#efEnviar').disabled = $('#efBaixar').disabled = false;
+    $('#efBaixar').classList.toggle('primary', !pode); $('#efBaixar').textContent = efFotos.length > 1 ? 'Baixar as fotos' : 'Baixar a foto';
+  } catch (err) { if (vez === efVez) $('#efPrevia').innerHTML = `<p class="note">${esc(err.message)}</p>`; }
+}
+function efLimpar() { for (const x of efFotos) URL.revokeObjectURL(x.url); efFotos = []; }
+function abrirFoto(oque) {
+  if (!P(focus) && oque === 'arvore') return;
+  // Do mapa aberto, vale o pedaço que está na tela, se é o mesmo mapa que vai para a foto.
+  const b = oque === 'mapa' && mapObj && (mapTab === 'todos' || efLinha()) ? mapObj.getBounds() : null;
+  efDaTela = b ? [[b.getNorth(), b.getWest()], [b.getSouth(), b.getEast()]] : null;
+  document.querySelector(`#efOque input[value="${oque}"]`).checked = true;
+  $('#efVivos').checked = false; $('#efGer').value = isMobile() ? 3 : $('#gens').value;
+  $('#efEnviar').hidden = true;
+  $('#efdlg').showModal(); efDesenhar();
+}
+$('#efArvore').addEventListener('click', () => abrirFoto('arvore'));
+$('#efMapa').addEventListener('click', () => abrirFoto('mapa'));
+$('#efdlg').addEventListener('change', efDesenhar);
+$('#efdlg').addEventListener('close', () => { efVez++; efLimpar(); $('#efPrevia').innerHTML = ''; });
+$('#efEnviar').addEventListener('click', async () => {
+  try { await navigator.share({ files: efFotos.map(x => x.arq) }); toast('Pronto! Foto enviada.'); }
+  catch (err) { if (err.name !== 'AbortError') toast('Não deu para abrir o envio. Toque em Baixar a foto e envie depois.'); }
+});
+$('#efBaixar').addEventListener('click', () => {
+  for (const x of efFotos) { const a = document.createElement('a'); a.href = x.url; a.download = x.arq.name; document.body.appendChild(a); a.click(); a.remove(); }
+  toast(efFotos.length > 1 ? 'Pronto! Fotos baixadas.' : 'Pronto! Foto baixada.');
+});
+
 $('#mapBtn').addEventListener('click', openMapa);
 $('#mapdlg').addEventListener('click', e => {
   const t = e.target.closest('[data-maptab]'); if (t) { mapTab = t.dataset.maptab; if (mapData) drawMapa(); return; }
