@@ -2450,7 +2450,6 @@ async function efDesenhar() {
     let pode = false; try { pode = !!navigator.canShare && navigator.canShare({ files: efFotos.map(x => x.arq) }); } catch {}
     $('#efEnviar').hidden = !pode; $('#efEnviar').disabled = $('#efBaixar').disabled = false;
     $('#efBaixar').classList.toggle('primary', !pode); $('#efBaixar').textContent = efFotos.length > 1 ? 'Baixar as fotos' : 'Baixar a foto';
-    $('#efComo').textContent = pode ? 'Em Enviar, escolha o WhatsApp, o e-mail ou outro aplicativo.' : 'Depois de baixar, envie a foto pelo WhatsApp ou por e-mail, como qualquer outra foto.';
   } catch (err) { if (vez === efVez) $('#efPrevia').innerHTML = `<p class="note">${esc(err.message)}</p>`; }
 }
 function efLimpar() { for (const x of efFotos) URL.revokeObjectURL(x.url); efFotos = []; }
@@ -2461,7 +2460,7 @@ function abrirFoto(oque) {
   efDaTela = b ? [[b.getNorth(), b.getWest()], [b.getSouth(), b.getEast()]] : null;
   document.querySelector(`#efOque input[value="${oque}"]`).checked = true;
   $('#efVivos').checked = false; $('#efGer').value = isMobile() ? 3 : $('#gens').value;
-  $('#efEnviar').hidden = true; $('#efComo').textContent = '';
+  $('#efEnviar').hidden = true;
   $('#efdlg').showModal(); efDesenhar();
 }
 $('#efArvore').addEventListener('click', () => abrirFoto('arvore'));
