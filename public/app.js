@@ -869,7 +869,7 @@ function search(alts, falar) {
   const nome = r.filter(x => x.nota < 20), lugar = r.filter(x => x.nota >= 20);
   // Microfone: o reconhecimento de voz troca nome raro por palavra comum ("Wilsa" vira "valsa").
   // Com poucos nomes achados, junta os nomes do livro que mais parecem com algum palpite (Som.perto).
-  if (alts && nome.length < 3) {
+  if (alts && nome.length < 3 && !nome.some(x => x.nota <= 2.5)) {   // nome que bateu certo: mostra só ele
     const ja = new Set(nome.map(x => x.p.id));
     for (const x of Som.perto(terms, Object.values(people).flatMap(p => apelidos(p).map(nick => ({ ...p, nick }))), 8))
       if (!ja.has(x.p.id) && nome.length < 8) { ja.add(x.p.id); nome.push({ p: x.p, nota: 7 }); }
