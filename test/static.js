@@ -31,6 +31,16 @@ for (const re of [/\$\(['"]#([A-Za-z][\w-]*)['"]\)/g, /getElementById\(['"]([A-Z
 const missing = [...used].filter(id => !allIds.has(id));
 assert.equal(missing.length, 0, `app.js usa estes ids, que não existem em nenhum .html: ${missing.join(', ')}`);
 
+// "Como usar o site": todo botão ou seção que as lições citam em negrito existe na tela com esse nome.
+// Mudou o nome de um botão? Mude a lição junto.
+const indexHtml = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
+const ajuda = (indexHtml.match(/<div id="ajuda">[\s\S]*?<\/dialog>/) || [])[0];
+assert.ok(ajuda, 'as lições estão na janela Como usar o site');
+const tela = [indexHtml.replace(ajuda, ''), appJs, fs.readFileSync(path.join(pub, 'blog-escrever.html'), 'utf8'), fs.readFileSync(path.join(pub, '..', 'src', 'livro.js'), 'utf8')].join('\n').replace("+ ${role === 'father' ? 'Pai' : 'Mãe'}", '+ Pai + Mãe');
+for (const [, t] of ajuda.matchAll(/<b>([^<]+)<\/b>/g)) assert.ok(tela.includes(t), `"Como usar o site" cita "${t}", que não existe mais na tela`);
+const licoes = [...ajuda.matchAll(/data-aj="([^"]+)"/g)].map(m => m[1]);
+assert.equal(new Set(licoes).size, licoes.length, 'cada lição tem um nome só dela');
+
 // Scripts do servidor sem erro de sintaxe, e a publicação automática só roda com os testes verdes.
 const { execFileSync } = require('child_process');
 const scripts = path.join(__dirname, '..', 'scripts');

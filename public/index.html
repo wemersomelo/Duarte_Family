@@ -149,7 +149,411 @@
 <dialog id="howdlg">
   <div class="admin">
     <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Como usar o site <button type="button" class="say" data-say="how" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Fechar</button></div>
-    <div id="how"><p id="howText">Clique em uma pessoa para navegar. Na ficha da pessoa, toque em <b>+ Acrescentar</b> para pôr uma informação, uma lembrança, fotos e documentos, um vídeo ou um parente. Na árvore, use os espaços <b>+ Pai</b> e <b>+ Mãe</b>. As outras partes do site (mapa, fotos, cozinha, blog e a sua conta) ficam no botão <b>Menu</b>, lá em cima. Cada pessoa só altera o que ela mesma adicionou. Quando alguém entra com a sua conta e é identificado na árvore, passa a administrar a própria ficha. As fichas de quem já faleceu também podem ser corrigidas pelos parentes diretos (cônjuge, pais, irmãos, filhos, netos e bisnetos).</p></div>
+    <p id="howText">Clique em uma pessoa para ver a ficha dela. Aqui embaixo está o passo a passo de cada coisa que dá para fazer no site. Toque numa parte e depois no que você quer aprender.</p>
+    <!-- Uma categoria por .asec, uma lição por .feito. data-para: escreve (membro e administrador), admin, principal (só no site principal).
+         Só vai em <b> o nome de botão ou seção que existe na tela: test/static.js confere. -->
+    <div id="ajuda">
+    <details class="asec" data-cat="comecar"><summary>Começar <span class="note ajn"></span></summary>
+      <details class="feito" data-aj="arvore"><summary><span class="fres">Andar pela árvore</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Toque no nome de uma pessoa na árvore. A ficha dela abre logo abaixo.</li>
+          <li>Em <b>Gerações</b>, escolha quantas quer ver: 3, 4 ou 5.</li>
+          <li>Para voltar um passo, toque em <b>← Voltar</b>.</li>
+          <li>Para voltar à sua ficha, toque em <b>Voltar para mim</b>.</li>
+          <li>Para ver os nomes em lista, desça a página e toque em <b>Ver a lista</b>.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="soueu"><summary><span class="fres">Dizer quem é você na árvore</span></summary><div class="fcorpo">
+        <p>Faça isto uma vez só. Depois, a árvore sempre começa por você.</p>
+        <ol class="steps">
+          <li>Procure o seu nome no campo de busca, lá em cima.</li>
+          <li>Abra a sua ficha e toque em <b>Esta pessoa sou eu</b>.</li>
+          <li>Confirme. O administrador recebe um aviso, e você passa a cuidar da sua ficha.</li>
+        </ol>
+        <p class="hint">Tocou na pessoa errada? Na ficha, toque em <b>Mais</b> e depois em <b>Esta pessoa não sou eu</b>. O que você mudou nela volta a ser como era.</p>
+      </div></details>
+      <details class="feito" data-aj="procurar"><summary><span class="fres">Procurar uma pessoa</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Toque no campo de busca, lá em cima.</li>
+          <li>Escreva o nome, o apelido ou a cidade.</li>
+          <li>Se não quiser escrever, toque no desenho do microfone e fale o nome.</li>
+          <li>Toque na pessoa certa para abrir a ficha.</li>
+        </ol>
+        <p class="hint">Não sabe como se escreve? Escreva do jeito que se fala. O site mostra também os nomes parecidos.</p>
+      </div></details>
+      <details class="feito" data-aj="ouvir"><summary><span class="fres">Ouvir o site em voz alta</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Procure o desenho do alto-falante ao lado dos títulos.</li>
+          <li>Toque nele. O celular lê aquela parte em voz alta.</li>
+          <li>Toque de novo para parar.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="tela"><summary><span class="fres">Pôr o site na tela do celular</span></summary><div class="fcorpo">
+        <p>Assim o site abre com um toque, como um aplicativo.</p>
+        <ol class="steps">
+          <li>No Android, pelo Chrome: toque nos três pontinhos do navegador e escolha a opção de adicionar à tela inicial.</li>
+          <li>No iPhone, pelo Safari: toque no botão de compartilhar e escolha a opção de adicionar à Tela de Início.</li>
+          <li>Confirme. O desenho do site aparece junto dos seus aplicativos.</li>
+        </ol>
+        <p class="hint">O nome da opção pode mudar um pouco de um aparelho para outro.</p>
+      </div></details>
+    </details>
+    <details class="asec" data-cat="pessoas"><summary>Pessoas da família <span class="note ajn"></span></summary>
+      <details class="feito" data-aj="nova" data-para="escreve"><summary><span class="fres">Adicionar uma pessoa</span></summary><div class="fcorpo">
+        <p>Antes, procure o nome na busca, para não cadastrar a mesma pessoa duas vezes.</p>
+        <ol class="steps">
+          <li>Toque em <b>+ Adicionar pessoa</b>, lá em cima.</li>
+          <li>Escreva o nome completo.</li>
+          <li>Preencha o que souber: datas, lugares, pai e mãe. O que não souber, deixe em branco.</li>
+          <li>Toque em <b>Salvar</b>.</li>
+        </ol>
+        <p class="hint">Criança ou adolescente só com a autorização dos pais ou responsáveis.</p>
+      </div></details>
+      <details class="feito" data-aj="paimae" data-para="escreve"><summary><span class="fres">Adicionar o pai ou a mãe</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra a pessoa na árvore.</li>
+          <li>No lugar vazio, toque em <b>+ Pai</b> ou em <b>+ Mãe</b>.</li>
+          <li>Escreva o nome e toque em <b>Salvar</b>. A ligação já sai pronta.</li>
+        </ol>
+        <p class="hint">O pai ou a mãe já está na árvore? Abra a ficha do filho, toque em <b>Editar</b> e escolha o nome na lista.</p>
+      </div></details>
+      <details class="feito" data-aj="parentes" data-para="escreve"><summary><span class="fres">Adicionar irmão, filho ou cônjuge</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra a ficha da pessoa.</li>
+          <li>Toque em <b>+ Acrescentar</b>.</li>
+          <li>Em <b>Parentes</b>, escolha <b>Irmão ou irmã</b>, <b>Filho ou filha</b> ou <b>Cônjuge</b>.</li>
+          <li>Confira o pai e a mãe que aparecem, escreva o nome e toque em <b>Salvar</b>.</li>
+        </ol>
+        <p class="hint"><b>Irmão ou irmã</b> só aparece quando o pai ou a mãe já está na árvore. Para meio-irmão, troque o pai ou a mãe antes de salvar.</p>
+      </div></details>
+      <details class="feito" data-aj="corrigir"><summary><span class="fres">Corrigir os dados de uma ficha</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra a ficha e toque em <b>Editar</b>. Na sua ficha, o botão se chama <b>Editar meus dados</b>.</li>
+          <li>Mude o que precisa.</li>
+          <li>Toque em <b>Salvar</b>. Nada muda antes disso.</li>
+        </ol>
+        <p class="hint">Se o botão não aparece, a ficha é de outra pessoa cuidar. Se ela já faleceu, toque em <b>Corrigir dados</b> para saber com quem falar.</p>
+      </div></details>
+      <details class="feito" data-aj="quemmuda"><summary><span class="fres">Saber quem pode mudar cada ficha</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>O administrador pode mudar todas.</li>
+          <li>Cada pessoa cuida da própria ficha, depois de tocar em <b>Esta pessoa sou eu</b>.</li>
+          <li>Quem cadastrou uma pessoa pode mudar a ficha até ela assumir.</li>
+          <li>Se a pessoa já faleceu, os parentes diretos que têm conta e já se identificaram na árvore também podem: cônjuge, pais, irmãos, filhos, netos e bisnetos.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="versao" data-para="escreve"><summary><span class="fres">Guardar outra versão da história</span></summary><div class="fcorpo">
+        <p>Quando um parente conta diferente do que está na ficha, guarde as duas versões. Nada é apagado.</p>
+        <ol class="steps">
+          <li>Na ficha, toque em <b>+ Acrescentar</b> e em <b>Outra versão</b>.</li>
+          <li>Escolha o que é diferente, por exemplo <b>Local de nascimento</b>.</li>
+          <li>Escreva a outra versão e quem contou.</li>
+          <li>Toque em <b>Salvar</b>.</li>
+        </ol>
+      </div></details>
+    </details>
+    <details class="asec" data-cat="historias"><summary>Histórias, fotos e documentos <span class="note ajn"></span></summary>
+      <details class="feito" data-aj="lembranca"><summary><span class="fres">Escrever uma lembrança</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra a ficha da pessoa.</li>
+          <li>Toque em <b>+ Acrescentar</b> e depois em <b>Lembrança</b>.</li>
+          <li>Conte a história do seu jeito.</li>
+          <li>Toque em <b>Salvar</b>. Ela fica com o seu nome.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="informacao" data-para="escreve"><summary><span class="fres">Acrescentar uma informação</span></summary><div class="fcorpo">
+        <p>Serve para uma data, um lugar ou uma correção.</p>
+        <ol class="steps">
+          <li>Abra a ficha da pessoa.</li>
+          <li>Toque em <b>+ Acrescentar</b> e depois em <b>Informação</b>.</li>
+          <li>Escreva o que você sabe e de onde veio.</li>
+          <li>Toque em <b>Salvar</b>.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="falando" data-para="escreve"><summary><span class="fres">Contar falando, sem escrever</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra a ficha da pessoa e toque em <b>Contar falando</b>.</li>
+          <li>Toque em <b>Gravar</b>. Se o celular perguntar, deixe usar o microfone.</li>
+          <li>Fale o que você lembra, por até 20 minutos. Depois toque em <b>Parar</b>.</li>
+          <li>Ouça, se quiser, e toque em <b>Enviar</b>.</li>
+        </ol>
+        <p class="hint">A gravação vai só para o administrador, que ouve e passa para a árvore.</p>
+      </div></details>
+      <details class="feito" data-aj="perfil"><summary><span class="fres">Pôr a foto de perfil</span></summary><div class="fcorpo">
+        <p>Dá para fazer isto nas fichas que você pode mudar.</p>
+        <ol class="steps">
+          <li>Na ficha, toque no sinal de mais em cima da bolinha da foto.</li>
+          <li>Escolha a foto no aparelho.</li>
+          <li>Arraste a foto para pôr o rosto no meio.</li>
+          <li>Escolha quem pode ver a foto.</li>
+          <li>Toque em <b>Usar esta parte</b>.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="fotos"><summary><span class="fres">Enviar fotos</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Na ficha, toque em <b>+ Acrescentar</b> e em <b>Fotos e documentos</b>.</li>
+          <li>Escolha as fotos, até 10 de cada vez.</li>
+          <li>Desmarque <b>É documento</b>, para a família poder ver.</li>
+          <li>Toque em <b>Enviar</b>.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="documentos"><summary><span class="fres">Enviar um documento</span></summary><div class="fcorpo">
+        <p>Certidão, identidade, carteira de trabalho ou registro.</p>
+        <ol class="steps">
+          <li>Na ficha, toque em <b>+ Acrescentar</b> e em <b>Fotos e documentos</b>.</li>
+          <li>Escolha a foto do documento ou o PDF.</li>
+          <li>Escreva o que é, por exemplo certidão de casamento.</li>
+          <li>Deixe marcado <b>É documento</b> e toque em <b>Enviar</b>.</li>
+        </ol>
+        <p class="hint">Só o administrador vê a imagem do documento.</p>
+      </div></details>
+      <details class="feito" data-aj="video"><summary><span class="fres">Guardar um vídeo ou link</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Copie o endereço do vídeo ou da página.</li>
+          <li>Na ficha, toque em <b>+ Acrescentar</b> e em <b>Vídeo ou link</b>.</li>
+          <li>Cole o endereço, escreva um título e toque em <b>Salvar</b>.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="semnome"><summary><span class="fres">Descobrir quem está numa foto</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra o <b>Menu</b> e toque em <b>Quem é esse na foto?</b></li>
+          <li>Se você reconhece alguém, escolha o nome ou escreva quem é. Depois toque em <b>Responder</b>.</li>
+          <li>Para mostrar uma foto sua, toque em <b>Pôr uma foto sem nome</b>.</li>
+        </ol>
+        <p class="hint">O administrador põe a foto na ficha certa.</p>
+      </div></details>
+      <details class="feito" data-aj="cozinha"><summary><span class="fres">Guardar receitas, ditados e músicas</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra o <b>Menu</b> e toque em <b>Cozinha e ditados</b>.</li>
+          <li>Toque em <b>+ Acrescentar</b>.</li>
+          <li>Escolha o que é e quem ensinou.</li>
+          <li>Escreva a receita, o ditado ou a letra e toque em <b>Salvar</b>.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="pergunta"><summary><span class="fres">Responder a Pergunta da semana</span></summary><div class="fcorpo">
+        <p>Ela aparece para quem já disse qual é a sua ficha, quando falta alguma coisa sobre um antepassado.</p>
+        <ol class="steps">
+          <li>Toque em <b>Pergunta da semana</b> para abrir.</li>
+          <li>Se você sabe, toque em <b>Eu sei, vou contar</b>. Quando a pergunta é de lembrança, o botão é <b>Eu lembro, vou contar</b>.</li>
+          <li>Escreva a resposta e envie.</li>
+          <li>Se não sabe, toque em <b>Não sei, fechar</b>. Ela some até vir outra pergunta.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="conversa" data-para="escreve"><summary><span class="fres">Colocar uma conversa inteira na árvore</span></summary><div class="fcorpo">
+        <p>Uma inteligência artificial, como Claude, ChatGPT ou Gemini, organiza a conversa para você.</p>
+        <ol class="steps">
+          <li>Abra o <b>Menu</b> e toque em <b>Enviar conversa</b>.</li>
+          <li>Toque em <b>Copiar prompt</b>. É o texto que explica à inteligência artificial o que fazer.</li>
+          <li>Cole esse texto na sua inteligência artificial e mande junto a conversa.</li>
+          <li>Baixe o arquivo que ela devolver.</li>
+          <li>Volte ao site e toque em <b>Enviar o arquivo da IA</b>.</li>
+        </ol>
+        <p class="hint">O administrador confere antes de entrar na árvore. Se achar difícil, use <b>Contar falando</b>.</p>
+      </div></details>
+      <details class="feito" data-aj="mapa"><summary><span class="fres">Ver o mapa da família</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra o <b>Menu</b> e toque em <b>Mapa dos lugares</b>.</li>
+          <li>Em <b>Linhas da família</b>, siga o caminho do lado do pai ou do lado da mãe.</li>
+          <li>Em <b>Todos os lugares</b>, toque numa bolinha para ver quem nasceu, casou ou faleceu ali.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="enviarfoto"><summary><span class="fres">Enviar a árvore ou o mapa como foto</span></summary><div class="fcorpo">
+        <p>Serve para mandar no WhatsApp ou por e-mail, até para quem não entra no site.</p>
+        <ol class="steps">
+          <li>Na árvore ou no mapa, toque no símbolo das três bolinhas ligadas, no canto direito.</li>
+          <li>Escolha <b>A árvore</b>, <b>O mapa</b> ou <b>Os dois</b>.</li>
+          <li>Confira a foto que aparece.</li>
+          <li>Toque em <b>Enviar</b> e escolha para quem mandar. No computador, toque em <b>Baixar a foto</b> e envie depois.</li>
+        </ol>
+        <p class="hint">De quem está vivo aparece só o primeiro nome. Para mostrar mais, marque a caixa, com a licença da pessoa.</p>
+      </div></details>
+    </details>
+    <details class="asec" data-cat="conta"><summary>Sua conta e quem vê o quê <span class="note ajn"></span></summary>
+      <details class="feito" data-aj="avisos"><summary><span class="fres">Ver o que mudou na família</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra o <b>Menu</b>. O número no botão mostra quantas novidades há.</li>
+          <li>Toque em <b>Avisos</b>.</li>
+          <li>Se quiser receber por e-mail, marque a opção que aparece ali. Vai no máximo um e-mail por dia.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="ocultar"><summary><span class="fres">Escolher quem vê os seus dados</span></summary><div class="fcorpo">
+        <p>Primeiro, diga quem é você na árvore.</p>
+        <ol class="steps">
+          <li>Abra a sua ficha.</li>
+          <li>Toque nos três pontinhos ao lado do seu nome.</li>
+          <li>Toque em <b>ocultar meus dados</b>. Os outros membros passam a ver só o seu nome e as ligações de família.</li>
+          <li>Ali também se escolhe quem vê a sua foto.</li>
+        </ol>
+        <p class="hint">Para voltar atrás, toque em <b>mostrar de novo</b>.</p>
+      </div></details>
+      <details class="feito" data-aj="senha"><summary><span class="fres">Trocar a senha</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra o <b>Menu</b> e toque em <b>Minha conta</b>.</li>
+          <li>Escreva a senha atual e a nova, com pelo menos 8 letras ou números.</li>
+          <li>Toque em <b>Salvar</b>.</li>
+        </ol>
+        <p class="hint">Esqueceu a senha? Na tela de entrar, toque em <b>Esqueci a senha</b>.</p>
+      </div></details>
+      <details class="feito" data-aj="tema"><summary><span class="fres">Mudar as cores do site</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra o <b>Menu</b> e toque em <b>Tema</b>.</li>
+          <li>Cada toque troca: automático, claro, escuro ou verde. Pare no que for melhor para os seus olhos.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="denunciar"><summary><span class="fres">Avisar que algo está errado</span></summary><div class="fcorpo">
+        <p>Use quando algo é falso, ofensivo ou expõe alguém.</p>
+        <ol class="steps">
+          <li>Abra a ficha e toque em <b>Mais</b>.</li>
+          <li>Toque em <b>Denunciar algo falso ou ofensivo</b>.</li>
+          <li>Conte o que está errado e toque em <b>Enviar</b>.</li>
+        </ol>
+        <p class="hint">Só os administradores leem.</p>
+      </div></details>
+      <details class="feito" data-aj="dados"><summary><span class="fres">Baixar os seus dados ou apagar a conta</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Abra o <b>Menu</b> e toque em <b>Minha conta</b>.</li>
+          <li>Toque em <b>Meus dados e minha conta</b>.</li>
+          <li>Para ter uma cópia, toque em <b>Baixar meus dados</b>.</li>
+          <li>Para sair de vez, escreva a sua senha e toque em <b>Apagar minha conta</b>.</li>
+        </ol>
+        <p class="hint">O que você acrescentou à árvore continua, com o aviso de conta removida.</p>
+      </div></details>
+    </details>
+    <details class="asec" data-cat="admin" data-para="admin"><summary>Para o administrador <span class="note ajn"></span></summary>
+      <details class="feito" data-aj="convidar"><summary><span class="fres">Convidar um parente</span></summary><div class="fcorpo">
+        <p>Tudo desta parte fica no <b>Menu</b>, em <b>Administrar</b>.</p>
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Convidar parente</b>.</li>
+          <li>Escolha quem é na árvore e escreva para quem é o convite.</li>
+          <li>Escolha o que a pessoa pode fazer: <b>Pode adicionar</b>, <b>Ver e deixar lembranças</b> ou <b>Administrador</b>.</li>
+          <li>Toque em <b>Criar convite</b> e em <b>Copiar link</b>.</li>
+          <li>Mande o link por WhatsApp ou e-mail. Ele vale 30 dias e serve para uma pessoa só.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="linkfamilia"><summary><span class="fres">Mandar o link da família</span></summary><div class="fcorpo">
+        <p>Quem abre este link vê a árvore sem criar conta. Dos vivos, aparecem só o nome e as ligações.</p>
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Link da família</b>.</li>
+          <li>Se ainda não houver link, toque em <b>Criar link da família</b>.</li>
+          <li>Toque em <b>Copiar link</b> e mande no grupo da família.</li>
+        </ol>
+        <p class="hint">Se o link se espalhar demais, toque em <b>Trocar link</b>. O antigo para de funcionar na hora.</p>
+      </div></details>
+      <details class="feito" data-aj="pedidos"><summary><span class="fres">Aprovar quem pediu para entrar</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Pedidos para participar</b>.</li>
+          <li>Leia quem é e escolha a pessoa na árvore.</li>
+          <li>Escolha o que ela pode fazer e toque em <b>Aprovar</b>. Se não conhece, toque em <b>recusar</b>.</li>
+          <li>Se precisar, toque em <b>copiar convite</b> e mande você mesmo.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="contas"><summary><span class="fres">Ajudar quem esqueceu a senha ou bloquear uma conta</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Pessoas com acesso</b>.</li>
+          <li>Para senha esquecida, toque em <b>link de nova senha</b>, copie e mande só para a própria pessoa. Vale 3 dias.</li>
+          <li>Para tirar o acesso, toque em <b>bloquear</b>. Dá para desbloquear depois.</li>
+        </ol>
+        <p class="hint"><b>eliminar conta</b> apaga a conta de vez. O que a pessoa acrescentou continua na árvore.</p>
+      </div></details>
+      <details class="feito" data-aj="gravacoes"><summary><span class="fres">Passar uma gravação para a árvore</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Relatos de entrevista</b> e desça até <b>Conversas gravadas</b>.</li>
+          <li>Ouça a gravação.</li>
+          <li>Acrescente na ficha certa o que a pessoa contou.</li>
+          <li>Para a família ouvir também, escolha a pessoa e toque em <b>Guardar na ficha</b>.</li>
+          <li>No fim, toque em <b>já passei para a árvore</b>.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="relatos"><summary><span class="fres">Conferir uma conversa enviada</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Relatos de entrevista</b>.</li>
+          <li>Toque na conversa para ver a prévia.</li>
+          <li>Se houver alertas, responda cada um. O site pergunta quem é quem e qual dado fica.</li>
+          <li>Toque em <b>Aplicar</b>. Só aí os dados entram na árvore.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="repetidas"><summary><span class="fres">Juntar fichas repetidas</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Possíveis duplicados na árvore</b> e toque em <b>Procurar duplicados</b>.</li>
+          <li>Abra as duas fichas e compare os pais, as datas e os lugares.</li>
+          <li>Se for a mesma pessoa, escolha em qual ficha juntar. Se não for, toque em <b>São pessoas diferentes</b>.</li>
+        </ol>
+        <p class="hint">Também dá para começar pela ficha: toque em <b>Mais</b> e em <b>Esta pessoa está duplicada?</b></p>
+      </div></details>
+      <details class="feito" data-aj="sugestoes"><summary><span class="fres">Usar as ligações que o site sugere</span></summary><div class="fcorpo">
+        <p>O site lê as anotações, como irmã do Aristeu, e sugere quem é parente de quem.</p>
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Ligações sugeridas pelas notas</b>.</li>
+          <li>Se estiver certo, toque em <b>Ligar</b>. Se não, toque em <b>Não é isso</b>.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="pesquisa"><summary><span class="fres">Pesquisar antepassados</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Pesquisa genealógica</b>. Ali estão as pessoas sem pai ou sem mãe.</li>
+          <li>Toque numa pessoa. O site mostra onde procurar.</li>
+          <li>Toque em <b>Abrir</b> para ir ao site da pesquisa.</li>
+          <li>Volte, escreva o que achou e toque em <b>Salvar nota</b>.</li>
+        </ol>
+        <p class="hint">O que você descobrir ainda precisa ser posto na ficha da pessoa.</p>
+      </div></details>
+      <details class="feito" data-aj="livros"><summary><span class="fres">Ligar com o livro de outra família</span></summary><div class="fcorpo">
+        <p>Os livros continuam separados. Cada família escolhe o que mostra.</p>
+        <ol class="steps">
+          <li>Abra a ficha da pessoa que está nas duas famílias.</li>
+          <li>Toque em <b>Mais</b> e em <b>Esta pessoa está em outro livro?</b></li>
+          <li>Escreva o código do outro livro e o nome dela lá. Toque em <b>Enviar pedido</b>.</li>
+          <li>O administrador do outro livro recebe o pedido e decide.</li>
+          <li>Para mudar depois, abra <b>Ligações entre livros</b> em Administrar e toque em <b>Escolher o que passa</b>.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="pedidolivro" data-para="principal"><summary><span class="fres">Criar o livro de outra família</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Famílias pedindo um livro</b>.</li>
+          <li>Leia o pedido e toque em <b>Aprovar e criar o livro</b>.</li>
+          <li>O site cria o livro com um código e manda o endereço para a pessoa.</li>
+          <li>Se o site avisar que o e-mail não está configurado, toque em <b>Copiar link de instalação</b> e mande você mesmo.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="denuncias"><summary><span class="fres">Resolver uma denúncia</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Denúncias</b>.</li>
+          <li>Abra a ficha e corrija, oculte ou remova o que for preciso.</li>
+          <li>Volte e marque como resolvida.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="blog" data-para="principal"><summary><span class="fres">Publicar um texto no blog</span></summary><div class="fcorpo">
+        <p>O blog é aberto para todo mundo. A árvore continua fechada.</p>
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Blog</b> e toque em <b>Escrever no blog</b>.</li>
+          <li>Escreva o título e o texto e ponha as fotos.</li>
+          <li>Confira a prévia.</li>
+          <li>Toque em <b>Publicar</b> quando estiver pronto.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="imprimir"><summary><span class="fres">Imprimir o livro da família</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Livro para imprimir</b> e toque em <b>Abrir o livro</b>.</li>
+          <li>Confira as páginas.</li>
+          <li>Toque em <b>Imprimir</b> e escolha <b>Salvar como PDF</b>.</li>
+          <li>Leve o arquivo PDF a uma gráfica.</li>
+        </ol>
+      </div></details>
+      <details class="feito" data-aj="copia"><summary><span class="fres">Guardar uma cópia de segurança</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Cópias de segurança e importar</b>.</li>
+          <li>Toque em <b>Baixar dados (JSON)</b>.</li>
+          <li>Guarde o arquivo num lugar seguro, fora do celular.</li>
+        </ol>
+        <p class="hint">Este arquivo guarda os dados. As fotos não vão nele.</p>
+      </div></details>
+      <details class="feito" data-aj="historico"><summary><span class="fres">Ver quem mudou o quê</span></summary><div class="fcorpo">
+        <ol class="steps">
+          <li>Em Administrar, abra <b>Histórico</b>.</li>
+          <li>Toque em <b>Ver últimas 300 ações</b>.</li>
+        </ol>
+      </div></details>
+    </details>
+    </div>
   </div>
 </dialog>
 

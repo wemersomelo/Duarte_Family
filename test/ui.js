@@ -366,7 +366,38 @@ async function setupData() {
     assert.ok(ct >= 4.5, `"Como usar o site" legível no tema ${t}: contraste ${ct.toFixed(2)}`);
   }
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  // Em categorias, com uma lição para cada coisa (pedido do Leo, 24/12/2026). Chega fechada; o administrador vê tudo.
+  assert.deepEqual(await page.locator('#ajuda .asec').evaluateAll(l => l.filter(d => d.offsetParent).map(d => d.querySelector('summary').firstChild.textContent.trim())), ['Começar', 'Pessoas da família', 'Histórias, fotos e documentos', 'Sua conta e quem vê o quê', 'Para o administrador']);
+  assert.equal(await page.locator('#ajuda details[open]').count(), 0, 'chega tudo fechado');
+  if (process.env.FOTOS) await page.screenshot({ path: process.env.FOTOS + '/ajuda-pc.png' });
+  await page.locator('#ajuda [data-cat="historias"] > summary').click();
+  await page.locator('#ajuda [data-aj="falando"] > summary').click();
+  assert.ok(await page.locator('#ajuda [data-aj="falando"] li').first().isVisible(), 'a lição abre');
+  await page.evaluate(() => { window.__said = []; });
+  await page.locator('#ajuda [data-aj="falando"] .say').click();
+  await page.waitForFunction(() => /Contar falando, sem escrever.*Passo 1: Abra a ficha.*Passo 2: Toque em Gravar/.test(window.__said.join(' ')));
+  if (process.env.FOTOS) await page.screenshot({ path: process.env.FOTOS + '/licao-pc.png' });
+  await page.setViewportSize({ width: 360, height: 740 });
+  assert.ok(await page.evaluate(() => { const d = document.querySelector('#howdlg'); return d.scrollWidth <= d.clientWidth; }), 'as lições cabem no celular');
+  await page.evaluate(() => { document.querySelectorAll('#ajuda details').forEach(d => { d.open = true; }); });
+  assert.ok(await page.evaluate(() => { const d = document.querySelector('#howdlg'); return d.scrollWidth <= d.clientWidth; }), 'todas abertas, também cabem no celular');
   await page.locator('#howdlg .closeDlg').click();
+  // Cada conta vê só o que pode fazer: quem é leitor não vê como adicionar pessoas, nem a parte do administrador.
+  const visiveis = async papel => {
+    const pg = await context.newPage();
+    const trocar = async (rota, muda) => { const r = await rota.fetch(), j = await r.json(); muda(j); await rota.fulfill({ response: r, json: j }); };
+    await pg.route('**/api/status', r => trocar(r, j => { j.user.role = papel; }));
+    await pg.route('**/api/tree', r => trocar(r, j => { j.me.role = papel; }));
+    await pg.goto(base + '/'); await pg.waitForSelector('#fig button[data-id]'); await doMenu(pg, '#howBtn');
+    const v = await pg.evaluate(() => [...document.querySelectorAll('#ajuda [data-aj]')].filter(d => !d.closest('[hidden]')).map(d => d.dataset.aj));
+    await pg.close(); return v;
+  };
+  const [leitor, membro, adm] = [await visiveis('viewer'), await visiveis('member'), await visiveis('admin')];
+  assert.ok(leitor.includes('lembranca') && !leitor.includes('nova') && !leitor.includes('convidar'), 'leitor');
+  assert.ok(membro.includes('nova') && !membro.includes('convidar'), 'membro');
+  assert.ok(adm.includes('convidar') && adm.includes('blog'), 'administrador');
+  if (process.env.FOTOS) { await page.setViewportSize({ width: 390, height: 780 }); await doMenu(page, '#howBtn'); await page.screenshot({ path: process.env.FOTOS + '/ajuda-cel.png' }); await page.locator('#ajuda [data-cat="pessoas"] > summary').click(); await page.locator('#ajuda [data-aj="paimae"] > summary').click(); await page.screenshot({ path: process.env.FOTOS + '/licao-cel.png' }); await page.locator('#howdlg .closeDlg').click(); }
+  await page.setViewportSize({ width: 1280, height: vp.height });
   // No celular, a pergunta da semana fica depois da árvore; no computador, no topo.
   await page.waitForFunction(() => !!document.querySelector('#perguntaTopo #pergunta'), null, { timeout: 3000 }).catch(() => assert.fail('no computador, pergunta no topo'));
   await page.setViewportSize({ width: 390, height: vp.height });
