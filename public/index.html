@@ -82,7 +82,7 @@
           <p class="mtit">Sua conta <span id="whoami" class="who"></span></p>
           <button type="button" id="notifBtn" hidden>Avisos</button>
           <button type="button" id="adminBtn" hidden>Administrar</button>
-          <button type="button" id="pwBtn">Senha</button>
+          <button type="button" id="pwBtn">Minha conta</button>
           <button type="button" id="themeBtn" data-themebtn>Tema</button>
           <button type="button" id="logoutBtn">Sair</button>
         </div>
@@ -383,7 +383,8 @@
 </dialog>
 <dialog id="pdlg">
   <form id="pform">
-    <h2>Trocar senha</h2>
+    <h2>Minha conta</h2>
+    <h3>Trocar senha</h3>
     <label class="f">Senha atual<input name="current" type="password" required autocomplete="current-password"></label>
     <label class="f">Nova senha (mínimo 8 caracteres)<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
     <div class="err" id="pErr"></div>
@@ -625,36 +626,8 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
 <dialog id="adlg" class="wide">
   <div class="admin">
     <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Administrar</h2><button type="button" class="closeDlg">Fechar</button></div>
-    <p class="note">Toque numa seção para abrir; toque de novo para fechar.</p>
-    <details class="asec" data-sec="blog"><summary>Blog</summary>
-    <p class="note">Textos com dicas para montar a árvore e pesquisar os antepassados. O blog é aberto para todo mundo e pode aparecer no Google; a árvore continua fechada. Escreva, guarde como rascunho e publique quando estiver pronto.</p>
-    <p class="actions"><a class="btn primary" href="/blog/escrever">Escrever no blog</a> <a class="btn" href="/blog" target="_blank" rel="noopener">Ver o blog</a></p>
-    </details>
-    <details class="asec" data-sec="convites"><summary>Convidar parente</summary>
-    <form id="iform" class="inline">
-      <select name="personId" aria-label="Quem é na árvore" autocomplete="off"></select>
-      <input name="label" placeholder="Para quem (ex.: tia Maria)" maxlength="100" autocomplete="off">
-      <select name="role" autocomplete="off"><option value="member">Pode adicionar</option><option value="viewer">Ver e deixar lembranças</option><option value="admin">Administrador</option></select>
-      <button class="primary" type="submit">Criar convite</button>
-    </form>
-    <div id="newInvite" class="newinv" hidden></div>
-    <div id="invites"></div>
-    </details>
-    <details class="asec" data-sec="copias"><summary>Cópias de segurança e importar</summary>
-    <p class="note">Baixe uma cópia de vez em quando e guarde num lugar seguro. O arquivo GEDCOM abre em qualquer programa de genealogia.</p>
-    <div class="actions"><a class="btn" href="{{BASE}}/api/export.json">Baixar dados (JSON)</a><a class="btn" href="{{BASE}}/api/export.ged">Baixar GEDCOM</a></div>
-    <p class="note">Para colocar uma conversa de família na árvore com a ajuda de uma IA, use o botão <b>Enviar conversa</b>, no topo da página: lá estão o passo a passo e o prompt.</p>
-    <h4>Importar</h4>
-    <p class="note">Importa um arquivo JSON exportado desta árvore ou da versão anterior. Pessoas com o mesmo código são atualizadas.</p>
-    <p class="note"><b>Lote de um relatório de entrevista:</b> cole a tabela "Lote para a árvore" (Ação | Pessoa | Campo | Valor | Fonte | Confiança) ou escolha o arquivo .csv. Primeiro aparece uma prévia; nada muda até você tocar em Aplicar. Nada é apagado: quando um dado muda, o anterior fica guardado em nota.</p>
-    <form id="loteform">
-      <textarea name="text" rows="6" placeholder="| Ação | Pessoa | Campo | Valor | Fonte | Confiança |" autocomplete="off"></textarea>
-      <div class="actions"><input name="file" type="file" accept=".csv,.md,.txt,text/csv,text/plain"><button type="submit" class="primary">Ver prévia</button></div>
-    </form>
-    <div id="lotePrev"></div>
-    <p class="note" style="margin-top:16px"><b>Cópia completa (.json)</b> exportada deste site:</p>
-    <form id="impform" class="inline"><input name="file" type="file" accept="application/json,.json" required><button type="submit">Importar</button></form>
-    </details>
+    <p class="note">As seções estão em quatro grupos. Toque numa seção para abrir; toque de novo para fechar.</p>
+    <h3 class="agrupo" id="ag-precisa">Precisa de você</h3>
     <details class="asec" data-sec="denuncias"><summary>Denúncias <span id="repCount" class="note"></span></summary>
     <p class="note">Conteúdo que alguém da família apontou como falso, ofensivo ou exposto sem autorização. Abra a ficha, corrija, oculte ou remova o que for preciso e depois marque como resolvida.</p>
     <div id="repList"></div>
@@ -663,11 +636,6 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
     <p class="note">Pedidos feitos na página pública <a href="/comecar" target="_blank">/comecar</a>. Para atender, toque em <b>Aprovar e criar o livro</b>: o site cria o livro com um código curto (ex.: <code>K7P2Q</code>) e manda para a pessoa o endereço e a chave de instalação por e-mail. Cada livro é separado: outros dados, outras contas.</p>
     <div id="bookList"></div>
     <div id="codeBooks"></div>
-    </details>
-    <details class="asec" data-sec="historico"><summary>Histórico</summary>
-    <p class="note">Quem adicionou, mudou ou removeu o quê. Itens removidos ficam guardados no histórico, e fotos removidas vão para a pasta data/uploads/lixeira no servidor.</p>
-    <button type="button" id="showActivity">Ver últimas 300 ações</button>
-    <div id="activity" class="scroll"></div>
     </details>
     <details class="asec" data-sec="ligacoes"><summary>Ligações entre livros <span id="xlCount" class="note"></span></summary>
     <p class="note">Quando alguém acha que uma pessoa da árvore dele é a mesma pessoa de outro livro, o pedido aparece aqui. Escolha quem ela é, na sua árvore, para confirmar, ou recuse se não for a mesma pessoa.</p>
@@ -678,34 +646,41 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
     <p class="note">O site lê as notas das fichas ("Irmã do Aristeu", "casada com tio Joaquim", "filho da Joana") e sugere a ligação. Nada muda até você tocar em Ligar.</p>
     <div id="sugList"></div>
     </details>
+    <details class="asec" data-sec="pedidos"><summary>Pedidos para participar <span id="reqCount" class="note"></span></summary>
+    <div id="requests"></div>
+    </details>
+    <details class="asec" data-sec="duplicados"><summary>Possíveis duplicados na árvore</summary>
+      <p class="note">Procura pessoas com nomes parecidos em toda a árvore. Nada é juntado: você decide caso a caso.</p>
+      <button type="button" id="dupBtn">Procurar duplicados</button><div id="dupList"></div>
+    </details>
+    <h3 class="agrupo" id="ag-pessoas">Pessoas e acesso</h3>
+    <details class="asec" data-sec="convites"><summary>Convidar parente</summary>
+    <form id="iform" class="inline">
+      <select name="personId" aria-label="Quem é na árvore" autocomplete="off"></select>
+      <input name="label" placeholder="Para quem (ex.: tia Maria)" maxlength="100" autocomplete="off">
+      <select name="role" autocomplete="off"><option value="member">Pode adicionar</option><option value="viewer">Ver e deixar lembranças</option><option value="admin">Administrador</option></select>
+      <button class="primary" type="submit">Criar convite</button>
+    </form>
+    <div id="newInvite" class="newinv" hidden></div>
+    <div id="invites"></div>
+    </details>
     <details class="asec" data-sec="link"><summary>Link da família (só ver, sem cadastro)</summary>
     <p class="note">Um link único para mandar no grupo da família. Quem abre vê a árvore sem criar conta: dos falecidos aparece tudo; das pessoas vivas, só o nome e as ligações de família. Se o link se espalhar demais, troque: o antigo para de funcionar na hora.</p>
     <div id="famLink"></div>
     </details>
-    <details class="asec" data-sec="livro"><summary>Livro para imprimir</summary>
-    <p class="note">Um livro com todas as fichas, as versões da família, as histórias, as lembranças, a cozinha e os ditados. Cada conversa gravada guardada numa ficha ganha um QR: quem aponta a câmera do celular ouve a voz de quem contou, sem precisar de conta. Das pessoas vivas aparecem só o nome e as ligações.</p>
-    <p><a class="btn primary" id="livroLink" href="/livro" target="_blank" rel="noopener">Abrir o livro</a></p>
-    <p class="note">Lá, toque em <b>Imprimir</b> e escolha <b>Salvar como PDF</b>. Depois é só levar o PDF a uma gráfica.</p>
-    </details>
     <details class="asec" data-sec="familia"><summary>Nome da família</summary>
     <p class="note">Aparece no topo, na tela de entrada e na aba do navegador, abaixo de "Dequem".</p>
     <form id="famform" class="inline"><input name="name" maxlength="80" required autocomplete="off"><button class="primary" type="submit">Salvar</button></form>
-    </details>
-    <details class="asec" data-sec="pedidos"><summary>Pedidos para participar <span id="reqCount" class="note"></span></summary>
-    <div id="requests"></div>
-    </details>
-    <details class="asec" data-sec="pesquisa"><summary>Pesquisa genealógica <span id="pesqCount" class="note"></span></summary>
-    <p class="note">Gente na árvore sem pai ou sem mãe conhecidos: as pontas abertas da pesquisa. Toque numa pessoa para ver as fontes prontas para procurar (FamilySearch, Hemeroteca Digital, Arquivo Público Mineiro, Matricula Online, Museu da Imigração, Arquivo Distrital de Portugal). O site não busca nada por conta própria, só monta o link certo; você confere no site de verdade e cola aqui o que achou.</p>
-    <div id="pesqList"></div>
     </details>
     <details class="asec" data-sec="usuarios"><summary>Pessoas com acesso</summary>
     <div id="idents"></div>
     <div id="users"></div>
     <p class="note"><b>Na árvore:</b> quando a conta está ligada à ficha da pessoa (pelo convite ou confirmada aqui), ela passa a administrar a própria ficha, e quem a cadastrou não pode mais alterá-la nem excluí-la. Quem toca em "Esta pessoa sou eu" já passa a administrar a ficha, e você recebe um e-mail. Se ela depois tocar em "não sou eu", tudo o que ela mudou na ficha é desfeito sozinho. <b>Bloquear</b> tira o acesso, mas a conta continua e pode ser desbloqueada. <b>Eliminar conta</b> apaga a conta de vez; tudo o que a pessoa acrescentou (fichas, notas, fotos, lembranças) continua na árvore, com o nome dela e "(conta removida)". O e-mail fica livre para um novo convite.</p>
     </details>
-    <details class="asec" data-sec="duplicados"><summary>Possíveis duplicados na árvore</summary>
-      <p class="note">Procura pessoas com nomes parecidos em toda a árvore. Nada é juntado: você decide caso a caso.</p>
-      <button type="button" id="dupBtn">Procurar duplicados</button><div id="dupList"></div>
+    <h3 class="agrupo" id="ag-historias">Histórias e pesquisa</h3>
+    <details class="asec" data-sec="pesquisa"><summary>Pesquisa genealógica <span id="pesqCount" class="note"></span></summary>
+    <p class="note">Gente na árvore sem pai ou sem mãe conhecidos: as pontas abertas da pesquisa. Toque numa pessoa para ver as fontes prontas para procurar (FamilySearch, Hemeroteca Digital, Arquivo Público Mineiro, Matricula Online, Museu da Imigração, Arquivo Distrital de Portugal). O site não busca nada por conta própria, só monta o link certo; você confere no site de verdade e cola aqui o que achou.</p>
+    <div id="pesqList"></div>
     </details>
     <details class="asec" data-sec="relatos"><summary>Relatos de entrevista <span id="relCount" class="note"></span></summary>
     <div id="inbox"></div>
@@ -722,6 +697,36 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
     <details class="asec" data-sec="importados"><summary>Relatos já importados e pendências</summary>
       <div id="relList"></div>
       <h4>Pendências</h4><div id="pendList"></div>
+    </details>
+    <h3 class="agrupo" id="ag-guardar">Guardar e publicar</h3>
+    <details class="asec" data-sec="blog"><summary>Blog</summary>
+    <p class="note">Textos com dicas para montar a árvore e pesquisar os antepassados. O blog é aberto para todo mundo e pode aparecer no Google; a árvore continua fechada. Escreva, guarde como rascunho e publique quando estiver pronto.</p>
+    <p class="actions"><a class="btn primary" href="/blog/escrever">Escrever no blog</a> <a class="btn" href="/blog" target="_blank" rel="noopener">Ver o blog</a></p>
+    </details>
+    <details class="asec" data-sec="copias"><summary>Cópias de segurança e importar</summary>
+    <p class="note">Baixe uma cópia de vez em quando e guarde num lugar seguro. O arquivo GEDCOM abre em qualquer programa de genealogia.</p>
+    <div class="actions"><a class="btn" href="{{BASE}}/api/export.json">Baixar dados (JSON)</a><a class="btn" href="{{BASE}}/api/export.ged">Baixar GEDCOM</a></div>
+    <p class="note">Para colocar uma conversa de família na árvore com a ajuda de uma IA, use o botão <b>Enviar conversa</b>, no topo da página: lá estão o passo a passo e o prompt.</p>
+    <h4>Importar</h4>
+    <p class="note">Importa um arquivo JSON exportado desta árvore ou da versão anterior. Pessoas com o mesmo código são atualizadas.</p>
+    <p class="note"><b>Lote de um relatório de entrevista:</b> cole a tabela "Lote para a árvore" (Ação | Pessoa | Campo | Valor | Fonte | Confiança) ou escolha o arquivo .csv. Primeiro aparece uma prévia; nada muda até você tocar em Aplicar. Nada é apagado: quando um dado muda, o anterior fica guardado em nota.</p>
+    <form id="loteform">
+      <textarea name="text" rows="6" placeholder="| Ação | Pessoa | Campo | Valor | Fonte | Confiança |" autocomplete="off"></textarea>
+      <div class="actions"><input name="file" type="file" accept=".csv,.md,.txt,text/csv,text/plain"><button type="submit" class="primary">Ver prévia</button></div>
+    </form>
+    <div id="lotePrev"></div>
+    <p class="note" style="margin-top:16px"><b>Cópia completa (.json)</b> exportada deste site:</p>
+    <form id="impform" class="inline"><input name="file" type="file" accept="application/json,.json" required><button type="submit">Importar</button></form>
+    </details>
+    <details class="asec" data-sec="historico"><summary>Histórico</summary>
+    <p class="note">Quem adicionou, mudou ou removeu o quê. Itens removidos ficam guardados no histórico, e fotos removidas vão para a pasta data/uploads/lixeira no servidor.</p>
+    <button type="button" id="showActivity">Ver últimas 300 ações</button>
+    <div id="activity" class="scroll"></div>
+    </details>
+    <details class="asec" data-sec="livro"><summary>Livro para imprimir</summary>
+    <p class="note">Um livro com todas as fichas, as versões da família, as histórias, as lembranças, a cozinha e os ditados. Cada conversa gravada guardada numa ficha ganha um QR: quem aponta a câmera do celular ouve a voz de quem contou, sem precisar de conta. Das pessoas vivas aparecem só o nome e as ligações.</p>
+    <p><a class="btn primary" id="livroLink" href="/livro" target="_blank" rel="noopener">Abrir o livro</a></p>
+    <p class="note">Lá, toque em <b>Imprimir</b> e escolha <b>Salvar como PDF</b>. Depois é só levar o PDF a uma gráfica.</p>
     </details>
     <div class="err" id="aErr"></div>
   </div>

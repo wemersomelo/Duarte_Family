@@ -645,8 +645,6 @@ function renderRecord() {
   ${pc.length ? `<h4>Cozinha e ditados (${pc.length}) ${sayBtn('sec:cozinha')}</h4><ul class="mlinks">${pc.map(c => `<li><button type="button" class="link" data-coz="${c.id}">${esc(c.title)}</button><small>${esc({ receita: 'receita', ditado: 'ditado', musica: 'música' }[c.kind] || '')}</small></li>`).join('')}</ul>` : ''}
   <h4>Informações da família (${info.length + (sm ? sm.info.length : 0)}) ${sayBtn('sec:info')}</h4>
   ${info.length || sm?.info.length ? noteList(info) + somaLista(sm?.info || []) : '<p class="none">Nenhuma ainda.</p>'}`}
-  ${me && !isGuest() && myPerson() === p.id ? '<p class="note eumesmo">Esta pessoa é você. Para corrigir as suas datas, toque em <b>Editar meus dados</b>. <button type="button" class="link" data-act="notme">não sou eu</button></p>' : ''}
-  ${me && !isGuest() ? `<p class="note">Algo falso, ofensivo ou exposto sem autorização nesta ficha? <button type="button" class="link" data-report="person" data-target="${esc(p.id)}">Denunciar ao administrador</button></p>` : ''}
   ${me && me.role === 'admin' ? `<div class="relmore" id="dupBox" hidden><h4>Esta pessoa está duplicada?</h4><p class="note">Escolha a outra ficha da mesma pessoa. Fica esta ficha; a outra passa para ela os filhos, pais, notas, fotos e relatos e depois é apagada. Dados diferentes ficam em nota.</p><div class="actions"><select id="mergesel" data-mergesel>${Object.values(people).filter(q => q.id !== p.id).sort(byName).map(q => `<option value="${esc(q.id)}">${esc(q.name)}${yr(q) !== '—' ? ' (' + esc(yr(q)) + ')' : ''}</option>`).join('')}</select><button type="button" data-act="merge">Juntar nesta ficha</button></div></div>` : ''}
   ${prel.length ? `<h4>Relatos que citam esta pessoa (${prel.length}) ${sayBtn('sec:relatos')}</h4><ul class="mlinks">${prel.map(r => `<li${r.hidden ? ' class="muted"' : ''}><button type="button" class="link" data-relato="${esc(r.relatoId)}">${esc(r.fonte || r.relatoId)}</button><small>${esc(r.data || '')}${r.hidden ? ' · oculto: só você vê' : ''}${me.role === 'admin' ? ` · <button type="button" class="link" data-relp="${r.hidden ? 'show' : 'hide'}" data-rel="${esc(r.relatoId)}">${r.hidden ? 'mostrar' : 'ocultar'}</button> · <button type="button" class="link" data-relp="remove" data-rel="${esc(r.relatoId)}">apagar</button>` : ''}</small></li>`).join('')}</ul>${me.role === 'admin' ? '<p class="note">Ocultar tira o relato da ficha para os outros, e você continua vendo. Apagar tira a citação desta ficha de vez, e ela não volta se o relato for importado de novo. Nos dois casos, o relato e os dados que ele trouxe continuam no site.</p>' : ''}` : ''}`;
   const par = [P(p.fatherId), P(p.motherId)].filter(Boolean);
@@ -1462,6 +1460,9 @@ function fichaAcoes(p, ed, temInfo) {
   // Juntar fichas repetidas: só o administrador; a opção fica no Mais, logo abaixo de "outro livro" (pedido do Leo).
   if (me && me.role === 'admin') mais.push(b('dupshow', 'Esta pessoa está duplicada?'));
   if (temInfo) mais.push(b('fichainfo', 'Sobre esta ficha'));
+  // "Não sou eu" e "Denunciar" também moram no Mais (pedido do Leo, 24/12/2026: ficha limpa, cada coisa num lugar).
+  if (me && !isGuest() && myPerson() === p.id) mais.push(b('notme', 'Esta pessoa não sou eu'));
+  if (me && !isGuest()) mais.push(`<button type="button" role="menuitem" data-report="person" data-target="${esc(p.id)}">Denunciar algo falso ou ofensivo</button>`);
   if (ownsP(p)) mais.push(b('del', 'Excluir', 'danger'));
   const vis = [];
   if (sobre.length || parentes.length) vis.push(drop('acAdd', '+ Acrescentar', 'primary', grupo('Sobre esta pessoa', sobre) + grupo('Parentes', parentes)));

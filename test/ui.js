@@ -90,7 +90,8 @@ async function setupData() {
   // Trocar a senha continua funcionando, num diálogo separado.
   await doMenu(page, '#pwBtn');
   await page.waitForSelector('#pdlg[open]');
-  assert.equal(await page.locator('#pdlg h2').textContent(), 'Trocar senha');
+  assert.equal(await page.locator('#pdlg h2').textContent(), 'Minha conta');
+  assert.equal(await page.locator('#pdlg h3').first().textContent(), 'Trocar senha');
   await page.locator('#pdlg .closeDlg').click();
   await page.waitForFunction(() => document.querySelector('#pdlg').open === false);
 
@@ -197,9 +198,10 @@ async function setupData() {
   await page.locator('#voicedlg .closeDlg').click();
   await doMenu(page, '#adminBtn');
   // Seções de Administrar em ordem alfabética (pedido do Leo, dez/2026).
-  { const tit = await page.evaluate(() => [...document.querySelectorAll('#adlg .asec > summary')].map(x => x.firstChild.textContent.trim()));
-    const ord = [...tit].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    assert.deepEqual(tit, ord, 'Administrar em ordem alfabética: ' + tit.join(' | ')); }
+  // Agora em quatro grupos (pedido do Leo, 24/12/2026), cada grupo em ordem alfabética.
+  { const grupos = await page.evaluate(() => { const g = []; for (const el of document.querySelectorAll('#adlg .agrupo, #adlg .asec')) { if (el.matches('.agrupo')) g.push({ t: el.textContent.trim(), s: [] }); else g[g.length - 1].s.push(el.querySelector('summary').firstChild.textContent.trim()); } return g; });
+    assert.deepEqual(grupos.map(g => g.t), ['Precisa de você', 'Pessoas e acesso', 'Histórias e pesquisa', 'Guardar e publicar'], 'grupos de Administrar');
+    for (const g of grupos) assert.deepEqual(g.s, [...g.s].sort((a, b) => a.localeCompare(b, 'pt-BR')), 'em ordem alfabética dentro de ' + g.t + ': ' + g.s.join(' | ')); }
   await page.waitForSelector('#audList audio');
   assert.equal(await page.locator('#audCount').textContent(), '(1 nova)');
   assert.ok(await page.locator('.asec[data-sec="relatos"]').evaluate(d => d.open), 'a seção abre sozinha quando chega gravação');
@@ -1406,13 +1408,18 @@ async function setupData() {
     for (const b of app.locals.books.list()) app.locals.books.stop(b.code);
   }
 
-  // "Esta pessoa é você · não sou eu" fica embaixo, junto de "Denunciar" (pedido do Leo, 22/12/2026).
+  // "Não sou eu" e "Denunciar" ficam dentro de Mais, nada solto embaixo da ficha (pedido do Leo, 24/12/2026).
   { const pid = ids.pai; await page.goto(base + '/#' + pid); await page.locator('#slip .fichaacoes').waitFor();
     const eu = body => page.evaluate(b => fetch('/api/me/person', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.status), body);
     assert.equal(await eu({ personId: pid }), 200);
-    await page.reload(); await page.locator('#slip .eumesmo [data-act="notme"]').waitFor();
-    const ordem = await page.evaluate(() => { const s = document.querySelector('#slip'), a = s.querySelector('.fichaacoes'), m = s.querySelector('.eumesmo'), d = s.querySelector('[data-report="person"]'); return !!(a.compareDocumentPosition(m) & 4) && !!(m.compareDocumentPosition(d) & 4); });
-    assert.ok(ordem, '"não sou eu" fica embaixo, logo antes de Denunciar');
+    await page.reload(); await page.locator('#slip .fichaacoes').waitFor();
+    assert.equal(await page.locator('#slip .eumesmo').count(), 0, 'sem a linha solta "Esta pessoa é você"');
+    assert.equal(await page.locator('#slip [data-report="person"]:visible').count(), 0, 'Denunciar escondido até abrir o Mais');
+    await page.locator('#slip [data-drop="acMais"]').click();
+    await page.locator('#acMais [role=menuitem][data-act="notme"]').waitFor();
+    await page.locator('#acMais [role=menuitem][data-report="person"]').click();
+    await page.waitForSelector('#repdlg[open]'); await page.locator('#repdlg .closeDlg').first().click();
+    await page.waitForFunction(() => !document.querySelector('#repdlg').open);
     assert.equal(await eu({ personId: '' }), 200);
     await page.reload(); await page.locator('#slip .fichaacoes').waitFor(); }
   // Site sem e-mail configurado: "Esqueci a senha" continua lá e o pedido vai para o administrador
