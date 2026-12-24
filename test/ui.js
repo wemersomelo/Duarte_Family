@@ -52,7 +52,7 @@ async function setupData() {
     // Reconhecimento de voz de mentira: cada start() usa a próxima "fala" da fila (lista de palpites, ou um erro).
     window.__falas = [];
     window.SpeechRecognitionPhrase = class { constructor(phrase, boost) { this.phrase = phrase; this.boost = boost; } };
-    window.SpeechRecognition = window.webkitSpeechRecognition = class { phrases = []; start() { window.__frases = this.phrases.map(f => f.phrase); const f = window.__falas.shift(); setTimeout(() => { if (Array.isArray(f)) this.onresult({ results: [f.map(t => ({ transcript: t }))] }); else this.onerror({ error: f || 'no-speech' }); this.onend(); }, 0); } abort() { this.onerror({ error: 'aborted' }); this.onend(); } };
+    window.SpeechRecognition = window.webkitSpeechRecognition = class { phrases = []; start() { window.__frases = this.phrases.map(f => f.phrase); const f = window.__falas.shift(); setTimeout(() => { if (Array.isArray(f)) this.onresult({ results: [f.map(t => ({ transcript: t }))] }); else if (f !== 'silencio') this.onerror({ error: f || 'no-speech' }); this.onend(); }, 0); } abort() { this.onerror({ error: 'aborted' }); this.onend(); } };
     Object.defineProperty(window, 'speechSynthesis', { value: { speak: u => { window.__said.push(u.text); setTimeout(() => { if (u.onstart) u.onstart(); window.__caps.push([...document.querySelectorAll('.lendo')].map(e => e.textContent.trim()).join(' + ') + ' | ' + u.text); if (u.onend) u.onend(); }, 0); }, cancel() {}, getVoices: () => [{ lang: 'pt-BR', name: 'teste' }] } });
   });
   const page = await context.newPage();
@@ -139,8 +139,8 @@ async function setupData() {
   assert.ok(frases.includes('Wilsa'), 'nomes do livro na lista de frases');
   assert.ok(frases.every(f => !/\s/.test(f)), 'só palavras soltas, nunca o nome completo: ' + frases.filter(f => /\s/.test(f)));
   // O reconhecimento trocou o nome por palavras comuns ("valsa", "Beyoncé"): oferece o nome mais parecido.
-  // Se o navegador não aceitar a lista de nomes, escuta de novo sem ela.
-  await page.evaluate(() => { window.__falas = ['phrases-not-supported', ['Beyoncé', 'valsa']]; window.__said = []; });
+  // Se a escuta com a lista de nomes falhar (aqui: termina calada, sem erro), escuta de novo sem ela.
+  await page.evaluate(() => { window.__falas = ['silencio', ['Beyoncé', 'valsa']]; window.__said = []; });
   await page.locator('#qMic').click();
   await page.waitForFunction(() => window.__said.some(t => /Achei/.test(t)));
   assert.equal(await page.locator('#results [data-hit]').first().getAttribute('data-hit'), ids.wilsa, 'valsa leva a Wilsa');
@@ -151,6 +151,14 @@ async function setupData() {
   await page.locator('#qMic').click();
   await page.waitForFunction(() => window.__said.some(t => /Achei/.test(t)));
   assert.equal(await page.locator('#results [data-hit]').first().getAttribute('data-hit'), ids.wilsa, 'maria gilson leva a Maria Wilsa');
+  // Sem a lista, terminar calado avisa: nunca fica sem resposta.
+  await page.evaluate(() => { window.__falas = ['silencio']; window.__said = []; });
+  await page.locator('#qMic').click();
+  await page.waitForFunction(() => window.__said.some(t => /Não ouvi nada/.test(t)));
+  // Erro desconhecido mostra o código, para dar para mandar a foto.
+  await page.evaluate(() => { window.__falas = ['bad-grammar']; window.__said = []; });
+  await page.locator('#qMic').click();
+  await page.waitForFunction(() => window.__said.some(t => /código: bad-grammar/.test(t)));
   // Ninguém parecido: avisa falando.
   await page.evaluate(() => { window.__falas = [['Xuxa Bezerra']]; window.__said = []; });
   await page.locator('#qMic').click();

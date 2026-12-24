@@ -918,19 +918,29 @@ qMic.addEventListener('click', () => {
   r.lang = 'pt-BR'; r.maxAlternatives = 5; r.interimResults = false; r.continuous = false;
   // Navegador novo (Chrome) aceita uma lista de palavras que podem ser ditas: os nomes e apelidos do livro
   // ganham preferência sobre palavras comuns. Se o navegador recusar, escuta de novo sem a lista.
-  if (frasesOk && window.SpeechRecognitionPhrase && 'phrases' in r) {
+  if (frasesOk && !localStorage.getItem('micSemLista') && window.SpeechRecognitionPhrase && 'phrases' in r) {
     try { r.phrases = nomesDoLivro().map(t => new SpeechRecognitionPhrase(t, 5)); } catch { frasesOk = false; }
   }
   qMic.classList.add('ouvindo'); qMic.setAttribute('aria-pressed', 'true'); q.value = ''; q.placeholder = 'Fale o nome agora…'; res.style.display = 'none';
-  r.onresult = e => { const alts = [...e.results[0]].map(x => x.transcript.trim()).filter(Boolean); if (!alts.length) return; q.value = alts[0]; search(alts, true); };
+  // A lista de nomes nunca pode impedir o microfone de funcionar: se a escuta com a lista falhar de qualquer
+  // jeito (erro ou fim sem ouvir nada), o site escuta de novo sem ela e não usa mais a lista neste aparelho.
+  const comLista = !!(r.phrases && r.phrases.length);
+  let teve = false;
+  const fechar = () => { if (ouvindo === r) ouvindo = null; qMic.classList.remove('ouvindo'); qMic.setAttribute('aria-pressed', 'false'); q.placeholder = ph; };
+  const semLista = () => { frasesOk = false; try { localStorage.setItem('micSemLista', '1'); } catch {} teve = true; r.onend = () => {}; fechar(); setTimeout(() => qMic.click(), 300); };
+  r.onresult = e => { teve = true; const alts = [...e.results[0]].map(x => x.transcript.trim()).filter(Boolean); if (!alts.length) { avisoBusca('Não entendi. Toque no microfone e fale de novo.'); return; } q.value = alts[0]; search(alts, true); };
   r.onerror = e => {
-    if (e.error === 'aborted') return;
-    if (e.error === 'phrases-not-supported') { frasesOk = false; r.onend = () => {}; ouvindo = null; qMic.setAttribute('aria-pressed', 'false'); qMic.classList.remove('ouvindo'); q.placeholder = ph; qMic.click(); return; }
+    if (e.error === 'aborted') { teve = true; return; }
+    if (comLista && e.error !== 'not-allowed' && e.error !== 'service-not-allowed') { semLista(); return; }
+    teve = true;
     avisoBusca(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'O celular não deixou usar o microfone. Peça a alguém para liberar o microfone para este site.'
-      : e.error === 'no-speech' ? 'Não ouvi nada. Toque no microfone e fale o nome.' : e.error === 'network' ? 'Sem internet para entender a fala. Tente de novo daqui a pouco.' : 'Não entendi. Toque no microfone e fale de novo.');
+      : e.error === 'no-speech' ? 'Não ouvi nada. Toque no microfone e fale o nome.' : e.error === 'network' ? 'Sem internet para entender a fala. Tente de novo daqui a pouco.'
+      : e.error === 'audio-capture' ? 'Não achei o microfone. Veja se ele está ligado e toque de novo.'
+      : `Não entendi. Toque no microfone e fale de novo. (código: ${e.error || 'sem código'})`);
   };
-  r.onend = () => { if (ouvindo === r) ouvindo = null; qMic.classList.remove('ouvindo'); qMic.setAttribute('aria-pressed', 'false'); q.placeholder = ph; };
-  try { r.start(); } catch { r.onend(); }
+  // Terminou sem ouvir nada e sem erro: avisa, nunca fica calado.
+  r.onend = () => { fechar(); if (!teve) { if (comLista) semLista(); else avisoBusca('Não ouvi nada. Toque no microfone e fale o nome.'); } };
+  try { r.start(); } catch (err) { teve = true; fechar(); avisoBusca(`Não consegui ligar o microfone. Toque de novo. (código: ${err && err.name || 'erro'})`); }
 });
 
 /* ---------- formulário de pessoa ---------- */
