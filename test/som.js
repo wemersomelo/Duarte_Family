@@ -43,6 +43,15 @@ const pertoN = t => perto(t, gente).map(x => x.p.name);
 assert.equal(pertoN(['Beyoncé', 'valsa'])[0], 'Maria Wilsa Duarte', 'valsa: ' + pertoN(['Beyoncé', 'valsa']));
 assert.equal(pertoN(['maria valsa'])[0], 'Maria Wilsa Duarte', 'maria valsa: ' + pertoN(['maria valsa']));
 assert.equal(pertoN(['vil sa'])[0], 'Maria Wilsa Duarte', 'palavras quebradas');
+assert.equal(pertoN(['maria gilson', 'Maria Gilson'])[0], 'Maria Wilsa Duarte', 'maria gilson: ' + pertoN(['maria gilson']));
+// Casos reais do Léo (24/12/2026), com descrições entre parênteses que não contam como nome.
+const livro = ['Maria Wilsa Alves Duarte', 'Elza (filha da tia Maria)', 'Ilson (filho da tia Maria)', 'Marilza', 'Ana Maria Duarte Melo',
+  'Eusita (filha da tia Maria)', 'Maria Aparecida Melo', 'Maria José', 'Deusa Silva', 'Wilson Melo', 'Gilson Souza'].map((name, id) => ({ id, name }));
+const doLivro = t => perto(t, livro, 8).map(x => x.p.name);
+for (const t of [['Maria deusa'], ['maria gilson'], ['valsa'], ['Beyoncé', 'valsa'], ['Maria Wilsa'], ['maria vil sa']])
+  assert.equal(doLivro(t)[0], 'Maria Wilsa Alves Duarte', t + ': ' + doLivro(t));
+assert.ok(!doLivro(['Maria deusa']).slice(0, 3).some(n => n.includes('(')), 'quem só tem Maria na descrição não vem na frente');
+assert.equal(doLivro(['Gilson'])[0], 'Gilson Souza', 'nome certo continua primeiro');
 assert.deepEqual(pertoN(['xuxa']), [], 'nada parecido: lista vazia');
 assert.ok(pertoN(['maria']).length <= 5, 'no máximo 5');
 console.log('OK: busca pelo som (Vilza = Wilsa, Luiz = Luis, Helena = Elena...) sem confundir nomes diferentes');

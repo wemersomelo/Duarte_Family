@@ -871,8 +871,8 @@ function search(alts, falar) {
   // Com poucos nomes achados, junta os nomes do livro que mais parecem com algum palpite (Som.perto).
   if (alts && nome.length < 3) {
     const ja = new Set(nome.map(x => x.p.id));
-    for (const x of Som.perto(terms, Object.values(people).flatMap(p => apelidos(p).map(nick => ({ ...p, nick })))))
-      if (!ja.has(x.p.id) && nome.length < 5) { ja.add(x.p.id); nome.push({ p: x.p, nota: 7 }); }
+    for (const x of Som.perto(terms, Object.values(people).flatMap(p => apelidos(p).map(nick => ({ ...p, nick }))), 8))
+      if (!ja.has(x.p.id) && nome.length < 8) { ja.add(x.p.id); nome.push({ p: x.p, nota: 7 }); }
   }
   // Cada nome com a foto (ou as iniciais) e um alto-falante que fala o nome: quem não lê ouve e toca no certo.
   const row = x => { const p = people[x.p.id]; return `<div class="hit"><button type="button" data-hit="${esc(p.id)}">${fotoMini(p) ? `<img class="av" src="${esc(fotoMini(p))}" alt="" loading="lazy">` : `<span class="av ini">${esc(iniciais(p))}</span>`}<span class="hn">${esc(dn(p))}<small>${esc([x.nota >= 10 && x.nota < 20 ? 'parte do nome' : soa(x) && 'nome parecido', nickOf(p), yr(p), p.birthPlace].filter(Boolean).join(' · '))}</small></span></button>${canSay ? sayBtn('hit:' + p.id) : ''}</div>`; };
@@ -903,10 +903,11 @@ const qMic = $('#qMic'); let ouvindo = null, frasesOk = true;
 // 24/12/2026): nunca o nome completo, porque o Chrome pode mandar a lista ao Google junto com a voz.
 // Em ordem alfabética, para não dar para remontar quem é quem.
 function nomesDoLivro() {
-  const out = new Set();
-  for (const p of Object.values(people)) for (const t of [p.name, ...apelidos(p)])
-    for (const w of String(t || '').replace(/\([^)]*\)/g, ' ').split(/\s+/)) if (w.length > 2 && !/^(das|dos)$/i.test(w)) out.add(w);
-  return [...out].sort((a, b) => a.localeCompare(b, 'pt')).slice(0, 500);
+  // Primeiro os primeiros nomes e apelidos (os que mais diferenciam); se passar de 500, sobram de fora só sobrenomes.
+  const out = new Set(), pal = t => String(t || '').replace(/\([^)]*\)/g, ' ').split(/\s+/).filter(w => w.length > 2 && !/^(das|dos)$/i.test(w));
+  for (const p of Object.values(people)) { const [w1, w2] = pal(p.name); if (w1) out.add(w1); if (w2) out.add(w2); for (const n of apelidos(p)) pal(n).forEach(w => out.add(w)); }
+  for (const p of Object.values(people)) pal(p.name).forEach(w => out.add(w));
+  return [...out].slice(0, 500).sort((a, b) => a.localeCompare(b, 'pt'));
 }
 qMic.hidden = !SR;
 function avisoBusca(t) { res.innerHTML = `<p class="none" style="padding:12px 14px;margin:0">${esc(t)}</p>`; res.style.display = 'block'; say(t); }

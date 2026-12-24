@@ -117,19 +117,31 @@
     termos = (Array.isArray(termos) ? termos : [termos]).filter(t => String(t || '').trim());
     // Cada palpite vira uma lista de palavras; também a versão com as palavras juntas ("vil sa" = "vilsa").
     const listas = [];
-    for (const t of termos) { const k = som(t); if (k.length) listas.push(k); if (k.length > 1) listas.push([k.join('')]); }
+    for (const t of termos) {
+      const k = som(t); if (!k.length) continue; listas.push(k);
+      // Junta só pedaço curto com o vizinho ("vil sa"); "maria deusa" não vira uma palavra só.
+      const j = []; k.forEach((w, i) => { if (i && w.length <= 3 && k[i - 1].length <= 3) j[j.length - 1] += w; else j.push(w); });
+      if (j.length < k.length) listas.push(j);
+    }
     const quase = (q, w) => {
       const n = Math.max(q.length, w.length), d = lev(q, w), tol = n >= 9 ? 3 : n >= 6 ? 2 : n >= 4 ? 1 : 0;
       return d > tol ? Infinity : d / n + (q[0] === w[0] ? 0 : 0.15);  // primeira letra diferente pesa um pouco
     };
     const melhor = new Map();
     for (const p of pessoas) {
-      const ws = [...som(p.name), ...som(p.nick || '')];
+      // O que está entre parênteses é descrição ("Elza (filha da tia Maria)"), não nome.
+      const ws = [...som(String(p.name || '').replace(/\([^)]*\)/g, ' ')), ...som(p.nick || '')];
       let best = Infinity;
       for (const k of listas) {
-        // Palavra que não parece com nenhuma do nome conta 1; precisa de pelo menos uma parecida.
+        // Precisa de pelo menos uma palavra parecida.
         let soma = 0, bateu = 0;
-        for (const q of k) { let v = Infinity; for (const w of ws) v = Math.min(v, quase(q, w)); if (v < Infinity) { soma += v; bateu++; } else soma += 1; }
+        // Palavra sem parecida conta pelo quanto se afasta da mais perto (até 1): "Gilson" fica mais perto de
+        // "Wilsa" do que de "Aparecida", então "Maria Gilson" mostra Maria Wilsa antes das outras Marias.
+        for (const q of k) {
+          let v = Infinity, longe = 1;
+          for (const w of ws) { v = Math.min(v, quase(q, w)); longe = Math.min(longe, 0.3 + lev(q, w) / Math.max(q.length, w.length)); }
+          if (v < Infinity) { soma += v; bateu++; } else soma += longe;
+        }
         if (bateu) best = Math.min(best, soma / k.length);
       }
       const id = p.id || p.name, ja = melhor.get(id);

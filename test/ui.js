@@ -146,6 +146,11 @@ async function setupData() {
   assert.equal(await page.locator('#results [data-hit]').first().getAttribute('data-hit'), ids.wilsa, 'valsa leva a Wilsa');
   assert.match(await page.locator('#results .simhead').first().textContent(), /Ouvi “Beyoncé”. Será uma destas pessoas/);
   assert.deepEqual(await page.evaluate(() => window.__frases), [], 'sem lista de nomes depois da recusa');
+  // "Maria Wilsa" ouvido como "Maria Gilson": a lista não fica vazia, Maria Wilsa vem primeiro.
+  await page.evaluate(() => { window.__falas = [['maria gilson', 'Maria Gilson']]; window.__said = []; });
+  await page.locator('#qMic').click();
+  await page.waitForFunction(() => window.__said.some(t => /Achei/.test(t)));
+  assert.equal(await page.locator('#results [data-hit]').first().getAttribute('data-hit'), ids.wilsa, 'maria gilson leva a Maria Wilsa');
   // Ninguém parecido: avisa falando.
   await page.evaluate(() => { window.__falas = [['Xuxa Bezerra']]; window.__said = []; });
   await page.locator('#qMic').click();
