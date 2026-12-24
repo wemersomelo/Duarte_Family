@@ -921,3 +921,11 @@ details.feito .fcorpo{padding:0 14px 10px}
 /* ---------- Administrar em grupos (pedido do Leo, 24/12/2026) ---------- */
 #adlg .agrupo{font:700 13px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:22px 0 6px}
 #adlg .agrupo:first-of-type{margin-top:10px}
+
+/* ---------- "Como usar o site" em categorias (pedido do Leo, 24/12/2026) ---------- */
+#ajuda .asec[open]>summary{margin-bottom:10px}
+#ajuda .feito{background:var(--bg);margin:8px 12px}
+#ajuda .fres{font-weight:600}
+#ajuda .fcorpo{padding-top:4px;font-size:16px;line-height:1.5}
+#ajuda ol.steps{margin:8px 0 12px;padding-left:26px}
+#ajuda ol.steps li{margin-bottom:10px}

@@ -1300,6 +1300,21 @@ async function loadReports() {
 const VER = '<span class="fver"><span class="abre">ver</span><span class="fecha">minimizar</span></span>';
 const BOTAO_MIN = '<div class="actions small"><button type="button" class="link" data-minimizar>Minimizar</button></div>';
 const minimizado = (resumo, corpo, attrs = '') => `<details class="feito"${attrs}><summary><span class="fres">${resumo}</span>${VER}</summary><div class="fcorpo">${corpo}${BOTAO_MIN}</div></details>`;
+// "Como usar o site" em categorias, com uma lição para cada coisa (pedido do Leo, 24/12/2026).
+// Cada lição ganha o "ver"/"minimizar" e o próprio alto-falante; o texto mora no index.html.
+for (const d of document.querySelectorAll('#ajuda .feito')) {
+  d.querySelector('summary').insertAdjacentHTML('beforeend', VER);
+  d.querySelector('.fcorpo').insertAdjacentHTML('afterbegin', `<p class="sayrow"><button type="button" class="say" data-say="ajuda:${d.dataset.aj}" aria-label="Ouvir"></button><span>Ouvir esta parte</span></p>`);
+  d.querySelector('.fcorpo').insertAdjacentHTML('beforeend', BOTAO_MIN);
+}
+// Cada um vê só o que a conta dele pode fazer. Chega tudo fechado, para a lista ficar curta.
+function abrirAjuda() {
+  const pode = { escreve: canWrite(), admin: me?.role === 'admin', principal: !isBook };
+  for (const d of document.querySelectorAll('#ajuda [data-para]')) d.hidden = !pode[d.dataset.para];
+  for (const d of document.querySelectorAll('#ajuda details')) d.open = false;
+  for (const c of document.querySelectorAll('#ajuda .asec')) c.querySelector('.ajn').textContent = `(${c.querySelectorAll('.feito:not([hidden])').length})`;
+  $('#howdlg').showModal(); $('#howdlg').scrollTop = 0;
+}
 // Cada seção de Administrar abre e minimiza do mesmo jeito: no título e no fim (pedido do Leo, 22/12/2026).
 for (const d of document.querySelectorAll('.asec')) { d.querySelector('summary').insertAdjacentHTML('beforeend', VER); d.insertAdjacentHTML('beforeend', BOTAO_MIN); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-minimizar]'); if (b) { const d = b.closest('details.feito, .asec'); d.open = false; d.querySelector('summary').focus(); } });
@@ -1512,7 +1527,7 @@ $('#menuBtn').addEventListener('click', () => abrirMenu($('#menuPainel').hidden)
 $('#menuPainel').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.matches('[data-themebtn]')) abrirMenu(false); });
 document.addEventListener('click', e => { if (!$('#menuPainel').hidden && !e.target.closest('.menu')) abrirMenu(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#menuPainel').hidden) { abrirMenu(false); $('#menuBtn').focus(); } });
-$('#howBtn').addEventListener('click', () => $('#howdlg').showModal());
+$('#howBtn').addEventListener('click', abrirAjuda);
 $('#relBtn').addEventListener('click', () => {
   $('#rdForm').reset(); $('#rdErr').textContent = ''; $('#rdOk').hidden = true;
   $('#rdAdminTip').hidden = me.role !== 'admin'; $('#envdlg').showModal();
@@ -1914,7 +1929,7 @@ function sayText(key, btn) {
     auth: () => `Esta é a entrada do site da ${fam}. ${$('#authSub').textContent} Escreva o seu e-mail e a sua senha, e toque em ${$('#authBtn').textContent}. Se precisar, peça ajuda a alguém da família.`,
     site: () => `Este é o livro da ${fam}, a árvore da família. Em cima, você procura uma pessoa pelo nome. No botão Menu, lá em cima, ficam o mapa, as fotos, a cozinha, o blog e a sua conta. Logo abaixo fica a árvore, e depois a ficha da pessoa escolhida. Toque no nome de uma pessoa para ver a ficha dela. Em cada parte tem um alto-falante como este: toque nele para ouvir o que está ali.${canWrite() && canRecord() ? ' Para contar uma história falando, abra a ficha da pessoa e toque em Contar falando.' : ''}`,
     // O alto-falante de "Como usar o site" explica o site todo e depois como mexer na ficha.
-    how: () => 'Como usar o site. ' + T.site() + ' ' + $('#howText').textContent,
+    how: () => 'Como usar o site. ' + T.site() + ' ' + $('#howText').textContent + ' As partes são: ' + [...document.querySelectorAll('#ajuda .asec:not([hidden])')].map(c => c.querySelector('summary').firstChild.textContent.trim()).join('; ') + '.',
     search: () => `Aqui você procura uma pessoa da família. Toque no espaço de escrever e digite o nome ou o apelido. ${SR ? 'Se não quiser escrever, toque no microfone ao lado e fale o nome. Eu leio quem achei.' : 'Se não quiser escrever, toque no microfone do teclado do celular e fale o nome.'} Se o nome sair diferente, aparecem também os nomes parecidos. Cada nome tem um alto-falante para ouvir. Depois toque na pessoa certa.`,
     chart: () => {
       if (!p) return 'Aqui fica a árvore. Escolha uma pessoa para ver os pais, os avós e os bisavós dela.';
@@ -1984,6 +1999,8 @@ function sayText(key, btn) {
   };
   // Tios e primos (seções recolhíveis): o nome da seção e quem está nela.
   if (key.startsWith('hit:')) { const h = P(key.slice(4)); return h ? [[hitFala(h), btn && btn.previousElementSibling]] : ''; }
+  // Lição de "Como usar o site": lê o título e cada passo, marcando o que está lendo.
+  if (key.startsWith('ajuda:')) { const d = document.querySelector(`#ajuda [data-aj="${key.slice(6)}"]`); let n = 0; return [[d.querySelector('.fres').textContent + '.', d.querySelector('.fres')], ...[...d.querySelectorAll('.fcorpo>p:not(.sayrow), .fcorpo li')].map(x => [(x.tagName === 'LI' ? `Passo ${++n}: ` : '') + x.textContent, x])]; }
   if (!T[key] && lists.label) return lists.list.length ? peopleSegs(`${lists.label} de ${nm}:`, lists.list, box, head) : `Nenhum ${lists.label.split(' ')[0].toLowerCase().replace(/s$/, '')} do lado ${/pat|pai/.test(key + lists.label) ? 'do pai' : 'da mãe'} está na árvore ainda.`;
   return (T[key] || (() => ''))();
 }
