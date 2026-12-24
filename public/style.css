@@ -922,7 +922,6 @@ details.feito .fcorpo{padding:0 14px 10px}
 #adlg .agrupo{font:700 13px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:22px 0 6px}
 #adlg .agrupo:first-of-type{margin-top:10px}
 /* Enviar a árvore ou o mapa como foto */
-.efger label{display:inline-flex;gap:8px;align-items:center;font-size:15px}.efger select{width:auto;min-height:44px}
 #efdlg [hidden]{display:none}
 .efprevia{display:grid;gap:12px;margin:10px 0;min-height:120px}
 .efprevia img{display:block;max-width:100%;max-height:52vh;width:auto;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:10px}
@@ -946,3 +945,22 @@ details.feito .fcorpo{padding:0 14px 10px}
 #ajuda .fcorpo{padding-top:4px;font-size:16px;line-height:1.5}
 #ajuda ol.steps{margin:8px 0 12px;padding-left:26px}
 #ajuda ol.steps li{margin-bottom:10px}
+
+/* ---------- Menu da janela "Enviar como foto" (pedido do Leo, 24/12/2026) ----------
+   As escolhas ficam em partes com nome, de um lado; a foto e os botões, do outro (no celular, embaixo). */
+.efgrade{display:grid;grid-template-columns:320px minmax(0,1fr);gap:22px;align-items:start}
+.efparte{margin:0 0 16px}
+.efparte h3{margin:0 0 6px;font:700 13px var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.efparte select{width:auto;min-width:88px;min-height:44px}
+.efparte .check{margin:0}
+.efseg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;margin:0;border:1px solid var(--line);border-radius:12px;background:var(--paper);overflow:hidden}
+.efseg label{display:flex;align-items:stretch;position:relative}
+.efseg label+label{border-left:1px solid var(--line)}
+.efseg span{flex:1;justify-content:center;text-align:center;min-height:44px;padding:4px;border:0;border-radius:0;background:none;font-size:14px;line-height:1.2}
+.efseg input:checked+span{font-weight:600}
+.efseg input:focus-visible+span{outline-offset:-3px}
+#efSide{margin:0;max-height:none}
+.effoto{position:sticky;top:76px}
+.effoto .efprevia{margin-top:0}
+.effoto .actions{justify-content:center}
+@media(max-width:699px){.efgrade{grid-template-columns:minmax(0,1fr);gap:4px}.effoto{position:static}#efSide{max-height:320px}}

@@ -362,6 +362,7 @@
         <ol class="steps">
           <li>Na árvore ou no mapa, toque no símbolo das três bolinhas ligadas, no canto direito.</li>
           <li>Escolha <b>A árvore</b>, <b>O mapa</b> ou <b>Os dois</b>.</li>
+          <li>No mapa, escolha <b>Todos os lugares</b> ou <b>Linhas da família</b>. Nas linhas, toque no pai ou na mãe para escolher quais parentes aparecem.</li>
           <li>Confira a foto que aparece.</li>
           <li>Toque em <b>Enviar</b> e escolha para quem mandar. No computador, toque em <b>Baixar a foto</b> e envie depois.</li>
         </ol>
@@ -1031,12 +1032,23 @@ NOTA,Aristeu Ferraz Bastos,lembrança,"Gostava de contar causos na varanda depoi
 <dialog id="efdlg" class="wide">
   <div class="admin">
   <div class="actions" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Enviar como foto <button type="button" class="say" data-say="dlg:foto" aria-label="Ouvir"></button></h2><button type="button" class="closeDlg">Fechar</button></div>
-  <div class="mapev" id="efOque" role="radiogroup" aria-label="O que enviar"><label><input type="radio" name="efOque" value="arvore"><span>A árvore</span></label><label><input type="radio" name="efOque" value="mapa"><span>O mapa</span></label><label><input type="radio" name="efOque" value="os2"><span>Os dois</span></label></div>
-  <p class="efger" id="efGerBox"><label>Gerações na árvore <select id="efGer"><option>3</option><option>4</option><option>5</option></select></label></p>
-  <label class="check" id="efVivosBox"><input type="checkbox" id="efVivos"> <span>Mostrar o nome completo, a foto e o lugar de quem está vivo. Peça licença à pessoa antes.</span></label>
-  <p class="note" id="efNota"></p>
+  <div class="efgrade">
+  <div class="efmenu">
+    <div class="efparte"><h3 id="efOqueT">O que enviar</h3><div class="mapev efseg" id="efOque" role="radiogroup" aria-labelledby="efOqueT"><label><input type="radio" name="efOque" value="arvore"><span>A árvore</span></label><label><input type="radio" name="efOque" value="mapa"><span>O mapa</span></label><label><input type="radio" name="efOque" value="os2"><span>Os dois</span></label></div></div>
+    <div class="efparte" id="efGerBox"><h3 id="efGerT">Gerações na árvore</h3><select id="efGer" aria-labelledby="efGerT"><option>3</option><option>4</option><option>5</option></select></div>
+    <div id="efMapaBox" hidden>
+    <div class="efparte"><h3 id="efTabT">Qual mapa</h3><div class="mapev efseg" id="efTab" role="radiogroup" aria-labelledby="efTabT"><label><input type="radio" name="efTab" value="todos" checked><span>Todos os lugares</span></label><label><input type="radio" name="efTab" value="linhas"><span>Linhas da família</span></label></div></div>
+    <div class="efparte" id="efEvBox" hidden><h3 id="efEvT">Lugar de</h3><div class="mapev efseg" id="efEv" role="radiogroup" aria-labelledby="efEvT"><label><input type="radio" name="efEv" value="birth" checked><span>Nascimento</span></label><label><input type="radio" name="efEv" value="marriage"><span>Casamento</span></label><label><input type="radio" name="efEv" value="death"><span>Falecimento</span></label></div></div>
+    <div class="efparte" id="efSideBox" hidden><h3 id="efSideT">Quem aparece no mapa</h3><div id="efSide" class="mapside"></div></div>
+    </div>
+    <div class="efparte" id="efVivosBox"><h3 id="efVivosT">Quem está vivo</h3><label class="check"><input type="checkbox" id="efVivos"> <span>Mostrar nome completo, foto e lugar. Peça licença à pessoa antes.</span></label></div>
+    <p class="note" id="efNota"></p>
+  </div>
+  <div class="effoto">
   <div id="efPrevia" class="efprevia" aria-live="polite"></div>
   <div class="actions"><button type="button" class="primary" id="efEnviar" hidden disabled>Enviar</button><button type="button" id="efBaixar" disabled>Baixar a foto</button></div>
+  </div>
+  </div>
   </div>
 </dialog>
 
