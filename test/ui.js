@@ -737,6 +737,23 @@ async function setupData() {
   await page.locator('#efOque label:has-text("A árvore")').click(); await pronta();
   await page.locator('#efBaixar').click();
   assert.equal((await baixou).suggestedFilename(), 'arvore-de-pai-teste.png');
+  // Na própria janela, as mesmas escolhas do mapa: a linha, os parentes e o que mostrar.
+  assert.ok(await page.locator('#efMapaBox').isHidden(), 'só a árvore: não há mapa para escolher');
+  await page.locator('#efOque label:has-text("O mapa")').click(); await pronta();
+  assert.ok(await page.locator('#efSide').isHidden());
+  await page.locator('#efTab label:has-text("Linhas da família")').click();
+  await page.waitForFunction(() => /Toque no pai ou na mãe/.test(document.querySelector('#efPrevia').textContent));
+  await page.evaluate(() => window.__txt.splice(0));
+  await page.locator(`#efSide [data-linha="1:${ids.avo}"]`).click();
+  escrito = await pronta();
+  assert.match(escrito, /De onde veio a família de Pai/); assert.match(escrito, /Avô Teste, nasceu em Itaipé, MG/, 'o parente escolhido entra no mapa da foto');
+  assert.equal(await page.locator(`#mapSide [data-linha="1:${ids.avo}"]`).getAttribute('aria-pressed'), 'true', 'o mapa aberto atrás acompanha');
+  await page.locator('#efEv label:has-text("Casamento")').click();
+  await page.waitForFunction(() => /Nesta linha ainda não há lugar de casamento/.test(document.querySelector('#efPrevia').textContent));
+  await page.locator('#efEv label:has-text("Nascimento")').click(); await pronta();
+  await page.locator(`#efSide [data-linha="0:${ids.pai}"]`).click();
+  await page.locator('#efTab label:has-text("Todos os lugares")').click();
+  assert.match(await pronta(), /Os lugares da família/);
   await page.locator('#efdlg .closeDlg').click();
   // A linha escolhida no mapa: quem está vivo aparece sem o lugar, a não ser com a licença.
   await page.locator('[data-maptab="linhas"]').click();

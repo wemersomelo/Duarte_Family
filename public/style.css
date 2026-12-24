@@ -946,3 +946,5 @@ details.feito .fcorpo{padding:0 14px 10px}
 #ajuda .fcorpo{padding-top:4px;font-size:16px;line-height:1.5}
 #ajuda ol.steps{margin:8px 0 12px;padding-left:26px}
 #ajuda ol.steps li{margin-bottom:10px}
+/* Na foto, os parentes para escolher vêm antes da foto também no celular. */
+@media(max-width:699px){#efSide{order:0;max-height:320px}}
