@@ -917,3 +917,7 @@ details.feito .fcorpo{padding:0 14px 10px}
 .phead .perfilbtn{margin-left:auto;align-self:flex-start;min-width:44px;min-height:44px;padding:0;justify-content:center;font-size:24px;line-height:1}
 .fichainfo{border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:10px 14px;margin:10px 0}
 .fichainfo h4{margin:0 0 6px}
+
+/* ---------- Administrar em grupos (pedido do Leo, 24/12/2026) ---------- */
+#adlg .agrupo{font:700 13px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:22px 0 6px}
+#adlg .agrupo:first-of-type{margin-top:10px}
