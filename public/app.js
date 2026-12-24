@@ -899,14 +899,14 @@ document.addEventListener('click', e => { if (!e.target.closest('.searchwrap,#qM
    Junto com a busca pelo som, o sotaque atrapalha menos. Depois lê em voz alta quem achou. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const qMic = $('#qMic'); let ouvindo = null, frasesOk = true;
-// Palavras dos nomes e apelidos do livro (sem de/da/do), para o reconhecimento de voz preferir.
+// Palavras soltas dos nomes e apelidos do livro, para o reconhecimento de voz preferir (escolha do Leo,
+// 24/12/2026): nunca o nome completo, porque o Chrome pode mandar a lista ao Google junto com a voz.
+// Em ordem alfabética, para não dar para remontar quem é quem.
 function nomesDoLivro() {
   const out = new Set();
-  for (const p of Object.values(people)) for (const t of [p.name, ...apelidos(p)]) {
-    const s = String(t || '').replace(/\([^)]*\)/g, ' ').trim(); if (!s) continue;
-    out.add(s); for (const w of s.split(/\s+/)) if (w.length > 2 && !/^(das|dos)$/i.test(w)) out.add(w);
-  }
-  return [...out].slice(0, 500);
+  for (const p of Object.values(people)) for (const t of [p.name, ...apelidos(p)])
+    for (const w of String(t || '').replace(/\([^)]*\)/g, ' ').split(/\s+/)) if (w.length > 2 && !/^(das|dos)$/i.test(w)) out.add(w);
+  return [...out].sort((a, b) => a.localeCompare(b, 'pt')).slice(0, 500);
 }
 qMic.hidden = !SR;
 function avisoBusca(t) { res.innerHTML = `<p class="none" style="padding:12px 14px;margin:0">${esc(t)}</p>`; res.style.display = 'block'; say(t); }

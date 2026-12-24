@@ -135,7 +135,9 @@ async function setupData() {
   assert.match(await said('#results .hit .say'), /^Maria Wilsa Teste\.$/, 'alto-falante de cada nome');
   assert.equal(await page.locator('#results').isVisible(), true, 'ouvir um nome não fecha a lista');
   // Os nomes do livro vão para o reconhecimento de voz, que passa a preferir esses nomes.
-  assert.ok((await page.evaluate(() => window.__frases)).includes('Wilsa'), 'nomes do livro na lista de frases');
+  const frases = await page.evaluate(() => window.__frases);
+  assert.ok(frases.includes('Wilsa'), 'nomes do livro na lista de frases');
+  assert.ok(frases.every(f => !/\s/.test(f)), 'só palavras soltas, nunca o nome completo: ' + frases.filter(f => /\s/.test(f)));
   // O reconhecimento trocou o nome por palavras comuns ("valsa", "Beyoncé"): oferece o nome mais parecido.
   // Se o navegador não aceitar a lista de nomes, escuta de novo sem ela.
   await page.evaluate(() => { window.__falas = ['phrases-not-supported', ['Beyoncé', 'valsa']]; window.__said = []; });
