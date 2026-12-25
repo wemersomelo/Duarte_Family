@@ -109,6 +109,46 @@
     }
     return out.sort((a, b) => a.ordem - b.ordem || a.sobra - b.sobra || String(a.p.name).localeCompare(String(b.p.name), 'pt'));
   }
-  const Som = { som, somPalavra, parecido, nota, ordenar };
+  // Microfone: o reconhecimento de voz não conhece nomes raros da família e troca por palavras comuns
+  // ("Wilsa" vira "valsa"). perto() compara, sem exigir que bata certinho, cada palpite com os nomes e
+  // apelidos do livro e devolve os mais parecidos (até 5), para a pessoa ouvir e escolher.
+  // Também junta palavras quebradas ("vil sa" = "vilsa").
+  function perto(termos, pessoas, max) {
+    termos = (Array.isArray(termos) ? termos : [termos]).filter(t => String(t || '').trim());
+    // Cada palpite vira uma lista de palavras; também a versão com as palavras juntas ("vil sa" = "vilsa").
+    const listas = [];
+    for (const t of termos) {
+      const k = som(t); if (!k.length) continue; listas.push(k);
+      // Junta só pedaço curto com o vizinho ("vil sa"); "maria deusa" não vira uma palavra só.
+      const j = []; k.forEach((w, i) => { if (i && w.length <= 3 && k[i - 1].length <= 3) j[j.length - 1] += w; else j.push(w); });
+      if (j.length < k.length) listas.push(j);
+    }
+    const quase = (q, w) => {
+      const n = Math.max(q.length, w.length), d = lev(q, w), tol = n >= 9 ? 3 : n >= 6 ? 2 : n >= 4 ? 1 : 0;
+      return d > tol ? Infinity : d / n + (q[0] === w[0] ? 0 : 0.15);  // primeira letra diferente pesa um pouco
+    };
+    const melhor = new Map();
+    for (const p of pessoas) {
+      // O que está entre parênteses é descrição ("Elza (filha da tia Maria)"), não nome.
+      const ws = [...som(String(p.name || '').replace(/\([^)]*\)/g, ' ')), ...som(p.nick || '')];
+      let best = Infinity;
+      for (const k of listas) {
+        // Precisa de pelo menos uma palavra parecida.
+        let soma = 0, bateu = 0;
+        // Palavra sem parecida conta pelo quanto se afasta da mais perto (até 1): "Gilson" fica mais perto de
+        // "Wilsa" do que de "Aparecida", então "Maria Gilson" mostra Maria Wilsa antes das outras Marias.
+        for (const q of k) {
+          let v = Infinity, longe = 1;
+          for (const w of ws) { v = Math.min(v, quase(q, w)); longe = Math.min(longe, 0.3 + lev(q, w) / Math.max(q.length, w.length)); }
+          if (v < Infinity) { soma += v; bateu++; } else soma += longe;
+        }
+        if (bateu) best = Math.min(best, soma / k.length);
+      }
+      const id = p.id || p.name, ja = melhor.get(id);
+      if (best < Infinity && (!ja || best < ja.dist)) melhor.set(id, { p, dist: best });
+    }
+    return [...melhor.values()].sort((a, b) => a.dist - b.dist || String(a.p.name).localeCompare(String(b.p.name), 'pt')).slice(0, max || 5);
+  }
+  const Som = { som, somPalavra, parecido, nota, ordenar, perto };
   if (typeof module !== 'undefined' && module.exports) module.exports = Som; else g.Som = Som;
 })(this);
