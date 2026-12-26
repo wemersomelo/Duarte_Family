@@ -127,13 +127,32 @@
     });
     var c = escolha();
     if (c && junto && !doCookie()) noCookie(c); // quem já tinha respondido antes passa a valer também no blog
-    if (c === 'sim') { carregar(); return; }
-    if (c === 'nao') return;
+    if (c) {
+      if (c === 'sim') carregar();
+      // A conta ainda não sabe (respondeu antes de entrar, ou antes de existir esta parte): passa a saber.
+      if (dentro()) daConta(function (v) { if (!v) naConta(c); });
+      else depoisDeEntrar(function () { daConta(function (v) { if (!v && escolha() === c) naConta(c); }); });
+      return;
+    }
     // Este navegador ainda não sabe: pergunta à conta antes de mostrar o aviso.
-    daConta(function (v) {
-      if (v) { guardar(v, false); if (v === 'sim') carregar(); }
-      else if (!document.getElementById('cookiebar')) aviso();
+    // Na tela de entrar não pergunta (pedido do Leo, dez/2026): quem vai entrar talvez já tenha respondido
+    // na conta, e só dá para saber depois de entrar. Até lá, nada do Google carrega.
+    depoisDeEntrar(function () {
+      if (escolha()) return; // respondeu pelo rodapé enquanto isso
+      daConta(function (v) {
+        if (v) { guardar(v, false); if (v === 'sim') carregar(); }
+        else if (!document.getElementById('cookiebar')) aviso();
+      });
     });
+  }
+  // Página da árvore (index.html): a tela de entrar (#auth) e a árvore (#main) aparecem depois que o app.js pergunta ao servidor.
+  // dentro(): a árvore está na tela (entrou, ou veio pelo link da família). Nas outras páginas (blog, termos, entrada) não há tela de entrar.
+  function dentro() { var m = document.getElementById('main'); return !document.getElementById('auth') || (m && !m.hidden); }
+  function depoisDeEntrar(cb) {
+    if (dentro()) return cb();
+    if (!window.MutationObserver) return;
+    var ob = new MutationObserver(function () { if (dentro()) { ob.disconnect(); cb(); } });
+    ob.observe(document.getElementById('main') || document.body, { attributes: true, attributeFilter: ['hidden'] });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
