@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-cookies-'));
 Object.assign(process.env, { DATA_DIR: dir, GEOCODER: 'off', GA_ID: 'g-teste12345' });
-const { app } = require('../server');
+const { app, db } = require('../server');
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}`;
 
@@ -68,11 +68,12 @@ const base = `http://127.0.0.1:${server.address().port}`;
   assert.ok(!ck.some(c => c.name.startsWith('_ga')), 'recusar depois apaga os cookies do Google');
   assert.equal(await page.evaluate(() => localStorage.getItem('cookiesGA')), 'nao');
 
-  // Dentro do app (árvore/entrar) o aviso também aparece.
+  // Na tela de entrar o aviso não aparece (pedido do Leo): a resposta pode estar na conta, que só se lê depois de entrar.
   await page.evaluate(() => localStorage.clear());
   await page.goto(base + '/entrar');
-  await page.waitForSelector('#cookiebar');
-  assert.ok(await page.isVisible('.sitefoot [data-cookies]') || await page.$('.sitefoot [data-cookies]:not([hidden])'), 'link "Cookies" no rodapé da árvore');
+  await page.waitForSelector('#authForm');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#cookiebar').count(), 0, 'na tela de entrar, não pergunta');
 
   // Site e blog em endereços próprios (dequem.test e blog.dequem.test): responder num vale para o outro.
   Object.assign(process.env, { DOMAIN: 'dequem.test', BLOG_HOST: 'blog.dequem.test' });
@@ -138,6 +139,22 @@ const base = `http://127.0.0.1:${server.address().port}`;
   await n2.p.waitForTimeout(300);
   assert.equal((await (await fetch(base + '/api/me/cookies', { headers: { cookie: 'sid=' + sid } })).json()).escolha, 'nao', 'mudar de ideia também muda na conta');
   await n2.c.close();
+
+  // Respondeu antes de entrar (na página de entrada): ao entrar, a conta passa a saber (vale nos outros navegadores).
+  db.prepare("UPDATE users SET cookies_ga=''").run();
+  const n3 = await browser.newContext();
+  await n3.route(/google(tagmanager|-analytics)\.com|analytics\.google\.com/, route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+  const p3 = await n3.newPage(); p3.on('pageerror', e => erros.push(e.message));
+  await p3.goto(base + '/entrar');
+  await p3.waitForSelector('#authForm');
+  await p3.evaluate(() => localStorage.setItem('cookiesGA', 'sim')); // como quem respondeu na página de entrada
+  await p3.fill('#authForm input[name=email]', 'leo@ex.com');
+  await p3.fill('#authForm input[name=password]', 'senha-forte-1');
+  await p3.click('#authBtn');
+  await p3.waitForSelector('#main:not([hidden])');
+  await p3.waitForFunction(async () => (await (await fetch('/api/me/cookies')).json()).escolha === 'sim');
+  assert.equal(await p3.locator('#cookiebar').count(), 0, 'depois de entrar, não pergunta de novo');
+  await n3.close();
 
   assert.deepEqual(erros, [], 'sem erros de JavaScript');
   await browser.close();
